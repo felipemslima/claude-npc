@@ -40,6 +40,7 @@ public final class Ferramentas implements AutoCloseable {
     /** Recebe o fim de uma tarefa demorada: quem pediu e o que aconteceu. */
     private final BiConsumer<Pedido, String> aviso;
     private final Computador computador = new Computador();
+    private final Tarefas tarefas;
     private final PaginaWeb paginas = new PaginaWeb();
     private final AtomicInteger numero = new AtomicInteger();
     private final AtomicBoolean ocupado = new AtomicBoolean();
@@ -52,7 +53,9 @@ public final class Ferramentas implements AutoCloseable {
     private volatile boolean pcNaConversa;
 
     Ferramentas(Config config, Permissoes permissoes, Jogo jogo, Confirmacao confirmacao, Idioma idioma,
-            Memoria publica, Memoria doDono, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso) {
+            Memoria publica, Memoria doDono, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso,
+            Tarefas tarefas) {
+        this.tarefas = tarefas;
         this.config = config;
         this.permissoes = permissoes;
         this.jogo = jogo;
@@ -75,6 +78,12 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONVERSAR, (t, a) -> pedir("status", new JsonObject())));
         f.add(criar("look", "Turn to look at a player, or at x y z.", "player:string? x:number? y:number? z:number?",
                 Capacidade.CONVERSAR, (t, a) -> pedir("look", a)));
+        f.add(criar("go_to", "Walk to a player, or to block x y z. Returns at once; you keep walking.",
+                "player:string? x:number? y:number? z:number?", Capacidade.MOVER, this::irAte));
+        f.add(criar("follow", "Keep following a player until told to stop.", "player:string?",
+                Capacidade.MOVER, this::seguir));
+        f.add(criar("stop_moving", "Stop walking or following and stay where you are.", "",
+                Capacidade.MOVER, this::pararDeAndar));
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
@@ -134,7 +143,43 @@ public final class Ferramentas implements AutoCloseable {
         return r.texto();
     }
 
-    private String anotar(Turno t, JsonObject a) {
+private String irAte(Turno t, JsonObject a) throws Exception {
+    if (!a.has("x")) escolherAlvo(t.pedido, a);
+    else a.remove("player");
+    return mover("go_to", t.pedido, a);
+}
+
+private String seguir(Turno t, JsonObject a) throws Exception {
+    escolherAlvo(t.pedido, a);
+    return mover("follow", t.pedido, a);
+}
+
+private String pararDeAndar(Turno t, JsonObject a) throws Exception {
+    tarefas.conferir(t.pedido);
+    tarefas.parou();
+    return pedir("stop_moving", new JsonObject());
+}
+
+/** Sem nome, o alvo e quem pediu. So amigo ou dono mandam o NPC atras de outra pessoa. */
+private void escolherAlvo(Pedido p, JsonObject a) {
+    String nome = a.has("player") ? a.get("player").getAsString() : "";
+    if (nome.isBlank()) {
+        if (p.terminal()) throw new IllegalArgumentException("say which player");
+        a.addProperty("player", p.nome());
+    } else if (!nome.equalsIgnoreCase(p.nome()) && !permissoes.pode(p, Capacidade.LIMPAR_AREA)) {
+        throw new SecurityException("this person may only ask you to come to or follow themselves");
+    }
+}
+
+private String mover(String acao, Pedido p, JsonObject a) throws Exception {
+    tarefas.conferir(p);
+    Jogo.Retorno r = jogo.pedir(acao, a);
+    if (!r.ok()) throw new IOException(r.texto());
+    if (r.dados() != null) tarefas.comecou(r.dados().get("task").getAsInt(), p);
+    return r.texto();
+}
+
+private String anotar(Turno t, JsonObject a) {
         String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
         if (texto.length() > 300) texto = texto.substring(0, 300);
         Memoria m = t.pedido.sessaoDoDono() ? doDono : publica;

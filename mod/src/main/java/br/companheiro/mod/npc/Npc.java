@@ -19,6 +19,7 @@ public final class Npc {
 
     private final Arquivos arquivos;
     private NpcJogador corpo;
+    public final Movimento movimento = new Movimento();
     private int esperando;
 
     public Npc(Arquivos arquivos) {
@@ -117,7 +118,8 @@ public final class Npc {
     public void olharPara(MinecraftServer server, ServerPlayer alvo) {
         NpcJogador atual = corpo(server);
         if (atual == null || alvo == null || alvo == atual || alvo.level() != atual.level()
-                || atual.distanceTo(alvo) > ALCANCE_OLHAR) return;
+                || atual.distanceTo(alvo) > ALCANCE_OLHAR
+                || (movimento.ativo() && atual.zza != 0)) return; // andando: olha o caminho
         atual.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getEyePosition());
         atual.setYHeadRot(atual.getYRot());
         atual.setYBodyRot(atual.getYRot());

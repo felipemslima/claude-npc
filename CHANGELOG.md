@@ -2,6 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.3.0]
+
+### Adicionado
+- O NPC anda: "vem cá", "me segue", ir até coordenadas e parar. "claude, pare" para na hora.
+- Jogador comum só chama o NPC até si; amigo e dono mandam até qualquer pessoa. Um pedido de papel menor não toma o lugar de um de papel maior.
+
 ## [0.2.0]
 
 ### Adicionado

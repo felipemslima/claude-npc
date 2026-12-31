@@ -1,4 +1,9 @@
 {
+  "task.no_path": "%s, I found no way there.",
+  "task.stuck": "%s, I got stuck on the way.",
+  "task.other_dimension": "%s, you are in another dimension; I cannot get there.",
+  "task.target_left": "%s, I lost you.",
+  "task.gone": "%s, I could not finish: I left the world on the way.",
   "log.start": "Companion brain. Server: %s | memory: %s | sign-in: %s",
   "log.waiting": "Waiting for the Minecraft server...",
   "log.no_token": "Run the server with the mod at least once. (%s)",
