@@ -102,6 +102,7 @@ public final class Acoes {
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
+            case "build_history" -> historicoDeObras(args);
             case "gather", "give_items", "chest", "use_block", "organize" -> trabalhar(server, acao, args);
             case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
             case "dismount", "equip", "use_item", "drop" -> itens(server, acao, args);
@@ -465,16 +466,58 @@ public final class Acoes {
     private Resultado desfazer(MinecraftServer server, JsonObject args) {
         if (npc.construtor.ocupado()) return Resultado.erro("still building; stop first");
         String autor = args.has("by") ? args.get("by").getAsString() : null;
-        int vezes = args.has("times") ? Math.clamp(args.get("times").getAsInt(), 1, 10) : 1;
+        int vezes = Math.clamp(args.has("count") ? args.get("count").getAsInt()
+                : args.has("times") ? args.get("times").getAsInt() : 1, 1, 5);
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        if (npc.obras.listar().isEmpty()) return Resultado.erro("there is nothing to undo (no builds in the history)");
         int blocos = 0;
+        int pulados = 0;
+        int longe = 0;
         int obras = 0;
         for (; obras < vezes; obras++) {
-            int n = npc.construtor.desfazer(autor, npc.corpo(server));
-            if (n < 0) break;
-            blocos += n;
+            Construtor.Desfeito d = npc.construtor.desfazer(server, autor, corpo);
+            if (d == null) break;
+            blocos += d.restaurados();
+            pulados += d.pulados();
+            longe += d.longe();
+            if (d.longe() > 0) {
+                obras++;
+                break;   // o que ficou longe voltou ao historico: nao desfaz outra por cima
+            }
         }
-        return obras == 0 ? Resultado.erro("there is nothing to undo")
-                : Resultado.ok("undid " + obras + " build(s), " + blocos + " blocks removed");
+        if (obras == 0) return Resultado.erro("there is nothing to undo (no builds by you in the history)");
+        return Resultado.ok("undid " + obras + " build(s): " + blocos + " blocks restored"
+                + (pulados > 0 ? ", " + pulados + " left alone (changed by someone else or protected)" : "")
+                + (longe > 0 ? ", " + longe + " too far from me or in an unloaded chunk (kept in the history; "
+                + "walk there and undo again)" : ""));
+    }
+
+    /** As obras guardadas (args "by": so as dessa pessoa), a mais recente primeiro (indice 1). */
+    private Resultado historicoDeObras(JsonObject args) {
+        String autor = args.has("by") ? args.get("by").getAsString() : null;
+        List<br.companheiro.mod.npc.HistoricoDeObras.Obra> obras = npc.obras.listar().stream()
+                .filter(o -> autor == null || autor.equalsIgnoreCase(o.autor())).toList();
+        JsonObject dados = new JsonObject();
+        JsonArray lista = new JsonArray();
+        List<String> linhas = new ArrayList<>();
+        for (int i = 0; i < obras.size(); i++) {
+            br.companheiro.mod.npc.HistoricoDeObras.Obra o = obras.get(i);
+            int[] c = o.centro();
+            JsonObject j = new JsonObject();
+            j.addProperty("index", i + 1);
+            j.addProperty("when", o.quando());
+            j.addProperty("author", o.autor());
+            j.addProperty("blocks", o.blocos().size());
+            j.addProperty("x", c[0]);
+            j.addProperty("y", c[1]);
+            j.addProperty("z", c[2]);
+            j.addProperty("dimension", o.dimensao());
+            lista.add(j);
+            linhas.add(br.companheiro.mod.npc.HistoricoDeObras.descricao(i + 1, o));
+        }
+        dados.add("builds", lista);
+        return new Resultado(true, linhas.isEmpty() ? "no builds in the history" : String.join("\n", linhas), dados);
     }
 
     private ServerPlayer jogador(MinecraftServer server, JsonObject args) {

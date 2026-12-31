@@ -117,8 +117,11 @@ public final class Ferramentas implements AutoCloseable {
                 + "default. For shape blocks, give blocks as 'right up forward [id]; ...'.",
                 "shape:string block:string? width:number? height:number? length:number? roof:boolean? blocks:string?",
                 Capacidade.CONSTRUIR, this::construir));
-        f.add(criar("undo_build", "Remove the last thing you built (times: how many builds).", "times:number?",
+        f.add(criar("undo_build", "Put back the blocks of the last build(s) as they were before (count: how many "
+                + "builds, 1-5, default 1). Only the NPC's reach (64 blocks); see build_history.", "count:number?",
                 Capacidade.CONSTRUIR, this::desfazer));
+        f.add(criar("build_history", "The last builds kept for undo_build: index (1 = latest), time, author, block "
+                + "count and center.", "", Capacidade.CONVERSAR, this::historicoDeObras));
         f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
                 + "looks at), items (dropped on the ground) or a natural block id such as dirt. give: hand the "
                 + "result to the requester. store: put it in the nearest chest.",
@@ -190,7 +193,9 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
                 Capacidade.CONVERSAR, this::abrirPagina));
         f.add(criar("server_command", "Run a Minecraft server command and get its output (owner only). "
-                + "Runs immediately for the owner; never ask for permission.", "command:string",
+                + "Runs immediately for the owner; never ask for permission. dry_run=true runs nothing: it shows the "
+                + "normalized command, whether it is allowed and, for fill/setblock/clone/kill/tp, how much it would touch.",
+                "command:string dry_run:boolean?",
                 Capacidade.COMANDO, this::comando));
         f.add(criar("backup", "Zip the world folder safely while the server runs (owner only). "
                 + "Returns a task number; the result arrives later.", "", Capacidade.BACKUP, this::backup));
@@ -522,6 +527,13 @@ public final class Ferramentas implements AutoCloseable {
         return pedir("undo_build", a);
     }
 
+    /** O dono ve as obras de todos; os outros, so as proprias. */
+    private String historicoDeObras(Turno t, JsonObject a) throws Exception {
+        JsonObject args = new JsonObject();
+        if (!t.pedido.terminal() && t.pedido.papel() != Pedido.Papel.DONO) args.addProperty("by", t.pedido.nome());
+        return pedir("build_history", args);
+    }
+
     private String trabalhar(String acao, Turno t, JsonObject a) throws Exception {
         if (!t.pedido.terminal()) a.addProperty("by", t.pedido.nome());
         else a.remove("by");
@@ -592,6 +604,9 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private String comando(Turno t, JsonObject a) throws Exception {
+        if (a.has("dry_run") && a.get("dry_run").isJsonPrimitive() && a.get("dry_run").getAsBoolean()) {
+            return Comandos.simular(a.get("command").getAsString());   // nada vai ao jogo
+        }
         String comando = Comandos.validar(a.get("command").getAsString());
         if (Comandos.precisaConfirmar(comando, t.pedido.terminal() ? null : t.pedido.nome())
                 && !confirmar(t.pedido, idioma.t("confirm.command", config.tempoConfirmacaoSegundos(), comando))) {

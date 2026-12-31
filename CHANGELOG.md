@@ -4,9 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versõ
 
 ## [0.14.0]
 
-Pacote 2: criaturas e itens na mão. Compilado com testes; não testado em jogo.
+Pacotes 2 e 3: criaturas e itens na mão; esperar, memória de obras e ensaio de comando. Compilado com testes; não testado em jogo.
 
 ### Adicionado
+- Pacote 3, Lua: `wait_until(funcao, segundos?)` (reavalia a cada 0,5 s, padrão 60 s, máximo 600 s, sem gastar ações), `health()`, `hunger()`, `time_of_day()`, `is_day()`, `player_near(nome, raio?)`, `undo_build(quantas?)` e `build_history()`.
+- Pacote 3, obras: histórico das últimas 5 obras (até 20000 blocos, só estado de bloco, nunca conteúdo de baús) em `config/companheiro/obras.json`, que sobrevive a reinício. `undo_build` ganha `count` (1 a 5) e passa a restaurar o estado de antes (inclusive água), só até 64 blocos do NPC e em chunks carregados; o que ficou longe volta ao histórico. Nova ação/ferramenta `build_history`.
+- Pacote 3, `server_command` aceita `dry_run`: devolve o comando normalizado, a validação e o alcance de `fill`/`setblock`/`clone`/`kill`/`tp` sem executar nada.
 - `entity_interact`, `entity_attack`, `mount` e `dismount` (ferramentas e Lua): clique direito numa criatura (trocar, tosquiar, ordenhar), golpes em monstro hostil (mesma regra de `clear_area`; nunca jogadores, animais, aldeões nem Pokémon) e montaria. Andar (`go_to`, `follow`, `stop_moving`, `move`) faz o NPC descer.
 - `equip`, `use_item`, `drop` e `organize`: pegar na mão ou vestir, usar o item da mão, jogar no chão e guardar a mochila (menos hotbar, armadura e mão secundária) num baú. Nunca mexem em itens emprestados.
 - No Lua, `entities()` devolve o `id` de cada criatura; uma falha de `use_block`, `entity_*` e `mount` volta com o motivo em palavras do jogo.

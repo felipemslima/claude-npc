@@ -80,8 +80,29 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 | `mount(id_ou_tipo,raio?)` ou `mount(x,y,z)`, `dismount()` | sobe numa criatura ou veículo (ou senta num banco); `dismount`, `move` e `go_to_place` descem. Montar: construir; descer: mover |
 | `equip(item,slot?)`, `use_item(vezes?,x?,y?,z?)`, `drop(item,quantos?)` | pega na mão ou veste; usa o item da mão (comer, jogar, balde); joga no chão o que o NPC tem. Construir |
 | `organize(x?,y?,z?)` | guarda no baú tudo da mochila (menos hotbar, armadura e mão secundária). Construir |
+| `wait_until(funcao, segundos?)` | espera a função (sem argumentos, devolve `true`/`false`) ficar verdadeira: reavalia a cada 0,5 s (10 ticks) com o `wait` do próprio roteiro, sem prender o servidor e sem gastar a cota de ações (só o que a função chamar gasta). Devolve `true` se ocorreu, `false` se estourou (padrão 60 s, máximo 600 s) |
+| `health()`, `hunger()`, `time_of_day()`, `is_day()` | vida e vida máxima do NPC, fome (0-20), hora do dia (0-23999) e se é dia. Só leitura, livres |
+| `player_near(nome, raio?)` | `true` se o jogador está no mesmo mundo a até `raio` blocos do NPC (padrão 16, máximo 64). Outro jogador que não quem mandou rodar exige a permissão de ver os outros (como `player`) |
+| `undo_build(quantas?)`, `build_history()` | desfaz as últimas obras (1 a 5) de quem mandou rodar e lista as guardadas (`{index,when,author,blocks,x,y,z,dimension}`). Construir. Um `undo_build` não alcança o que o próprio roteiro pôs até ele acabar |
 
 `craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete`, `go_to_place`, `entity_interact`, `entity_attack`, `mount`, `dismount`, `equip`, `use_item`, `drop` e `organize` devolvem `ok, motivo`; `chest`, `use_block`, `pot_*`, `entity_*`, `mount` e `organize` esperam a tarefa terminar. `entities(raio)` agora traz também o `id` de cada criatura. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
+
+**Esperar e reagir.** Não há `on_event`; use um laço com `wait_until`. O roteiro inteiro dura no máximo 10 minutos (20 ticks por segundo, 12000 ticks), então o laço acaba aí, mesmo com `while true`:
+
+```lua
+-- vigia: avisa quando a vida baixa e quando alguém chega
+while true do
+  if wait_until(function() return health() < 8 end, 30) then
+    say("Estou ferido!")
+    wait(5)
+  end
+  if player_near("Ana", 10) then say("Oi, Ana!") wait(20) end
+end
+```
+
+**Memória de obras e desfazer.** Cada obra (`build`, ou o que um roteiro põe com `place`) guarda os blocos que mudou: posição e estado antigo (por exemplo `minecraft:oak_stairs[facing=north]`). Ficam as últimas 5 obras e no máximo 20000 blocos no total (as mais antigas saem), em `config/companheiro/obras.json`, e sobrevivem a reinício. **Só o estado do bloco é guardado: o conteúdo de baús e outras entidades de bloco não** (desfazer um baú devolve o baú vazio). `undo_build` (ferramenta e Lua) restaura do último bloco para o primeiro, só o que ainda está como foi posto, onde o terreno deixa e a até 64 blocos do NPC; o que ficou longe volta ao histórico para você chegar perto e repetir. O NPC não anda até a obra. `build_history` lista o que está guardado. O que `mine` e `gather` quebram não entra no histórico (restaurar duplicaria os itens).
+
+**Ensaio de comando.** `server_command` com `dry_run=true` não executa nada: mostra o comando normalizado, se passa na validação e, para `fill`, `setblock`, `clone`, `kill` e `tp`, o alcance (o volume do `fill` e do `clone` sai só das coordenadas escritas; o jogo recusa mais de 32768 blocos).
 
 ## Funções novas pedidas pelo dono
 

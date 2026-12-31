@@ -29,7 +29,7 @@ A change that breaks compatibility increments `protocol`.
 |---|---|---|
 | `status` | | position, players, mobs nearby, inventory, time |
 | `look` | `player` or `x`,`y`,`z` | |
-| `command` | `command` | runs with permission level 4; returns the output |
+| `command` | `command` | runs with permission level 4; returns the output. (`server_command` with `dry_run` is answered by the brain and never reaches the mod) |
 | `backup_begin` | | saves, flushes and pauses autosave; `data.worldDir`. Autosave resumes after 15 minutes or if the brain disconnects |
 | `backup_end` | | resumes autosave |
 | `server_stop` | | stops the server |
@@ -47,7 +47,8 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
 | `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |
-| `undo_build` | `by?`, `times?` | |
+| `undo_build` | `by?`, `count?` (1-5, default 1; `times` is accepted too) | puts back, last block first, the blocks of the latest builds (kept in `config/companheiro/obras.json`: 5 builds, 20000 blocks, only block states, never chest contents). Only blocks still as placed, within 64 blocks of the NPC, in loaded chunks and where the terrain allows; the rest of a far build stays in the history. Error if the history is empty |
+| `build_history` | `by?` | the kept builds, newest first; `data.builds`: `index`, `when` (epoch ms), `author`, `blocks`, `x`,`y`,`z` (center), `dimension`. `by` limits to that author |
 | `eat` | | error if not hungry or no food |
 | `entity_interact` | `id?` or `type?` (+ `radius?`, default 16, max 48), `by?` | walks to the creature and right-clicks it like a player (`interactOn`); `data.task`. Never players, the NPC, someone else's pets or non-`minecraft` creatures; checks Fabric `UseEntityCallback` |
 | `entity_attack` | `id?` or `type?` (+ `radius?`), `count?` (1-20), `by?` | walks to a hostile Minecraft monster (same rule as `clear_area`) and hits it with the hand item; `data.task` |

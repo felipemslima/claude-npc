@@ -33,6 +33,8 @@ public final class Npc {
     public final Executor roteiro = new Executor(movimento, trabalho, construtor);
     /** Lugares com nome (lugares.json). */
     public final Lugares lugares;
+    /** As ultimas obras (obras.json), para desfazer. */
+    public final HistoricoDeObras obras;
     private int esperando;
 
     public Npc(Arquivos arquivos) {
@@ -40,6 +42,8 @@ public final class Npc {
         this.arquivos = arquivos;
         this.lugares = new Lugares(arquivos.pasta().resolve("lugares.json"));
         roteiro.usarLugares(lugares);
+        this.obras = new HistoricoDeObras(arquivos.pasta().resolve("obras.json"));
+        construtor.usarHistorico(obras);
     }
 
     /** O NPC no mundo, ou null. */

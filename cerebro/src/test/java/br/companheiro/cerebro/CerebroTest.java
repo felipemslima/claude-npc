@@ -425,6 +425,17 @@ class CerebroTest {
         assertTrue(c.jogo.acoes.isEmpty());
     }
 
+    @Test
+    void dryRunDoComandoNaoChegaAoJogoEMostraOAlcance(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        c.chamar = "server_command {\"command\":\"fill 0 0 0 9 9 9 stone\",\"dry_run\":true}";
+        c.chat("Dono", DONO, "claude, simula");
+        c.cerebro.esperar();
+        assertEquals(List.of("dono"), c.donos);
+        assertTrue(c.jogo.acoes.isEmpty(), "dry_run nao executa nada");
+        assertTrue(c.agentes.get(0).resultado.contains("10 x 10 x 10 = 1000 blocks"), c.agentes.get(0).resultado);
+    }
+
     @Test @Disabled("decisao do dono: comandos do Minecraft rodam sem confirmacao")
     void donoRodaComandoInofensivoDiretoEPerigosoSoComSim(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);

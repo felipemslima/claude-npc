@@ -141,6 +141,70 @@ class RoteiroTest {
         assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar(true).tipo());
     }
 
+    @Test
+    void waitUntilReavaliaAteSerVerdadeiraEDevolveTrue() throws Exception {
+        Roteiro r = new Roteiro("local n = 0 local ok = wait_until(function() n = n + 1 return count('dirt') >= 2 end, 5) "
+                + "print(ok, n)", "");
+        assertEquals(java.util.Map.entry("count", List.of("dirt")), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar(0)));
+        assertEquals(java.util.Map.entry("count", List.of("dirt")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", List.of(true, 2.0)), pedido(r.avancar(2)));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
+    @Test
+    void waitUntilEstouraOTimeoutEDevolveFalse() throws Exception {
+        Roteiro r = new Roteiro("print(wait_until(function() return false end, 1))", "");
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(r.avancar(true)));
+        // timeout 0: avalia uma vez e nao espera
+        Roteiro z = new Roteiro("print(wait_until(function() return false end, 0))", "");
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(z.avancar()));
+    }
+
+    @Test
+    void waitUntilTemLimiteDe600SegundosEExigeFuncao() throws Exception {
+        Roteiro r = new Roteiro("print(wait_until(function() return false end, 99999))", "");
+        double total = 0;
+        Roteiro.Passo p = r.avancar();
+        while (p.nome().equals("wait")) {
+            total += (Double) p.args().get(0);
+            p = r.avancar(true);
+        }
+        assertEquals(600.0, total, 0.001);
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(p));
+        assertTrue(erro("wait_until(5)").contains("must be a function"));
+        assertTrue(erro("wait_until(function() return true end, 'x')").contains("number"));
+        // padrao: 60 segundos
+        Roteiro d = new Roteiro("wait_until(function() return false end)", "");
+        double padrao = 0;
+        Roteiro.Passo q = d.avancar();
+        while (q.tipo() == Roteiro.Passo.Tipo.PEDIDO) {
+            padrao += (Double) q.args().get(0);
+            q = d.avancar(true);
+        }
+        assertEquals(60.0, padrao, 0.001);
+    }
+
+    @Test
+    void funcoesDoPacote3ViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("print(health()) hunger() time_of_day() is_day() player_near('Ana', 10) "
+                + "local ok, m = undo_build(2) print(ok, m) print(#build_history())", "");
+        assertEquals(java.util.Map.entry("health", List.of()), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", List.of(20.0, 20.0)), pedido(r.avancar(20.0, 20.0)));
+        assertEquals(java.util.Map.entry("hunger", List.of()), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("time_of_day", List.of()), pedido(r.avancar(18)));
+        assertEquals(java.util.Map.entry("is_day", List.of()), pedido(r.avancar(1000)));
+        assertEquals(java.util.Map.entry("player_near", List.of("Ana", 10.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("undo_build", List.of(2.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "there is nothing to undo")),
+                pedido(r.avancar(false, "there is nothing to undo")));
+        assertEquals("build_history", r.avancar().nome());
+        assertEquals(java.util.Map.entry("print", List.of(0.0)), pedido(r.avancar(List.of())));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
     private static java.util.Map.Entry<String, List<Object>> pedido(Roteiro.Passo p) {
         assertEquals(Roteiro.Passo.Tipo.PEDIDO, p.tipo());
         return java.util.Map.entry(p.nome(), p.args());

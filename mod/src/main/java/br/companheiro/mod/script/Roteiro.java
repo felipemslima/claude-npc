@@ -72,7 +72,25 @@ public final class Roteiro {
                     "deliver", "count", "inventory", "entities", "say", "wait", "print", "find_blocks", "craft",
                     "use_block", "pot_cook", "pot_take", "chest", "place_save", "place_list", "place_delete",
                     "go_to_place", "entity_interact", "entity_attack", "mount", "dismount", "equip", "use_item",
-                    "drop", "organize"}) do api(n) end
+                    "drop", "organize", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
+                    "build_history"}) do api(n) end
+            -- espera a condicao (funcao sem argumentos) ficar verdadeira: reavalia a cada meio segundo (10 ticks)
+            -- com o "wait" do proprio roteiro, sem gastar acoes e sem prender a thread do servidor
+            function wait_until(cond, timeout)
+              garantir(tipo(cond) == "function", "wait_until: the first argument must be a function")
+              if timeout == nil then timeout = 60 end
+              garantir(tipo(timeout) == "number", "wait_until: timeout must be a number of seconds")
+              if timeout ~= timeout or timeout < 0 then timeout = 0 elseif timeout > 600 then timeout = 600 end
+              local gasto = 0
+              while true do
+                if cond() then return true end
+                if gasto >= timeout then return false end
+                local passo = timeout - gasto
+                if passo > 0.5 then passo = 0.5 end
+                y("wait", passo)
+                gasto = gasto + passo
+              end
+            end
             function table.insert(t, a, b)
               local n = #t
               if b == nil then t[n + 1] = a return end

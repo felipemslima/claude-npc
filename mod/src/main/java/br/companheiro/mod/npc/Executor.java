@@ -274,6 +274,69 @@ public final class Executor {
                 espera = c -> --faltam[0] > 0 ? null : r(true);
                 return r();
             }
+            case "health" -> {
+                return r(Math.round(corpo.getHealth() * 10) / 10.0, (double) corpo.getMaxHealth());
+            }
+            case "hunger" -> {
+                return r(corpo.getFoodData().getFoodLevel());
+            }
+            case "time_of_day" -> {
+                return r((int) (mundo.getDayTime() % 24000L));
+            }
+            case "is_day" -> {
+                return r(mundo.isDay());
+            }
+            case "player_near" -> {
+                String quem = texto(a, 0);
+                // onde os outros estao so interessa a amigos e ao dono, como em player()
+                if (!quem.equalsIgnoreCase(autor)) exigir("others");
+                ServerPlayer p = server.getPlayerList().getPlayerByName(quem);
+                double raio = Math.clamp(inteiroOu(a, 1, 16), 1, 64);
+                return r(p != null && p != corpo && p.level() == mundo && !p.isSpectator() && p.distanceTo(corpo) <= raio);
+            }
+            case "undo_build" -> {
+                exigir("build");
+                contarAcao();
+                int vezes = Math.clamp(inteiroOu(a, 0, 1), 1, 5);
+                String de = autor.equals("terminal") ? null : autor;
+                int feitos = 0;
+                int blocos = 0;
+                int longe = 0;
+                for (; feitos < vezes; feitos++) {
+                    Construtor.Desfeito d = construtor.desfazer(server, de, corpo);
+                    if (d == null) break;
+                    blocos += d.restaurados();
+                    longe += d.longe();
+                    if (d.longe() > 0) {
+                        feitos++;
+                        break;
+                    }
+                }
+                if (feitos == 0) return r(false, "there is nothing to undo");
+                return r(true, feitos + " build(s), " + blocos + " blocks restored" + (longe > 0 ? ", " + longe
+                        + " too far from me (kept in the history)" : ""));
+            }
+            case "build_history" -> {
+                exigir("build");
+                String de = autor.equals("terminal") ? null : autor;
+                List<Map<String, Object>> lista = new ArrayList<>();
+                int i = 0;
+                for (HistoricoDeObras.Obra o : construtor.historico().listar()) {
+                    if (de != null && !de.equalsIgnoreCase(o.autor())) continue;
+                    int[] c = o.centro();
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("index", ++i);
+                    m.put("when", o.quando() / 1000);
+                    m.put("author", o.autor());
+                    m.put("blocks", o.blocos().size());
+                    m.put("x", c[0]);
+                    m.put("y", c[1]);
+                    m.put("z", c[2]);
+                    m.put("dimension", o.dimensao());
+                    lista.add(m);
+                }
+                return r(lista);
+            }
             case "pos" -> {
                 BlockPos p = corpo.blockPosition();
                 return r(p.getX(), p.getY(), p.getZ());
