@@ -40,6 +40,8 @@ public final class Ferramentas implements AutoCloseable {
     /** Recebe o fim de uma tarefa demorada: quem pediu e o que aconteceu. */
     private final BiConsumer<Pedido, String> aviso;
     private final Computador computador = new Computador();
+    private final Roteiros roteiros;
+    private volatile boolean aguardandoRoteiro;
     private final Tarefas tarefas;
     private final PaginaWeb paginas = new PaginaWeb();
     private final AtomicInteger numero = new AtomicInteger();
@@ -62,6 +64,7 @@ public final class Ferramentas implements AutoCloseable {
         this.marcaDoPc = marcaDoPc;
         this.config = config;
         this.permissoes = permissoes;
+        this.roteiros = new Roteiros(config.pastaRoteiros());
         this.jogo = jogo;
         this.confirmacao = confirmacao;
         this.idioma = idioma;
@@ -113,6 +116,7 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
         f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
                 Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
+        roteiros(f);
         if (jogo.info().cobblemon()) pokemon(f);
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
@@ -132,6 +136,110 @@ public final class Ferramentas implements AutoCloseable {
                     "command:string", Capacidade.PC, this::rodarNoPc));
         }
         return f;
+    }
+
+    private void roteiros(List<McpServidor.Ferramenta> f) {
+        f.add(criar("script_run", "Run a Lua script in the game, without spending tokens while it runs. Give "
+                + "either code (a new one) or name (a saved one); args: a string the script reads as arg. Waits a few "
+                + "seconds and returns the result or the error, so you can fix it.",
+                "name:string? code:string? args:string?", Capacidade.MOVER, this::rodarRoteiro));
+        f.add(criar("script_status", "Whether a script is running, how the last one ended, its error and output.",
+                "", Capacidade.CONVERSAR, (t, a) -> pedir("script_status", new JsonObject())));
+        f.add(criar("script_list", "Saved scripts: name, description, author.", "", Capacidade.CONVERSAR,
+                (t, a) -> listarRoteiros()));
+        f.add(criar("script_read", "The code of a saved script.", "name:string", Capacidade.CONVERSAR,
+                (t, a) -> existente(a.get("name").getAsString()).codigo()));
+        f.add(criar("script_save", "Save a script in the library, or replace one (only its author or the owner; "
+                + "they confirm in the game).", "name:string description:string code:string",
+                Capacidade.GRAVAR_ROTEIRO, this::gravarRoteiro));
+        f.add(criar("script_delete", "Delete a saved script (only its author or the owner; they confirm).",
+                "name:string", Capacidade.GRAVAR_ROTEIRO, this::apagarRoteiro));
+    }
+
+    private Roteiros.Roteiro existente(String nome) throws IOException {
+        Roteiros.Roteiro r = roteiros.ler(nome);
+        if (r == null) throw new IllegalArgumentException("there is no saved script called " + nome);
+        return r;
+    }
+
+    private String listarRoteiros() throws IOException {
+        StringBuilder s = new StringBuilder();
+        for (Roteiros.Roteiro r : roteiros.todos()) {
+            s.append(r.nome()).append(" - ").append(r.descricao()).append(" (by ").append(r.autor()).append(")\n");
+        }
+        return s.isEmpty() ? "no saved scripts" : s.toString();
+    }
+
+    private static String autorId(Pedido p) {
+        return p.terminal() ? "terminal" : p.uuid();
+    }
+
+    /** Ninguem troca o que outra pessoa salvou, e mesmo o autor confirma: o texto do chat nao basta. */
+    private void conferirAlteracao(Pedido p, Roteiros.Roteiro r, String mensagem) {
+        if (!permissoes.donoConfirmado(p) && !r.autorId().equalsIgnoreCase(autorId(p))) {
+            throw new SecurityException("only the author (" + r.autor() + ") or the owner can change this script");
+        }
+        if (!confirmar(p, idioma.t(mensagem, config.tempoConfirmacaoSegundos(), r.nome()))) {
+            throw new SecurityException("not confirmed; the script was not changed");
+        }
+    }
+
+    private String gravarRoteiro(Turno t, JsonObject a) throws Exception {
+        String nome = a.get("name").getAsString();
+        String codigo = a.get("code").getAsString();
+        Roteiros.Roteiro antigo = roteiros.ler(nome);
+        if (antigo != null) conferirAlteracao(t.pedido, antigo, "confirm.script_replace");
+        roteiros.gravar(nome, a.get("description").getAsString(), t.pedido.nome(), autorId(t.pedido), codigo);
+        return "saved as " + nome;
+    }
+
+    private String apagarRoteiro(Turno t, JsonObject a) throws Exception {
+        Roteiros.Roteiro r = existente(a.get("name").getAsString());
+        conferirAlteracao(t.pedido, r, "confirm.script_delete");
+        roteiros.apagar(r.nome());
+        return "deleted " + r.nome();
+    }
+
+    /** O que o roteiro pode fazer sai do papel de quem mandou rodar, nunca de quem escreveu nem do modelo. */
+    private String rodarRoteiro(Turno t, JsonObject a) throws Exception {
+        Pedido p = t.pedido;
+        boolean salvo = a.has("name") && !a.get("name").getAsString().isBlank();
+        if (salvo == (a.has("code") && !a.get("code").getAsString().isBlank())) {
+            throw new IllegalArgumentException("give either name or code");
+        }
+        Roteiros.Roteiro r = salvo ? existente(a.get("name").getAsString()) : null;
+        JsonObject args = new JsonObject();
+        args.addProperty("code", salvo ? r.codigo() : a.get("code").getAsString());
+        if (a.has("args")) args.addProperty("args", a.get("args").getAsString());
+        if (!p.terminal()) args.addProperty("by", p.nome());
+        com.google.gson.JsonArray pode = new com.google.gson.JsonArray();
+        if (permissoes.pode(p, Capacidade.MOVER)) pode.add("move");
+        if (permissoes.pode(p, Capacidade.CONSTRUIR)) pode.add("build");
+        if (permissoes.pode(p, Capacidade.LIMPAR_AREA)) pode.add("others");
+        args.add("may", pode);
+        tarefas.conferir(p);
+        if (salvo && !r.autor().isEmpty() && !r.autorId().equalsIgnoreCase(autorId(p)) && !p.terminal()) {
+            jogo.dizer(idioma.t("script.by", r.nome(), r.autor()), p.uuid(), null);
+        }
+        // enquanto o agente espera, e ele quem conta o resultado (sem aviso repetido no chat)
+        aguardandoRoteiro = true;
+        try {
+            mover("script_run", p, args);
+            // erro de escrita aparece logo: esperar um pouco deixa o agente consertar na mesma vez
+            String estado = "running";
+            for (int i = 0; i < 16 && estado.startsWith("running"); i++) {
+                Thread.sleep(500);
+                conferirParada(p);
+                estado = pedir("script_status", new JsonObject());
+            }
+            return estado;
+        } finally {
+            aguardandoRoteiro = false;
+        }
+    }
+
+    boolean aguardandoRoteiro() {
+        return aguardandoRoteiro;
     }
 
     private void pokemon(List<McpServidor.Ferramenta> f) {

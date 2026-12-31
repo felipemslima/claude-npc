@@ -1,0 +1,446 @@
+package br.companheiro.mod.npc;
+
+import br.companheiro.mod.Regras;
+import br.companheiro.mod.script.Roteiro;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+
+/**
+ * Atende os pedidos de um roteiro, tick a tick. O que o roteiro pode vem de "pode" (move, build,
+ * others), que o cerebro calcula para quem mandou rodar; nada do script muda isso. As acoes no mundo
+ * passam pelas mesmas regras das ferramentas normais.
+ */
+public final class Executor {
+    private static final int DURACAO_MAXIMA = 20 * 600;
+    private static final int ALCANCE = 48;
+    private static final int ACOES_MAXIMAS = 512;
+    private static final long NANOS_POR_TICK = 5_000_000;
+    private static final int SAIDA_MAXIMA = 2000;
+
+    /** Algo que leva mais de um tick. Devolve a resposta ao script quando acaba, ou null enquanto nao. */
+    private interface Espera {
+        Object[] conferir(NpcJogador corpo);
+    }
+
+    private final Movimento movimento;
+    private final Trabalho trabalho;
+    private final Construtor construtor;
+
+    private Roteiro roteiro;
+    private Set<String> pode;
+    private String autor;
+    private int tarefa;
+    private int duracao;
+    private int acoes;
+    private int ultimaFala;
+    private BlockPos origem;
+    private ServerLevel mundo;
+    private Espera espera;
+    private Object[] resposta;
+    private int esperandoDe;
+    private Movimento.Fim fimEsperado;
+    private final StringBuilder saida = new StringBuilder();
+    private final List<Construtor.Colocado> colocados = new ArrayList<>();
+    private final Set<BlockPos> meus = new HashSet<>();
+    private boolean ultimoOk = true;
+    private String ultimaMensagem = "no script has run yet";
+
+    public Executor(Movimento movimento, Trabalho trabalho, Construtor construtor) {
+        this.movimento = movimento;
+        this.trabalho = trabalho;
+        this.construtor = construtor;
+    }
+
+    public boolean ativo() {
+        return roteiro != null;
+    }
+
+    public String estado() {
+        return (roteiro != null ? "running" : ultimoOk ? "ended: " + ultimaMensagem : "failed: " + ultimaMensagem)
+                + (saida.isEmpty() ? "" : "\noutput:\n" + saida);
+    }
+
+    public int comecar(String codigo, String args, String autor, Set<String> pode, NpcJogador corpo) {
+        if (roteiro != null) throw new IllegalStateException("a script is already running; stop it first");
+        saida.setLength(0);
+        try {
+            roteiro = new Roteiro(codigo, args);
+        } catch (Roteiro.Erro e) {
+            ultimoOk = false;
+            ultimaMensagem = e.getMessage();
+            throw new IllegalStateException(e.getMessage());
+        }
+        this.autor = autor;
+        this.pode = Set.copyOf(pode);
+        origem = corpo.blockPosition();
+        mundo = corpo.serverLevel();
+        duracao = 0;
+        acoes = 0;
+        ultimaFala = -100;
+        espera = null;
+        resposta = new Object[0];
+        esperandoDe = 0;
+        fimEsperado = null;
+        colocados.clear();
+        meus.clear();
+        return tarefa = movimento.novoNumero();
+    }
+
+    /** Fica com o fim de um movimento ou trabalho que o proprio roteiro pediu. */
+    public Movimento.Fim consumir(Movimento.Fim fim) {
+        if (roteiro == null || fim == null || fim.tarefa() != esperandoDe) return fim;
+        fimEsperado = fim;
+        return null;
+    }
+
+    public Movimento.Fim tick(MinecraftServer server, NpcJogador corpo, BiConsumer<String, ServerPlayer> dizer) {
+        if (roteiro == null) return null;
+        if (corpo == null || corpo.morreu() || corpo.serverLevel() != mundo) return encerrar(false, "gone");
+        if (++duracao > DURACAO_MAXIMA) return falhar("time limit (10 minutes) reached", corpo);
+        long comeco = System.nanoTime();
+        try {
+            while (System.nanoTime() - comeco < NANOS_POR_TICK) {
+                if (espera != null) {
+                    Object[] r = espera.conferir(corpo);
+                    if (r == null) return null;
+                    resposta = r;
+                    espera = null;
+                }
+                Roteiro.Passo p = roteiro.avancar(resposta);
+                resposta = new Object[0];
+                if (p.tipo() == Roteiro.Passo.Tipo.FIM) return encerrar(true, "done");
+                if (p.tipo() == Roteiro.Passo.Tipo.PAUSA) return null;
+                try {
+                    resposta = atender(server, corpo, p.nome(), p.args(), dizer);
+                } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+                    // o script recebe o motivo e decide o que fazer
+                    resposta = new Object[] {false, e.getMessage()};
+                }
+            }
+        } catch (Roteiro.Erro e) {
+            return falhar(e.getMessage(), corpo);
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger("companheiro").warn("Script action failed", e);
+            return falhar("internal error: " + e.getClass().getSimpleName(), corpo);
+        }
+        return null;
+    }
+
+    private Movimento.Fim falhar(String motivo, NpcJogador corpo) {
+        if (corpo != null) soltar(corpo);
+        ultimaMensagem = motivo;
+        return fechar(false, "script_error");
+    }
+
+    public Movimento.Fim parar(NpcJogador corpo) {
+        if (roteiro == null) return null;
+        soltar(corpo);
+        ultimaMensagem = "cancelled";
+        return fechar(false, "cancelled");
+    }
+
+    private void soltar(NpcJogador corpo) {
+        if (espera != null && esperandoDe != 0) {
+            trabalho.parar(corpo);
+            movimento.parar(corpo, "cancelled");
+        }
+    }
+
+    private Movimento.Fim encerrar(boolean ok, String motivo) {
+        ultimaMensagem = motivo;
+        return fechar(ok, motivo);
+    }
+
+    private Movimento.Fim fechar(boolean ok, String motivo) {
+        roteiro = null;
+        espera = null;
+        esperandoDe = 0;
+        ultimoOk = ok;
+        construtor.registrar(autor, mundo, colocados);
+        colocados.clear();
+        return new Movimento.Fim(tarefa, "script", ok, motivo);
+    }
+
+    private void exigir(String capacidade) {
+        if (!pode.contains(capacidade)) {
+            throw new SecurityException("the player who ran this script is not allowed to do that");
+        }
+    }
+
+    private static Object[] r(Object... v) {
+        return v;
+    }
+
+    private static int inteiro(List<Object> a, int i) {
+        if (i >= a.size() || !(a.get(i) instanceof Double d) || !Double.isFinite(d)) {
+            throw new IllegalArgumentException("argument " + (i + 1) + " must be a number");
+        }
+        return (int) Math.floor(d);
+    }
+
+    private static String texto(List<Object> a, int i) {
+        if (i >= a.size() || a.get(i) == null) throw new IllegalArgumentException("argument " + (i + 1) + " is missing");
+        return a.get(i).toString();
+    }
+
+    private BlockPos bloco(List<Object> a) {
+        BlockPos p = new BlockPos(inteiro(a, 0), inteiro(a, 1), inteiro(a, 2));
+        if (Math.abs(p.getX() - origem.getX()) > ALCANCE || Math.abs(p.getZ() - origem.getZ()) > ALCANCE
+                || Math.abs(p.getY() - origem.getY()) > ALCANCE || mundo.isOutsideBuildHeight(p)
+                || !mundo.hasChunkAt(p)) {
+            throw new IllegalArgumentException("too far from where the script started (max " + ALCANCE + " blocks)");
+        }
+        return p;
+    }
+
+    private void contarAcao() {
+        if (++acoes > ACOES_MAXIMAS) {
+            throw new IllegalStateException("this script already did " + ACOES_MAXIMAS + " world actions");
+        }
+    }
+
+    private Object[] atender(MinecraftServer server, NpcJogador corpo, String nome, List<Object> a,
+            BiConsumer<String, ServerPlayer> dizer) {
+        ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
+        switch (nome) {
+            case "print" -> {
+                for (Object o : a) if (saida.length() < SAIDA_MAXIMA) saida.append(o).append(' ');
+                if (saida.length() < SAIDA_MAXIMA) saida.append('\n');
+                return r();
+            }
+            case "wait" -> {
+                double s = a.isEmpty() || !(a.get(0) instanceof Double d) || !Double.isFinite(d) ? 1
+                        : Math.clamp(d, 0.05, 60);
+                int[] faltam = {(int) Math.ceil(s * 20)};
+                espera = c -> --faltam[0] > 0 ? null : r(true);
+                return r();
+            }
+            case "pos" -> {
+                BlockPos p = corpo.blockPosition();
+                return r(p.getX(), p.getY(), p.getZ());
+            }
+            case "player" -> {
+                String quem = a.isEmpty() || a.get(0) == null ? autor : a.get(0).toString();
+                if (!quem.equalsIgnoreCase(autor)) exigir("others");
+                ServerPlayer p = server.getPlayerList().getPlayerByName(quem);
+                if (p == null || p.level() != mundo) return r((Object) null);
+                BlockPos b = p.blockPosition();
+                return r(b.getX(), b.getY(), b.getZ(), p.getDirection().getStepX(), p.getDirection().getStepZ());
+            }
+            case "block" -> {
+                // ver o que ha atras da pedra e raio-x: so para quem ja pode construir
+                exigir("build");
+                BlockState e = mundo.getBlockState(bloco(a));
+                return r(BuiltInRegistries.BLOCK.getKey(e.getBlock()).getPath());
+            }
+            case "look" -> {
+                exigir("move");
+                corpo.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, bloco(a).getCenter());
+                return r(true);
+            }
+            case "move" -> {
+                exigir("move");
+                BlockPos p = bloco(a);
+                andar(Vec3.atBottomCenterOf(p), 0.8, c -> r(true));
+                return r();
+            }
+            case "say" -> {
+                exigir("move");
+                if (duracao - ultimaFala < 40) throw new IllegalStateException("say: wait 2 seconds between messages");
+                ultimaFala = duracao;
+                String t = texto(a, 0).replaceAll("[\\p{Cntrl}§]", " ");
+                dizer.accept(t.length() > 200 ? t.substring(0, 200) : t, null);
+                return r(true);
+            }
+            case "count" -> {
+                String item = texto(a, 0).replace("minecraft:", "");
+                return r(inventario(corpo).getOrDefault(item, 0));
+            }
+            case "inventory" -> {
+                return r(inventario(corpo));
+            }
+            case "entities" -> {
+                return r(entidades(corpo, a.isEmpty() ? 16 : Math.clamp(inteiro(a, 0), 1, 24)));
+            }
+            case "place" -> {
+                exigir("build");
+                return colocar(corpo, pedinte, a);
+            }
+            case "till" -> {
+                exigir("build");
+                return arar(corpo, pedinte, bloco(a));
+            }
+            case "mine" -> {
+                exigir("build");
+                BlockPos p = bloco(a);
+                contarAcao();
+                if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, p)) {
+                    throw new IllegalStateException("this block is protected");
+                }
+                trabalhar(trabalho.quebrarEm(corpo, p, meus.contains(p)));
+                return r();
+            }
+            case "gather" -> {
+                exigir("build");
+                contarAcao();
+                String o = texto(a, 0);
+                trabalhar(o.equals("tree") ? trabalho.cortarArvore(corpo, pedinte, null)
+                        : trabalho.coletar(corpo, o, a.size() > 1 ? inteiro(a, 1) : 1, null));
+                return r();
+            }
+            case "deliver" -> {
+                exigir("build");
+                contarAcao();
+                ServerPlayer para = server.getPlayerList().getPlayerByName(texto(a, 0));
+                if (para == null) throw new IllegalArgumentException("player not found");
+                String item = a.size() > 1 && a.get(1) != null ? a.get(1).toString() : null;
+                trabalhar(trabalho.entregarItens(corpo, para.getUUID(), item, a.size() > 2 ? inteiro(a, 2) : 0));
+                return r();
+            }
+            default -> throw new IllegalArgumentException("unknown call: " + nome);
+        }
+    }
+
+    /** Anda e, chegando, faz "depois". */
+    private void andar(Vec3 ponto, double tolerancia, java.util.function.Function<NpcJogador, Object[]> depois) {
+        esperandoDe = movimento.irAte(ponto, tolerancia);
+        fimEsperado = null;
+        espera = c -> {
+            if (fimEsperado == null) return null;
+            esperandoDe = 0;
+            return fimEsperado.ok() ? depois.apply(c) : r(false, fimEsperado.motivo());
+        };
+    }
+
+    private void trabalhar(int numero) {
+        esperandoDe = numero;
+        fimEsperado = null;
+        espera = c -> {
+            if (fimEsperado == null) return null;
+            esperandoDe = 0;
+            return fimEsperado.ok() ? r(true) : r(false, fimEsperado.motivo());
+        };
+    }
+
+    /** Chega perto antes de mexer num bloco. */
+    private Object[] perto(NpcJogador corpo, BlockPos p, Supplier<Object[]> fazer) {
+        if (Math.sqrt(corpo.getEyePosition().distanceToSqr(p.getCenter())) <= 5) return fazer.get();
+        andar(p.getCenter(), 3, c -> {
+            try {
+                return fazer.get();
+            } catch (IllegalStateException e) {
+                return r(false, e.getMessage());
+            }
+        });
+        return r();
+    }
+
+    private Object[] colocar(NpcJogador corpo, ServerPlayer pedinte, List<Object> a) {
+        BlockPos p = bloco(a);
+        BlockState estado = Construtor.bloco(texto(a, 3));
+        String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
+        if (estado.getBlock().asItem() == net.minecraft.world.item.Items.AIR) {
+            throw new IllegalArgumentException("this block is not allowed: " + id);
+        }
+        // plantar gasta a semente, mesmo no criativo nao passa da lista comum
+        if (corpo.isCreative() && !Regras.liberadoNoCriativo(id) && !estado.is(BlockTags.CROPS)) {
+            throw new IllegalArgumentException("in creative mode I only build with common materials, not " + id);
+        }
+        contarAcao();
+        return perto(corpo, p, () -> {
+            if (!estado.canSurvive(mundo, p)) return r(false, id + " cannot stay there");
+            if (!corpo.isCreative() && corpo.getInventory().countItem(estado.getBlock().asItem()) == 0) {
+                return r(false, "I have no " + id + " left");
+            }
+            Construtor.Colocado c = Construtor.por(mundo, corpo, pedinte != null ? pedinte : corpo,
+                    new Construtor.Peca(p, estado));
+            if (c == null) return r(false, "no room there, or it is protected");
+            colocados.add(c);
+            meus.add(p);
+            return r(true);
+        });
+    }
+
+    private Object[] arar(NpcJogador corpo, ServerPlayer pedinte, BlockPos p) {
+        contarAcao();
+        return perto(corpo, p, () -> {
+            BlockState e = mundo.getBlockState(p);
+            if (!e.is(Blocks.DIRT) && !e.is(Blocks.GRASS_BLOCK) && !e.is(Blocks.DIRT_PATH)) {
+                return r(false, "only dirt or grass can be tilled");
+            }
+            BlockState acima = mundo.getBlockState(p.above());
+            if (!acima.isAir() && !acima.canBeReplaced()) return r(false, "something is on top of it");
+            if (!corpo.isCreative() && !temEnxada(corpo)) return r(false, "I have no hoe");
+            if (!Terreno.podeUsar(mundo, pedinte != null ? pedinte : corpo, corpo, p)) {
+                return r(false, "it is protected");
+            }
+            if (!acima.isAir()) mundo.destroyBlock(p.above(), false, corpo);
+            mundo.setBlockAndUpdate(p, Blocks.FARMLAND.defaultBlockState());
+            corpo.swing(InteractionHand.MAIN_HAND, true);
+            return r(true);
+        });
+    }
+
+    private static boolean temEnxada(NpcJogador corpo) {
+        var inv = corpo.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).getItem() instanceof HoeItem) return true;
+        }
+        return false;
+    }
+
+    private static Map<String, Integer> inventario(NpcJogador corpo) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        var inv = corpo.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.isEmpty()) m.merge(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath(), s.getCount(), Integer::sum);
+        }
+        return m;
+    }
+
+    private List<Map<String, Object>> entidades(NpcJogador corpo, int raio) {
+        List<Map<String, Object>> lista = new ArrayList<>();
+        for (LivingEntity e : mundo.getEntitiesOfClass(LivingEntity.class, corpo.getBoundingBox().inflate(raio))) {
+            if (e == corpo || lista.size() >= 32) continue;
+            boolean jogador = e instanceof Player;
+            // onde os outros estao so interessa a amigos e ao dono
+            if (jogador && !pode.contains("others") && !((Player) e).getGameProfile().getName().equalsIgnoreCase(autor)) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
+            if (jogador) m.put("name", ((Player) e).getGameProfile().getName());
+            BlockPos b = e.blockPosition();
+            m.put("x", b.getX());
+            m.put("y", b.getY());
+            m.put("z", b.getZ());
+            m.put("hostile", e instanceof Enemy);
+            lista.add(m);
+        }
+        return lista;
+    }
+}

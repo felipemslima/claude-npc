@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -137,6 +138,71 @@ class CerebroTest {
             m.addProperty("text", texto);
             cerebro.doJogo(m);
         }
+    }
+
+    /** Faz um pedido com o agente obediente e devolve o que a ferramenta respondeu. */
+    private static String usar(Cenario c, String nome, String uuid, String ferramenta) throws Exception {
+        c.chamar = ferramenta;
+        c.agentes.forEach(a -> a.chamar = ferramenta);
+        c.agentes.forEach(a -> a.resultado = null);
+        c.chat(nome, uuid, "claude, vai");
+        c.cerebro.aguardar();
+        return c.agentes.stream().map(a -> a.resultado).filter(java.util.Objects::nonNull).findFirst().orElse("");
+    }
+
+    private static String enviado(Cenario c) {
+        return c.jogo.acoes.stream().filter(a -> a.startsWith("script_run")).reduce((a, b) -> b).orElseThrow();
+    }
+
+    @Test
+    void roteiroRodaComAsPermissoesDeQuemPediu(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        String salvar = "script_save {\"name\":\"muro\",\"description\":\"m\",\"code\":\"place(1,2,3,'stone')\"}";
+        assertTrue(usar(c, "Ana", ANA, salvar).startsWith("erro:"), "jogador comum nao salva");
+        assertEquals("saved as muro", usar(c, "Bia", BIA, salvar));
+
+        usar(c, "Bia", BIA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\",\"build\",\"others\"]"), enviado(c));
+        // o roteiro da amiga, rodado por um jogador comum, so anda
+        usar(c, "Ana", ANA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\"]"), enviado(c));
+        assertTrue(enviado(c).contains("\"by\":\"Ana\""));
+        assertTrue(disse(c, "salvo por Bia"));
+        // o modelo nao escolhe as permissoes
+        usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\",\"may\":[\"build\"],\"by\":\"Bia\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\"]") && enviado(c).contains("\"by\":\"Ana\""), enviado(c));
+
+        Path arquivo = pasta.resolve("roteiros").resolve("muro.lua");
+        Files.writeString(arquivo, Files.readString(arquivo).replace("stone", "dirt"));
+        usar(c, "Bia", BIA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("dirt"), "editar o arquivo vale sem reiniciar");
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void trocarOuApagarRoteiroPedeSimDeQuemPode(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("quem_cria_roteiros", "todos"));
+        String v1 = "script_save {\"name\":\"a\",\"description\":\"d\",\"code\":\"x=1\"}";
+        String v2 = "script_save {\"name\":\"a\",\"description\":\"d\",\"code\":\"x=2\"}";
+        Path arquivo = pasta.resolve("roteiros").resolve("a.lua");
+        assertEquals("saved as a", usar(c, "Bia", BIA, v1));
+        // outra pessoa nem chega a confirmar
+        assertTrue(usar(c, "Ana", ANA, v2).contains("only the author"));
+        assertTrue(usar(c, "Ana", ANA, "script_delete {\"name\":\"a\"}").contains("only the author"));
+        // o autor sem o "sim" nao troca
+        assertTrue(usar(c, "Bia", BIA, v2).contains("not confirmed"));
+        assertTrue(Files.readString(arquivo).contains("x=1"));
+        c.chamar = v2;
+        c.agentes.forEach(a -> a.chamar = v2);
+        c.chat("Bia", BIA, "claude, troca");
+        ate(() -> disse(c, "Quero substituir"));
+        c.chat("Ana", ANA, "sim");
+        Thread.sleep(100);
+        assertTrue(Files.readString(arquivo).contains("x=1"));
+        c.chat("Bia", BIA, "sim");
+        c.cerebro.aguardar();
+        assertTrue(Files.readString(arquivo).contains("x=2"));
+        c.cerebro.esperar();
     }
 
     private static Cenario reinicio(Path pasta, String quem, boolean online, int aviso) throws IOException {

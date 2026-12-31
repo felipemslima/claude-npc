@@ -47,3 +47,10 @@ janela_minutos=5
 intervalo_segundos=5
 # total calls in the window, all players together
 maximo_total_por_janela=30
+
+# Roteiros (scripts Lua que o NPC roda sozinho). Quem pode SALVAR, trocar e apagar: dono, amigos ou
+# todos (dono e amigos por padrao). Rodar qualquer um pode, mas cada acao do roteiro segue as
+# permissoes de quem mandou rodar. Trocar ou apagar: so o autor ou o dono, confirmando com "sim".
+quem_cria_roteiros=amigos
+# Pasta dos roteiros salvos (um .lua por nome; editar o arquivo vale na hora)
+pasta_roteiros=roteiros

@@ -70,8 +70,9 @@ public final class CompanheiroMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (npc == null) return;
             npc.conferir(server);
-            avisarFim(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server))));
-            avisarFim(npc.trabalho.tick(server, npc.corpo(server)));
+            avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server)))));
+            avisarFim(npc.roteiro.consumir(npc.trabalho.tick(server, npc.corpo(server))));
+            avisarFim(npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so)));
             npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
             avisarFim(npc.construtor.tick(npc.corpo(server)));
             acoes.tick(server);
@@ -180,6 +181,7 @@ public final class CompanheiroMod implements ModInitializer {
         npc.olharPara(server, jogador);
         if (gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
+            avisarFim(npc.roteiro.parar(npc.corpo(server)));
             avisarFim(npc.trabalho.parar(npc.corpo(server)));
             avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
             avisarFim(npc.construtor.parar());

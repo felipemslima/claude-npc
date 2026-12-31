@@ -51,6 +51,24 @@ aviso_reinicio_segundos=30        # contagem avisada no jogo antes de qualquer r
 - O intervalo é guardado pelo cérebro enquanto ele está ligado; reiniciar o cérebro zera.
 - **Servidor totalmente congelado:** o pedido pelo chat não chega, porque o chat do jogo passa pela mesma thread que travou. E o reinício pelo terminal do cérebro também não mata o processo: ele só pede para parar. O que recupera é o vigia do próprio Minecraft (`max-tick-time` no `server.properties`, 60 s por padrão), que derruba o servidor travado; para ele voltar sozinho, o seu script de início precisa religar. Este recurso serve para lag, não para travamento total. Se o servidor destravar mais de 60 s depois de a ordem de parada ter chegado, ela é descartada, para ele não desligar sem ninguém para religar.
 
+## Roteiros do NPC
+
+Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar algo acontecer), o agente escreve um pequeno programa em Lua que roda dentro do mod, sem gastar tokens enquanto trabalha. Peça normalmente: "claude, planta um campo de trigo 5x5 aqui" ou "salva isso como roça". Dizer a frase de parada (`claude, pare`) mata o roteiro na hora.
+
+**Permissões.** Cada ação do roteiro é conferida com o papel de **quem mandou rodar**, não de quem escreveu. Um jogador comum que roda o roteiro de um amigo só faz o NPC andar, falar e olhar (nem `block()` funciona, para não virar um jeito de achar minério escondido). Não existe chamada para comando do servidor, reinício, backup ou PC.
+
+**Biblioteca.** Cada roteiro salvo é um arquivo `.lua` na pasta `roteiros` ao lado do `companheiro.properties`. O arquivo é lido a cada uso: criar ou editar vale na hora, sem reiniciar nada. `quem_cria_roteiros=dono|amigos|todos` (padrão `amigos`) define quem salva. Trocar ou apagar um roteiro só o autor ou o dono, e sempre confirmando com "sim". Quando alguém roda o roteiro de outra pessoa, o NPC avisa de quem é. Com `online-mode=false`, ninguém salva pelo chat (o nome não prova quem é), a não ser com `admin_sem_conta_original=true`.
+
+**Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem padrões de texto. Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções, 64 MB alocados, textos de até 16 mil caracteres, 512 ações no mundo, 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
+
+| Chamada | O que faz |
+|---|---|
+| `pos()`, `player(nome)` | posição do NPC; posição e direção de um jogador |
+| `block(x,y,z)`, `entities(raio)`, `count(item)`, `inventory()` | o que há no mundo e no inventário |
+| `move(x,y,z)`, `look(x,y,z)`, `say(texto)`, `wait(segundos)`, `print(...)` | andar, olhar, falar, esperar, anotar o resultado |
+| `place(x,y,z,id)`, `till(x,y,z)`, `mine(x,y,z)` | pôr, arar (precisa de enxada), quebrar (só blocos naturais e plantas) |
+| `gather(o_que,quantos)`, `deliver(jogador,item,quantos)` | as mesmas coletas e entregas das ferramentas |
+
 ## Atualizar de uma versão anterior
 
 1. Desligue o servidor e o cérebro e faça backup do mundo.
