@@ -1,5 +1,6 @@
 package br.companheiro.mod.npc;
 
+import br.companheiro.mod.Regras;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -53,7 +54,7 @@ public final class Construtor {
             throw new IllegalArgumentException("unknown block: " + nome);
         }
         Block b = BuiltInRegistries.BLOCK.get(id);
-        if (PROIBIDOS.contains(id.getPath()) || b instanceof DoorBlock || b instanceof BedBlock
+        if (PROIBIDOS.contains(id.getPath()) || Regras.caiOuFere(id.getPath()) || b instanceof DoorBlock || b instanceof BedBlock
                 || b instanceof DoublePlantBlock) {
             throw new IllegalArgumentException("this block is not allowed: " + id.getPath());
         }
@@ -67,6 +68,14 @@ public final class Construtor {
     /** pedinte pode ser null (pedido do terminal). Devolve o numero da tarefa. */
     public int comecar(int numero, String autor, ServerPlayer pedinte, NpcJogador corpo, List<Peca> pecas) {
         if (atual != null) throw new IllegalStateException("already building; wait or say the stop phrase");
+        if (corpo.isCreative()) {
+            for (Peca p : pecas) {
+                String nome = BuiltInRegistries.BLOCK.getKey(p.estado().getBlock()).getPath();
+                if (!Regras.liberadoNoCriativo(nome)) {
+                    throw new IllegalStateException("in creative mode I only build with common materials, not " + nome);
+                }
+            }
+        }
         if (!corpo.isCreative()) {
             for (Block b : pecas.stream().map(p -> p.estado().getBlock()).distinct().toList()) {
                 long precisa = pecas.stream().filter(p -> p.estado().is(b)).count();

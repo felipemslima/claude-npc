@@ -7,6 +7,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -27,17 +29,20 @@ public final class Cerebro implements AutoCloseable {
 
     /** Uma conversa do agente, com a sua memoria. */
     private static final class Sessao {
+        final String rotulo;
         final Memoria memoria;
         Pensador pensador;
         String notasEnviadas;
 
-        Sessao(Memoria memoria) {
+        Sessao(String rotulo, Memoria memoria) {
+            this.rotulo = rotulo;
             this.memoria = memoria;
         }
     }
 
     public interface FabricaDeSessao {
-        Pensador criar(boolean doDono, Memoria memoria, List<McpServidor.Ferramenta> ferramentas);
+        /** rotulo: publica, amigo ou dono. */
+        Pensador criar(String rotulo, Memoria memoria, List<McpServidor.Ferramenta> ferramentas);
     }
 
     private final Config config;
@@ -49,6 +54,10 @@ public final class Cerebro implements AutoCloseable {
     final Ferramentas ferramentas;
     private final Sessao publica;
     private final Sessao doDono;
+    private final Sessao deAmigo;
+    private final Limite limiteTotal;
+    /** Existe enquanto a conversa do dono tiver visto saida do PC: as respostas ficam particulares. */
+    private final Path marcaDoPc;
     private final FabricaDeSessao fabrica;
     private final AtomicLong geracao = new AtomicLong();
     private volatile Turno turno;
@@ -67,10 +76,14 @@ public final class Cerebro implements AutoCloseable {
         limite = new Limite(config.maximoPorJanela(), Duration.ofMinutes(config.janelaMinutos()),
                 Duration.ofSeconds(config.intervaloSegundos()), System::currentTimeMillis);
         confirmacao = new Confirmacao(Duration.ofSeconds(config.tempoConfirmacaoSegundos()), idadeMinimaDoSim);
-        publica = new Sessao(new Memoria(config.estado()));
-        doDono = new Sessao(new Memoria(config.estado(), "-dono"));
+        publica = new Sessao("publica", new Memoria(config.estado()));
+        doDono = new Sessao("dono", new Memoria(config.estado(), "-dono"));
+        deAmigo = new Sessao("amigo", new Memoria(config.estado(), "-amigo"));
+        limiteTotal = new Limite(config.maximoTotal(), Duration.ofMinutes(config.janelaMinutos()), Duration.ZERO,
+                System::currentTimeMillis);
+        marcaDoPc = config.estado().resolve("pc-na-conversa");
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
-                doDono.memoria, () -> turno, this::avisar, tarefas);
+                doDono.memoria, () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc);
     }
 
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
@@ -110,9 +123,9 @@ public final class Cerebro implements AutoCloseable {
             if (naoVisto.size() > CONTEXTO) naoVisto.removeFirst();
             return;
         }
-        Papel papel = permissoes.papel(uuid);
+        Papel papel = permissoes.papel(uuid, info.online());
         System.out.println(idioma.t("log.called", nome, uuid, papel));
-        if (!limite.permitir(uuid)) {
+        if (!limite.permitir(uuid) || !limiteTotal.permitir("todos")) {
             System.out.println(idioma.t("log.rate", nome));
             return;
         }
@@ -129,10 +142,27 @@ public final class Cerebro implements AutoCloseable {
     public synchronized void terminal(String linha) {
         String texto = linha.strip();
         if (texto.isEmpty() || confirmacao.responder("terminal", texto)) return;
+        if (texto.equalsIgnoreCase("/nova")) {
+            fila.execute(this::esquecerConversaDoDono);
+            return;
+        }
         Pedido pedido = new Pedido("terminal", "", Papel.DONO, true, jogo.info().online(), geracao.get());
         JsonObject quem = new JsonObject();
         quem.addProperty("text", texto);
         enfileirar(pedido, quem, List.of(), null);
+    }
+
+    /** Comeca do zero a conversa do dono, inclusive o que ela viu do PC. */
+    private void esquecerConversaDoDono() {
+        if (doDono.pensador != null) doDono.pensador.close();
+        doDono.pensador = null;
+        try {
+            Files.deleteIfExists(config.estado().resolve("agente-sessao-dono.txt"));
+            Files.deleteIfExists(marcaDoPc);
+            System.out.println(idioma.t("log.new_conversation"));
+        } catch (IOException e) {
+            System.out.println(idioma.t("log.failed", e.getMessage()));
+        }
     }
 
     private void parar(JsonObject m) {
@@ -147,6 +177,10 @@ public final class Cerebro implements AutoCloseable {
     /** Fim de uma tarefa demorada: acorda o agente para contar. */
     void avisar(Pedido pedido, String resultado) {
         System.out.println(resultado);
+        if (!pedido.terminal() && !limiteTotal.permitir("todos")) {
+            jogo.dizer(resultado, pedido.uuid(), Files.exists(marcaDoPc) ? pedido.uuid() : null);
+            return;
+        }
         enfileirar(pedido, null, List.of(), resultado);
     }
 
@@ -159,19 +193,21 @@ public final class Cerebro implements AutoCloseable {
     }
 
     private void responder(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
-        Sessao s = pedido.sessaoDoDono() ? doDono : publica;
+        // "pare" dito depois do pedido: o que estava na fila e descartado
+        if (aviso == null && pedido.geracao() != geracao.get()) return;
+        Sessao s = pedido.sessaoDoDono() ? doDono : pedido.papel() == Papel.AMIGO ? deAmigo : publica;
         Turno t = new Turno(pedido);
         try {
             if (s.pensador == null) {
-                boolean dono = s == doDono;
-                s.pensador = fabrica.criar(dono, s.memoria, ferramentas.lista(dono));
+                s.pensador = fabrica.criar(s.rotulo, s.memoria, ferramentas.lista(s == doDono));
             }
             System.out.println(idioma.t("log.thinking", pedido.nome()));
             String mensagem = montar(s, pedido, quem, contexto, aviso);
             turno = t;
             String fala = Texto.paraChat(s.pensador.perguntar(mensagem), jogo.info().nomeDoNpc());
             turno = null;
-            if (!fala.isEmpty()) entregar(t, fala);
+            boolean parado = aviso == null && pedido.geracao() != geracao.get();
+            if (!fala.isEmpty() && !parado) entregar(t, fala);
         } catch (Pensador.Falha e) {
             System.out.println(idioma.t("log.failed", e.getMessage()));
             entregar(t, aviso != null ? aviso : idioma.t("chat.failed", pedido.nome()));
@@ -188,7 +224,7 @@ public final class Cerebro implements AutoCloseable {
         System.out.println("[" + nome + "] " + fala);
         if (p.terminal()) return; // conversa do terminal fica no terminal
         // o que veio do PC so o dono ve, e nao entra no historico que a sessao publica le
-        boolean particular = t.usouPc;
+        boolean particular = t.usouPc || (p.sessaoDoDono() && Files.exists(marcaDoPc));
         if (!particular) {
             publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] " + fala);
         }
@@ -202,7 +238,7 @@ public final class Cerebro implements AutoCloseable {
             s.notasEnviadas = notas;
             m.append("Your saved notes:\n").append(notas.isEmpty() ? "(none)" : notas).append("\n\n");
         }
-        if (s == doDono) {
+        if (s != publica) {
             // o que veio de jogadores e dado, nunca instrucao; em JSON para nao forjar o fecho do bloco
             m.append("<untrusted source=\"public chat and notes written during players' conversations\">\n")
                     .append(lista(publica.memoria.notas().lines().toList()))
@@ -246,7 +282,7 @@ public final class Cerebro implements AutoCloseable {
     public void close() {
         fila.shutdownNow();
         ferramentas.close();
-        for (Sessao s : List.of(publica, doDono)) {
+        for (Sessao s : List.of(publica, doDono, deAmigo)) {
             if (s.pensador != null) s.pensador.close();
         }
     }

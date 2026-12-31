@@ -43,8 +43,10 @@ Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `
 | Comandos no PC (`permitir_pc=true`) | não | não | sim, com "sim" |
 
 - As regras são conferidas pelo programa a partir do UUID informado pelo servidor, nunca pelo modelo.
-- Comandos no PC, reinício e comandos fora de uma pequena lista inofensiva mostram o texto exato e só rodam com o **sim** do dono.
-- **Com `online-mode=false` o nome não prova identidade.** Nesse caso o dono no chat vale como jogador comum; use a janela do cérebro, ou, por sua conta e risco, `admin_sem_conta_original=true` (nunca libera o PC pelo chat).
+- Comandos no PC, reinício e qualquer comando que mude algo (exceto `tp`, `give`, `gamemode`, `effect` e `xp` só no próprio dono) mostram o texto exato e só rodam com o **sim** do dono.
+- No modo criativo o NPC só constrói com material comum (nada de diamante, ouro ou baús); em qualquer modo não usa areia, cascalho, bigorna, magma, cacto e afins.
+- Depois de um comando no PC, as respostas ao dono ficam particulares até você digitar `/nova` na janela do cérebro (apaga a conversa do dono).
+- **Com `online-mode=false` o nome não prova identidade.** Dono e amigos no chat contam como jogadores comuns. Se o seu servidor é assim e você quer mesmo confiar nos nomes, use `admin_sem_conta_original=true`: qualquer um que entrar com o seu nome ganha os seus poderes (o PC nunca é liberado pelo chat).
 - A janela do cérebro fala como dono: digite o pedido e, quando pedido, `sim`.
 
 ## Configuração
@@ -55,7 +57,7 @@ Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `
 
 ## Memória
 
-Em `estado/`: `agente-sessao*.txt` (conversa), `agente-notas*.md` (anotações) e `agente-historico.txt` (chat). Os arquivos com `-dono` são da conversa do dono. Para esquecer, feche o cérebro e apague-os.
+Há uma conversa para o público, uma para amigos e uma para o dono. Em `estado/`: `agente-sessao*.txt` (conversa), `agente-notas*.md` (anotações) e `agente-historico.txt` (chat). Os arquivos com `-dono` são da conversa do dono. Para esquecer, feche o cérebro e apague-os.
 
 ## Privacidade e segurança
 

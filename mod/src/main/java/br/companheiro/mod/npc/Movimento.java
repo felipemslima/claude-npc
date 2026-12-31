@@ -270,6 +270,8 @@ public final class Movimento {
             guia.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);
         }
         guia.setPos(corpo.getX(), corpo.getY(), corpo.getZ());
+        // nunca fora da altura do mundo: a busca desce bloco a bloco ate achar chao
+        ate = ate.atY(Math.clamp(ate.getY(), corpo.level().getMinBuildHeight(), corpo.level().getMaxBuildHeight() - 1));
         guia.setOnGround(true); // a navegacao so calcula para quem esta no chao
         return guia.getNavigation().createPath(ate, 0);
     }

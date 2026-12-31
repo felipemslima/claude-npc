@@ -2,6 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.8.0]
+
+### Segurança
+- Coordenadas absurdas em `go_to` e `look` são recusadas (podiam travar o servidor).
+- "claude, pare" cancela também o pedido em andamento e os da fila.
+- Sem conta original, dono e amigos contam como jogadores, salvo `admin_sem_conta_original=true`.
+- Comandos que mudam algo para outros pedem "sim"; uma confirmação nunca aparece enquanto outra espera.
+- No criativo só se constrói com material comum, sem blocos que caem ou ferem; a entrega leva só o que foi coletado.
+- Amigos ganharam conversa própria; a saída do PC deixa as respostas particulares até `/nova`.
+- Teto total de chamadas ao Claude (`maximo_total_por_janela`).
+- Leitura de páginas recusa o IPv6 da rede de casa, tem prazo total e não trava com HTML hostil.
+- Posição dos outros jogadores só para amigos e dono; o aviso de backup mostra só o nome do arquivo.
+
+### Corrigido
+- O NPC não impede mais passar a noite dormindo.
+- Cortar árvore não corta troncos encostados em construção.
+- "sobe no bloco" funciona: o NPC sabe o que cada um está olhando.
+- "pega terra e guarda no baú" faz as duas partes; antes de dizer que não tem algo, o NPC confere o inventário.
+
 ## [0.7.0]
 
 ### Adicionado

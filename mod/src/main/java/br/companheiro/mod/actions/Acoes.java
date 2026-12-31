@@ -1,6 +1,7 @@
 package br.companheiro.mod.actions;
 
 import br.companheiro.mod.npc.Npc;
+import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
 import br.companheiro.mod.npc.Planta;
@@ -19,6 +20,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -155,8 +158,11 @@ public final class Acoes {
             if (alvo == null || alvo.level() != corpo.level()) return Resultado.erro("player not found nearby");
             corpo.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getEyePosition());
         } else {
-            corpo.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(args.get("x").getAsDouble(),
-                    args.get("y").getAsDouble(), args.get("z").getAsDouble()));
+            try {
+                corpo.lookAt(EntityAnchorArgument.Anchor.EYES, ponto(corpo, args));
+            } catch (IllegalArgumentException e) {
+                return Resultado.erro(e.getMessage());
+            }
         }
         return Resultado.ok("done");
     }
@@ -171,8 +177,13 @@ public final class Acoes {
         if (!args.has("x") || !args.has("y") || !args.has("z")) {
             return Resultado.erro("give a player, or x y z");
         }
-        Vec3 ponto = new Vec3(Math.floor(args.get("x").getAsDouble()) + 0.5, args.get("y").getAsDouble(),
-                Math.floor(args.get("z").getAsDouble()) + 0.5);
+        Vec3 ponto;
+        try {
+            Vec3 p = ponto(npc.corpo(server), args);
+            ponto = new Vec3(Math.floor(p.x) + 0.5, p.y, Math.floor(p.z) + 0.5);
+        } catch (IllegalArgumentException e) {
+            return Resultado.erro(e.getMessage());
+        }
         return comecou(npc.movimento.irAte(ponto, 0.8));
     }
 
@@ -307,6 +318,14 @@ public final class Acoes {
                     case "items" -> npc.trabalho.recolherItens(corpo);
                     default -> npc.trabalho.coletar(corpo, que, quantos, para);
                 };
+                if (args.has("store") && args.get("store").getAsBoolean()) {
+                    try {
+                        npc.trabalho.guardarNoFim(corpo, quem);
+                    } catch (IllegalStateException e) {
+                        npc.trabalho.parar(corpo);
+                        throw e;
+                    }
+                }
             } else if (acao.equals("give_items")) {
                 ServerPlayer alvo = jogador(server, args);
                 if (alvo == null) return Resultado.erro("player not found");
@@ -337,6 +356,15 @@ public final class Acoes {
         }
     }
 
+    private static Vec3 ponto(NpcJogador corpo, JsonObject args) {
+        double x = args.get("x").getAsDouble();
+        double y = args.get("y").getAsDouble();
+        double z = args.get("z").getAsDouble();
+        Regras.conferirDestino(x, y, z, corpo.getX(), corpo.getZ(), corpo.level().getMinBuildHeight(),
+                corpo.level().getMaxBuildHeight());
+        return new Vec3(x, y, z);
+    }
+
     private Resultado status(MinecraftServer server) {
             JsonObject s = new JsonObject();
             JsonArray jogadores = new JsonArray();
@@ -348,6 +376,10 @@ public final class Acoes {
                 j.addProperty("position", posicao(p.position()));
                 j.addProperty("dimension", p.level().dimension().location().toString());
                 j.addProperty("health", Math.round(p.getHealth()));
+            if (p.pick(6, 0, false) instanceof BlockHitResult olhado && olhado.getType() == HitResult.Type.BLOCK) {
+                j.addProperty("lookingAt", posicaoDoBloco(olhado.getBlockPos()) + " " + BuiltInRegistries.BLOCK
+                        .getKey(p.level().getBlockState(olhado.getBlockPos()).getBlock()).getPath());
+            }
                 jogadores.add(j);
             }
             s.add("players", jogadores);
@@ -392,7 +424,11 @@ public final class Acoes {
             return Resultado.ok(s.toString());
         }
 
-        private static String posicao(Vec3 v) {
+        private static String posicaoDoBloco(BlockPos p) {
+        return p.getX() + " " + p.getY() + " " + p.getZ();
+    }
+
+    private static String posicao(Vec3 v) {
             return Math.round(v.x) + " " + Math.round(v.y) + " " + Math.round(v.z);
         }
     }

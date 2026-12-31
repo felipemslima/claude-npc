@@ -1,4 +1,5 @@
 {
+  "log.new_conversation": "Conversa do dono apagada; a próxima começa do zero.",
   "task.done": "%s, pronto.",
   "task.nothing": "%s, não consegui fazer nada ali.",
   "task.blocked": "%s, não consegui: o lugar está protegido, mudou, ou não posso mexer nele.",

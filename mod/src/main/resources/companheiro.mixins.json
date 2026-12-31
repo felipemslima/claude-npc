@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "br.companheiro.mod.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["SleepStatusMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

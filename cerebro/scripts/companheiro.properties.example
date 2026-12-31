@@ -20,7 +20,8 @@ claude=
 dono=
 # Friends (comma separated UUIDs): may also use area actions
 amigos=
-# Admin tools from the chat on a server with online-mode=false. Anyone can fake a name there!
+# With online-mode=false a name proves nothing, so owner and friends count as ordinary players.
+# true trusts names anyway (roles and admin tools; never the PC). Anyone can fake a name there!
 admin_sem_conta_original=false
 # Shell on this PC, always with your "sim". / Comandos no PC, sempre com o seu "sim".
 permitir_pc=false
@@ -35,3 +36,5 @@ pasta_backups=backups-companheiro
 maximo_por_janela=8
 janela_minutos=5
 intervalo_segundos=5
+# total calls in the window, all players together
+maximo_total_por_janela=30

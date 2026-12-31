@@ -43,9 +43,9 @@ public final class Principal {
 
         Conexao conexao = new Conexao(config.servidor(), idioma);
         McpServidor mcp = new McpServidor();
-        Cerebro.FabricaDeSessao claude = (dono, memoria, ferramentas) ->
-                new SessaoClaude(config, memoria, dono ? "dono" : "publica", mcp.configuracao(ferramentas),
-                        ferramentas, () -> instrucoes(conexao.info(), dono), idioma);
+        Cerebro.FabricaDeSessao claude = (rotulo, memoria, ferramentas) ->
+                new SessaoClaude(config, memoria, rotulo, mcp.configuracao(ferramentas),
+                        ferramentas, () -> instrucoes(conexao.info(), rotulo.equals("dono")), idioma);
         Cerebro cerebro = new Cerebro(config, conexao, idioma, substituto != null ? substituto : claude,
                 Duration.ofSeconds(1));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -59,7 +59,9 @@ public final class Principal {
         if (config.dono().isEmpty()) System.out.println(idioma.t("log.no_owner"));
 
         Thread terminal = new Thread(() -> {
-            try (var leitor = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+            // no console do Windows o que se digita nao vem em UTF-8
+            String codigo = System.console() != null ? System.getProperty("stdout.encoding", "UTF-8") : "UTF-8";
+            try (var leitor = new BufferedReader(new InputStreamReader(System.in, java.nio.charset.Charset.forName(codigo)))) {
                 for (String linha; (linha = leitor.readLine()) != null; ) cerebro.terminal(linha);
             } catch (IOException ignorado) {
                 // sem terminal

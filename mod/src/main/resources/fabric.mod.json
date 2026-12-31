@@ -6,6 +6,7 @@
   "description": "Server-side AI companion NPC (own fake player) driven by a separate brain program. Players install nothing.",
   "license": "GPL-3.0-or-later",
   "environment": "*",
+  "mixins": ["companheiro.mixins.json"],
   "entrypoints": { "main": ["br.companheiro.mod.CompanheiroMod"] },
   "depends": {
     "minecraft": "1.21.1",
