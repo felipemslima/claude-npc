@@ -78,7 +78,12 @@ final class Combate {
             if (!corpo.isCreative()) return;
             melhor = inv.getFreeSlot();
             if (melhor < 0) return;
-            inv.items.set(melhor, new ItemStack(Items.IRON_AXE));
+            ItemStack machado = new ItemStack(Items.IRON_AXE);
+            net.minecraft.nbt.CompoundTag marca = new net.minecraft.nbt.CompoundTag();
+            marca.putBoolean("companheiro:temp", true);
+            machado.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                    net.minecraft.world.item.component.CustomData.of(marca));
+            inv.items.set(melhor, machado);
         }
         if (!Inventory.isHotbarSlot(melhor)) {
             ItemStack na_mao = inv.items.get(inv.selected);

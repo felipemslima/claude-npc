@@ -1,4 +1,8 @@
 {
+  "task.done": "%s, pronto.",
+  "task.nothing": "%s, não consegui fazer nada ali.",
+  "task.blocked": "%s, não consegui: o lugar está protegido, mudou, ou não posso mexer nele.",
+  "task.no_tool": "%s, não tenho a ferramenta certa para isso.",
   "task.built": "%s, construção pronta.",
   "task.built_partly": "%s, pronto, mas pulei os lugares que já estavam ocupados.",
   "task.no_room": "%s, não tem espaço livre aí; não coloquei nada.",

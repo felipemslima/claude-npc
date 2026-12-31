@@ -2,6 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.6.0]
+
+### Adicionado
+- Cortar árvore, quebrar o bloco olhado, coletar blocos naturais e itens do chão, guardar e pegar de baús e entregar itens.
+- Não corta troncos sem folhas (casas), não quebra baús nem blocos inquebráveis, não coleta encostado em construção e só entrega o que tem. É de amigo e dono.
+
 ## [0.5.0]
 
 ### Adicionado

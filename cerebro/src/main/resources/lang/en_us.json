@@ -1,4 +1,8 @@
 {
+  "task.done": "%s, done.",
+  "task.nothing": "%s, I could not do anything there.",
+  "task.blocked": "%s, I could not: the spot is protected, changed, or off limits.",
+  "task.no_tool": "%s, I lack the right tool for that.",
   "task.built": "%s, built.",
   "task.built_partly": "%s, done, but I skipped the spots that were already taken.",
   "task.no_room": "%s, there is no free room there; I placed nothing.",

@@ -21,6 +21,7 @@ public final class Npc {
     private NpcJogador corpo;
     public final Movimento movimento = new Movimento();
     public final Construtor construtor = new Construtor();
+    public final Trabalho trabalho = new Trabalho(movimento);
     private int esperando;
 
     public Npc(Arquivos arquivos) {
