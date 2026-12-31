@@ -53,8 +53,7 @@ public final class NpcJogador extends ServerPlayer {
     @Override
     public void tick() {
         if (server.getTickCount() % 10 == 0) {
-            connection.resetPosition();
-            serverLevel().getChunkSource().move(this);
+            connection.resetPosition(); // os chunks sao acompanhados em Npc.conferir
         }
         if (isChangingDimension()) hasChangedDimension(); // nao ha cliente para confirmar
         super.tick();

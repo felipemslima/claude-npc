@@ -60,7 +60,7 @@ class SegurancaTest {
         assertFalse(aberto.pode(pedido(Papel.DONO, false, false), Capacidade.PC), "PC nunca sem conta");
         assertFalse(new Permissoes(DONO, Set.of(), true, false).pode(pedido(Papel.DONO, true, true), Capacidade.PC),
                 "PC desligado vale ate no terminal");
-        assertFalse(pedido(Papel.DONO, false, false).sessaoDoDono());
+        assertFalse(pedido(Papel.DONO, false, false).sessaoDoDono());  // sem conta: nunca a conversa com o PC
     }
 
     @Test

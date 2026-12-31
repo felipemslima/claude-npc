@@ -11,5 +11,7 @@
   "npc.stopped": "Parei.",
   "pokemon.seen": "%s %s nível %d perto de você: %d blocos, em %s",
   "pokemon.shiny": "SHINY!",
-  "pokemon.rare": "Raro!"
+  "pokemon.rare": "Raro!",
+  "pokemon.nobag": "Nesta batalha amistosa os itens de batalha ficam bloqueados.",
+  "cmd.data_exists": "Não criei: já existem dados de um jogador chamado %s neste mundo, que não são do NPC. Troque o nome em config/companheiro/config.properties. Se os dados são mesmo do NPC (versão antiga), crie o arquivo %s"
 }

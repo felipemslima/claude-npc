@@ -22,6 +22,8 @@ public final class Arquivos {
     /** Posicao salva do NPC; "ativo" diz se ele deve voltar apos reiniciar. */
     public static final class Estado {
         public boolean ativo;
+        /** O mod ja anota no mundo os dados que criou (desde a 0.9.1). */
+        public boolean marcado;
         public double x, y, z;
         public float yaw, pitch;
         public String dimensao = "minecraft:overworld";

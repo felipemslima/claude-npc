@@ -41,6 +41,7 @@ public class BotDeTeste {
                     String l = linhas.get(lidas);
                     if (l.equals("sair")) System.exit(0);
                     System.out.println("EU: " + l);
+                    if (l.equals("!usar")) { enviar(0x39, d -> { varint(d, 0); varint(d, 1); d.writeFloat(0); d.writeFloat(0); }); continue; }
                     if (l.equals("!renascer")) { enviar(0x09, d -> varint(d, 0)); continue; }
                     if (l.startsWith("/")) { enviar(0x04, d -> texto(d, l.substring(1))); continue; }
                     enviar(0x06, d -> { texto(d, l); d.writeLong(System.currentTimeMillis()); d.writeLong(0);
@@ -66,6 +67,7 @@ public class BotDeTeste {
         switch (fase) {
             case "login" -> {
                 if (id == 0x03) compressao = lerVarint(r);
+                if (id == 0x04) { int q = lerVarint(r); enviar(0x02, x -> { varint(x, q); x.writeBoolean(false); }); }
                 if (id == 0x02) { enviar(0x03, x -> {}); fase = "config";
                     enviar(0x00, x -> { texto(x, "pt_br"); x.writeByte(4); varint(x, 0); x.writeBoolean(true);
                         x.writeByte(127); varint(x, 1); x.writeBoolean(false); x.writeBoolean(true); }); }

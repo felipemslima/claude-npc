@@ -22,10 +22,12 @@ Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execuç�
 
 ## Instalar
 
+Os jars não são publicados prontos: baixe este repositório e [compile](#compilar). Eles ficam em `dist/`.
+
 1. Faça backup do mundo e das pastas `mods` e `config`.
 2. Copie o jar do mod para `mods` e ligue o servidor. Ele cria `config/companheiro/`.
 3. Crie uma pasta `companheiro` dentro da pasta do servidor e copie para ela o jar do cérebro, `start-brain.bat` e `companheiro.properties.example`.
-4. Dois cliques em `start-brain.bat`. Na primeira vez ele abre o `companheiro.properties`: ajuste `servidor=` e a forma de acesso.
+4. Dois cliques em `start-brain.bat`. Na primeira vez ele abre o `companheiro.properties`: ajuste `servidor=` e a forma de acesso. No Linux, copie o exemplo para `companheiro.properties`, ajuste e rode na mesma pasta: `java -jar companheiro-cerebro.jar companheiro.properties`.
 5. No jogo, como OP, `/companheiro spawn` onde quiser o NPC.
 6. Para ser dono: `/companheiro status` mostra o seu UUID; coloque em `dono=` e reinicie o cérebro.
 
@@ -60,11 +62,26 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 | Qual é a sua equipe; batalha amistosa contra ela | qualquer jogador |
 | Mandar para fora, recolher, capturar | amigos e dono |
 
-- A batalha usa cópias curadas das duas equipes: ninguém ganha nem perde nada. Quem pediu escolhe os golpes na própria tela.
-- A captura é só um arremesso de bola (no criativo, uma Poké Bola comum de graça). Shiny, lendários, míticos, ultrabestas e paradoxos ficam para os jogadores.
+- A batalha usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam. Quem pediu escolhe os golpes na própria tela. Como itens usados em batalha seriam gastos de verdade, durante ela quem está batalhando não consegue usar itens do Cobblemon (nem outros que o Cobblemon reconheça como item de batalha).
+- A captura é um arremesso de bola. Se ela bater em outro Pokémon que não o alvo, ou em um shiny, lendário, mítico, ultrabesta ou paradoxo, cai no chão sem capturar. O NPC só usa Poke, Premier, Great e Ultra Ball, a mais barata primeiro; nunca a Master Ball.
+- Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
+- Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
 - Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.
 - Não faz: lutar contra selvagens (derrubaria o Pokémon), trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
 - Outros mods podem mudar o comportamento. No modpack Cobbleverse, por exemplo, os mobs comuns do Minecraft são removidos, então o combate do NPC quase não tem alvo lá.
+
+## Limites conhecidos
+
+- **Desfazer não sobrevive ao reinício:** o registro das obras fica na memória do servidor.
+- **Mods de terreno:** antes de colocar um bloco, mexer num baú ou quebrar, o mod pergunta ao jogo o mesmo que um clique perguntaria (`UseBlockCallback` e o evento de quebra do Fabric), em nome do NPC e, para colocar e mexer em baú, também de quem pediu. Um mod que proteja de outro jeito não é percebido. Se o seu mod de terreno recusa o NPC, adicione o jogador dele como membro.
+- **Nome do NPC:** ninguém deve jogar com ele. O NPC não nasce se o mundo já tem dados de um jogador com esse nome que o mod não criou; um jogador que entre depois com o mesmo nome, num servidor sem conta original, divide inventário e Pokémon com ele.
+- Pedidos de ponte sobre a água nem sempre caem no lugar certo.
+- A leitura de páginas não tem proteção completa contra DNS rebinding.
+- Os testes usam um jogador simulado; a experiência com o cliente gráfico não foi verificada.
+
+## Chamadas ao Claude e custo
+
+Cada pedido que chama o NPC vira uma rodada do Claude Code, que pode fazer várias chamadas ao modelo. Os limites de fábrica são 8 pedidos por pessoa e 30 no total a cada 5 minutos (`maximo_por_janela`, `maximo_total_por_janela`, `janela_minutos`, `intervalo_segundos`). Com chave de API, cada chamada é cobrada na sua conta; com o login do Claude Code, consome os limites do seu plano. Em servidor aberto, comece com limites menores.
 
 ## Configuração
 
@@ -74,7 +91,7 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 
 ## Memória
 
-Há uma conversa para o público, uma para amigos e uma para o dono. Em `estado/`: `agente-sessao*.txt` (conversa), `agente-notas*.md` (anotações) e `agente-historico.txt` (chat). Os arquivos com `-dono` são da conversa do dono. Para esquecer, feche o cérebro e apague-os.
+Há uma conversa para o público, uma para amigos e uma para o dono. Um dono reconhecido só pelo nome (`admin_sem_conta_original`) tem outra, separada, que nunca vê o PC. Em `estado/`: `agente-sessao*.txt` (conversa), `agente-notas*.md` (anotações) e `agente-historico.txt` (chat). Os arquivos com `-dono` são das conversas do dono. Depois de um comando no PC, nenhuma anotação é gravada até o `/nova`. Para esquecer, feche o cérebro e apague-os.
 
 ## Privacidade e segurança
 

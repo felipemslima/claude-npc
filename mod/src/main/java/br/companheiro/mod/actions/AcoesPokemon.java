@@ -46,7 +46,7 @@ public final class AcoesPokemon {
         try {
             return switch (acao) {
                 case "pokemon_nearby" -> {
-                    List<Visto> lista = procurar(corpo, quem, texto(args, "filter"));
+                    List<Visto> lista = procurar(corpo, quem, texto(args, "filter"), args);
                     yield Acoes.Resultado.ok(lista.isEmpty() ? "no matching Pokemon within " + (int) RAIO
                             + " blocks" : lista(lista, quem != null ? quem : corpo, 12).toString());
                 }
@@ -73,7 +73,7 @@ public final class AcoesPokemon {
                 }
                 default -> {
                     String filtro = texto(args, "target");
-                    Visto alvo = procurar(corpo, quem, filtro).stream()
+                    Visto alvo = procurar(corpo, quem, filtro, args).stream()
                             .filter(v -> v.selvagem() && v.entidade().level() == corpo.level())
                             .min(Comparator.comparingDouble(v -> v.entidade().distanceToSqr(corpo)))
                             .orElse(null);
@@ -91,10 +91,14 @@ public final class AcoesPokemon {
     }
 
     /** Em volta de quem pediu (o que ele pode ver), ou do NPC. */
-    private List<Visto> procurar(NpcJogador corpo, ServerPlayer quem, String filtro) {
+    private List<Visto> procurar(NpcJogador corpo, ServerPlayer quem, String filtro, JsonObject args) {
         ServerPlayer base = quem != null ? quem : corpo;
+        // quem nao e amigo nem dono so enxerga selvagens e os proprios: o resto revelaria onde os outros estao
+        boolean tudo = args.has("trusted") && args.get("trusted").getAsBoolean();
         return pokemons.perto(base.serverLevel(), base.position(), RAIO).stream()
-                .filter(v -> Pokemons.combina(v, filtro)).toList();
+                .filter(v -> Pokemons.combina(v, filtro))
+                .filter(v -> tudo || v.selvagem() || quem != null && pokemons.ehDe(v.entidade(), quem.getUUID()))
+                .toList();
     }
 
     private static JsonArray lista(List<Visto> vistos, ServerPlayer base, int maximo) {
@@ -115,7 +119,7 @@ public final class AcoesPokemon {
 
     /** mode: "go" (padrao), "follow" ou "point". */
     private Acoes.Resultado ir(NpcJogador corpo, ServerPlayer quem, JsonObject args) {
-        Visto v = procurar(corpo, quem, texto(args, "target")).stream()
+        Visto v = procurar(corpo, quem, texto(args, "target"), args).stream()
                 .filter(x -> x.entidade().level() == corpo.level()).findFirst().orElse(null);
         if (v == null) return Acoes.Resultado.erro("no matching Pokemon nearby (or it is in another dimension)");
         String onde = v.especie() + " level " + v.nivel() + " at "

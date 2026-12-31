@@ -3,6 +3,9 @@ package br.companheiro.mod.cobblemon;
 import br.companheiro.mod.npc.NpcJogador;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.CobblemonEntities;
+import com.cobblemon.mod.common.api.Priority;
+import com.cobblemon.mod.common.api.events.CobblemonEvents;
+import com.cobblemon.mod.common.battles.BagItems;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
 import com.cobblemon.mod.common.api.pokeball.PokeBalls;
 import com.cobblemon.mod.common.api.storage.party.PlayerPartyStore;
@@ -27,8 +30,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import org.slf4j.LoggerFactory;
+import com.cobblemon.mod.common.item.battle.BagItemLike;
+import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,6 +46,26 @@ import java.util.UUID;
 public final class CobblemonPokemons implements Pokemons {
     private static final List<String> RAROS = List.of("legendary", "mythical", "ultra_beast", "paradox");
     private static final double ALCANCE_DA_BOLA = 16;
+    /** Bolas do NPC no ar e o alvo de cada uma. */
+    private final Map<UUID, UUID> alvos = new HashMap<>();
+    private final Set<UUID> amistosas = new HashSet<>();
+
+    public CobblemonPokemons() {
+        CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, evento -> {
+            if (!(evento.getPokeBall().getOwner() instanceof NpcJogador)) return;
+            try {
+                Visto atingido = visto(evento.getPokemon());
+                boolean eraOAlvo = atingido.entidade().getUUID().equals(alvos.remove(evento.getPokeBall().getUUID()));
+                if (!eraOAlvo || !atingido.selvagem() || atingido.shiny() || !atingido.raro().isEmpty()) {
+                    evento.cancel(); // bateu em outro no caminho: a bola cai
+                    LoggerFactory.getLogger("companheiro").info("NPC ball hit a {} it may not catch; dropped",
+                            atingido.especie());
+                }
+            } catch (LinkageError e) {
+                evento.cancel(); // sem como conferir, nao captura
+            }
+        });
+    }
 
     @Override
     public List<Visto> perto(ServerLevel mundo, Vec3 centro, double raio) {
@@ -143,10 +173,22 @@ public final class CobblemonPokemons implements Pokemons {
                 copias(meus), new RandomBattleAI());
         var inicio = BattleRegistry.startBattle(BattleFormat.Companion.getGEN_9_SINGLES(),
                 new BattleSide(jogador), new BattleSide(eu), false);
-        if (!(inicio instanceof SuccessfulBattleStart)) {
+        if (!(inicio instanceof SuccessfulBattleStart certo)) {
             throw new IllegalStateException("Cobblemon refused to start the battle");
         }
-        return "friendly battle started (copies of both teams; nothing is lost)";
+        amistosas.add(certo.getBattle().getBattleId());
+        return "friendly battle started (copies of both teams; battle items are blocked, nothing is lost)";
+    }
+
+    @Override
+    public boolean itemBloqueado(ServerPlayer jogador, ItemStack item) {
+        if (amistosas.isEmpty() || item.isEmpty()) return false;
+        var batalha = BattleRegistry.getBattleByParticipatingPlayer(jogador);
+        // pocoes, eteres e frutas tratam a batalha no proprio uso, fora do registro de itens de bolsa:
+        // por isso qualquer item do Cobblemon fica bloqueado
+        return batalha != null && amistosas.contains(batalha.getBattleId())
+                && (BuiltInRegistries.ITEM.getKey(item.getItem()).getNamespace().equals("cobblemon")
+                || item.getItem() instanceof BagItemLike || BagItems.getConvertibleForStack(item) != null);
     }
 
     @Override
@@ -172,21 +214,23 @@ public final class CobblemonPokemons implements Pokemons {
         tiro.setOwner(npc);
         // o arco compensa a queda da bola
         tiro.shoot(ate.x, ate.y + ate.horizontalDistance() * 0.08, ate.z, 1.3f, 0);
+        alvos.put(tiro.getUUID(), e.getUUID());
         npc.serverLevel().addFreshEntity(tiro);
         return "threw a ball at the " + alvo.especie() + "; check your team in a few seconds to see if it stayed in";
     }
 
-    /** Gasta uma bola do inventario; no criativo, sem nenhuma, usa uma Poke Ball comum. */
+    /** Gasta a bola comum mais barata do inventario; no criativo, sem nenhuma, uma Poke Ball. */
     private static PokeBall bolaNoInventario(NpcJogador npc) {
-        for (ItemStack item : npc.getInventory().items) {
-            if (item.getItem() instanceof PokeBallItem bola) {
-                PokeBall tipo = bola.getPokeBall();
-                if (!npc.isCreative()) item.shrink(1);
-                return tipo;
-            }
+        List<ItemStack> pilhas = npc.getInventory().items;
+        int i = Pokemons.bolaMaisBarata(pilhas.stream().map(s -> s.getItem() instanceof PokeBallItem b
+                ? b.getPokeBall().getName().getPath() : "").toList());
+        if (i < 0) {
+            if (npc.isCreative()) return PokeBalls.getPokeBall();
+            throw new IllegalStateException("you have no Poke, Premier, Great or Ultra Ball");
         }
-        if (npc.isCreative()) return PokeBalls.getPokeBall();
-        throw new IllegalStateException("you have no Poke Ball");
+        PokeBall tipo = ((PokeBallItem) pilhas.get(i).getItem()).getPokeBall();
+        if (!npc.isCreative()) pilhas.get(i).shrink(1);
+        return tipo;
     }
 
     @Override

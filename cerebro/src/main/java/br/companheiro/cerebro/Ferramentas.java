@@ -36,7 +36,6 @@ public final class Ferramentas implements AutoCloseable {
     private final Confirmacao confirmacao;
     private final Idioma idioma;
     private final Memoria publica;
-    private final Memoria doDono;
     private final Supplier<Turno> turno;
     /** Recebe o fim de uma tarefa demorada: quem pediu e o que aconteceu. */
     private final BiConsumer<Pedido, String> aviso;
@@ -56,7 +55,7 @@ public final class Ferramentas implements AutoCloseable {
     private final Path marcaDoPc;
 
     Ferramentas(Config config, Permissoes permissoes, Jogo jogo, Confirmacao confirmacao, Idioma idioma,
-            Memoria publica, Memoria doDono, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso,
+            Memoria publica, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso,
             Tarefas tarefas, LongSupplier geracao, Path marcaDoPc) {
         this.tarefas = tarefas;
         this.geracao = geracao;
@@ -67,7 +66,6 @@ public final class Ferramentas implements AutoCloseable {
         this.confirmacao = confirmacao;
         this.idioma = idioma;
         this.publica = publica;
-        this.doDono = doDono;
         this.turno = turno;
         this.aviso = aviso;
     }
@@ -158,8 +156,9 @@ public final class Ferramentas implements AutoCloseable {
                 (t, a) -> mover("pokemon_catch", t.pedido, comQuemPediu(t.pedido, a))));
     }
 
-    /** "by" vem do programa, nunca do modelo. */
-    private static JsonObject comQuemPediu(Pedido p, JsonObject a) {
+    /** "by" e "trusted" vem do programa, nunca do modelo. */
+    private JsonObject comQuemPediu(Pedido p, JsonObject a) {
+        a.addProperty("trusted", permissoes.pode(p, Capacidade.LIMPAR_AREA));
         if (p.terminal()) a.remove("by");
         else a.addProperty("by", p.nome());
         return a;
@@ -209,6 +208,15 @@ public final class Ferramentas implements AutoCloseable {
     /** Onde cada um esta so interessa a amigos e ao dono; os outros veem a propria posicao. */
     static String esconderPosicoes(String status, String quemPediu) {
         JsonObject s = JsonParser.parseString(status).getAsJsonObject();
+        if (s.has("pokemonNearNpc")) {
+            // Pokemon de outra pessoa mostra onde ela esta
+            com.google.gson.JsonArray visiveis = new com.google.gson.JsonArray();
+            for (var e : s.getAsJsonArray("pokemonNearNpc")) {
+                String dono = e.getAsJsonObject().get("owner").getAsString();
+                if (dono.equals("wild") || dono.equalsIgnoreCase(quemPediu)) visiveis.add(e);
+            }
+            s.add("pokemonNearNpc", visiveis);
+        }
         if (s.has("players")) {
             for (var e : s.getAsJsonArray("players")) {
                 JsonObject j = e.getAsJsonObject();
@@ -307,8 +315,12 @@ public final class Ferramentas implements AutoCloseable {
     private String anotar(Turno t, JsonObject a) {
         String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
         if (texto.length() > 300) texto = texto.substring(0, 300);
-        Memoria m = t.pedido.sessaoDoDono() ? doDono : publica;
-        m.anotar("- (" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+        // uma nota sobrevive ao /nova: o que veio do PC voltaria numa conversa com respostas publicas
+        if (t.usouPc || t.pedido.sessaoDoDono() && Files.exists(marcaDoPc)) {
+            throw new IllegalStateException("not saved: this conversation has seen PC output; "
+                    + "the owner has to type /nova at the PC first");
+        }
+        t.notas.anotar("- (" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
                 + ", " + t.pedido.nome() + ") " + texto);
         return "saved";
     }

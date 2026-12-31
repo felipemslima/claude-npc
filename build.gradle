@@ -30,6 +30,6 @@ tasks.register('dist', Sync) {
     from('cerebro/scripts')
     from('README.md', 'CHANGELOG.md', 'LICENSE')
     from('licenses') { into 'licenses' }
-    from('docs') { into 'docs' }
+    from('docs') { into 'docs'; exclude 'RELATORIO.md' }
     preserve { include 'companheiro.properties', 'estado/**' }
 }

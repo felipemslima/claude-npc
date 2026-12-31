@@ -54,6 +54,8 @@ public final class Cerebro implements AutoCloseable {
     final Ferramentas ferramentas;
     private final Sessao publica;
     private final Sessao doDono;
+    /** Dono reconhecido so pelo nome (sem conta original): conversa propria, sem nada do PC. */
+    private final Sessao donoPeloNome;
     private final Sessao deAmigo;
     private final Limite limiteTotal;
     /** Existe enquanto a conversa do dono tiver visto saida do PC: as respostas ficam particulares. */
@@ -78,12 +80,13 @@ public final class Cerebro implements AutoCloseable {
         confirmacao = new Confirmacao(Duration.ofSeconds(config.tempoConfirmacaoSegundos()), idadeMinimaDoSim);
         publica = new Sessao("publica", new Memoria(config.estado()));
         doDono = new Sessao("dono", new Memoria(config.estado(), "-dono"));
+        donoPeloNome = new Sessao("dono-pelo-nome", new Memoria(config.estado(), "-dono-pelo-nome"));
         deAmigo = new Sessao("amigo", new Memoria(config.estado(), "-amigo"));
         limiteTotal = new Limite(config.maximoTotal(), Duration.ofMinutes(config.janelaMinutos()), Duration.ZERO,
                 System::currentTimeMillis);
         marcaDoPc = config.estado().resolve("pc-na-conversa");
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
-                doDono.memoria, () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc);
+                () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc);
     }
 
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
@@ -154,10 +157,13 @@ public final class Cerebro implements AutoCloseable {
 
     /** Comeca do zero a conversa do dono, inclusive o que ela viu do PC. */
     private void esquecerConversaDoDono() {
-        if (doDono.pensador != null) doDono.pensador.close();
-        doDono.pensador = null;
+        for (Sessao s : List.of(doDono, donoPeloNome)) {
+            if (s.pensador != null) s.pensador.close();
+            s.pensador = null;
+        }
         try {
             Files.deleteIfExists(config.estado().resolve("agente-sessao-dono.txt"));
+            Files.deleteIfExists(config.estado().resolve("agente-sessao-dono-pelo-nome.txt"));
             Files.deleteIfExists(marcaDoPc);
             System.out.println(idioma.t("log.new_conversation"));
         } catch (IOException e) {
@@ -195,8 +201,13 @@ public final class Cerebro implements AutoCloseable {
     private void responder(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
         // "pare" dito depois do pedido: o que estava na fila e descartado
         if (aviso == null && pedido.geracao() != geracao.get()) return;
-        Sessao s = pedido.sessaoDoDono() ? doDono : pedido.papel() == Papel.AMIGO ? deAmigo : publica;
+        Sessao s = pedido.sessaoDoDono() ? doDono : switch (pedido.papel()) {
+            case DONO -> donoPeloNome;
+            case AMIGO -> deAmigo;
+            case JOGADOR -> publica;
+        };
         Turno t = new Turno(pedido);
+        t.notas = s == doDono || s == donoPeloNome ? s.memoria : publica.memoria;
         try {
             if (s.pensador == null) {
                 s.pensador = fabrica.criar(s.rotulo, s.memoria, ferramentas.lista(s == doDono));
@@ -282,7 +293,7 @@ public final class Cerebro implements AutoCloseable {
     public void close() {
         fila.shutdownNow();
         ferramentas.close();
-        for (Sessao s : List.of(publica, doDono, deAmigo)) {
+        for (Sessao s : List.of(publica, doDono, donoPeloNome, deAmigo)) {
             if (s.pensador != null) s.pensador.close();
         }
     }
