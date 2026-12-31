@@ -87,7 +87,8 @@ public final class Cerebro implements AutoCloseable {
     private void fimDeTarefa(JsonObject m) {
         Pedido p = tarefas.terminou(m.get("task").getAsInt());
         String motivo = m.get("reason").getAsString();
-        if (p == null || m.get("ok").getAsBoolean() || motivo.equals("cancelled")) return;
+        boolean sucesso = m.get("ok").getAsBoolean();
+        if (p == null || (sucesso && !motivo.equals("cleared")) || motivo.equals("cancelled")) return;
         String texto = idioma.t("task." + motivo, p.nome());
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);

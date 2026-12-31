@@ -1,4 +1,7 @@
 {
+  "task.cleared": "%s, done: the area is clear.",
+  "task.unreachable": "%s, some monsters are out of my reach.",
+  "task.timeout": "%s, I stopped: clearing was taking too long.",
   "task.no_path": "%s, I found no way there.",
   "task.stuck": "%s, I got stuck on the way.",
   "task.other_dimension": "%s, you are in another dimension; I cannot get there.",

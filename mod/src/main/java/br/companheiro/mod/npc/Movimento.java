@@ -5,21 +5,26 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Andar ate um lugar ou seguir um jogador. A rota vem da navegacao de um zumbi que nunca entra
+ * Andar ate um lugar, seguir, proteger um jogador ou limpar uma area (regras em {@link Combate}). A rota vem da navegacao de um zumbi que nunca entra
  * no mundo; quem anda e o NPC, apertando "para a frente" e "pular" como um jogador.
  * Tudo roda na thread do servidor.
  */
 public final class Movimento {
-    /** Fim de uma tarefa. reason: arrived, no_path, stuck, other_dimension, target_left, gone, cancelled. */
+    /** Fim de uma tarefa. reason: arrived, no_path, stuck, other_dimension, target_left, gone, cancelled, cleared, unreachable, timeout. */
     public record Fim(int tarefa, String tipo, boolean ok, String motivo) {}
 
     private static final int REPLANEJAR_TICKS = 20;
@@ -41,6 +46,22 @@ public final class Movimento {
     private int desdeMarca;
     private int falhas;
 
+    private static final double RAIO_PROTECAO = 8;
+    private static final int LIMPEZA_MAXIMA_TICKS = 20 * 90;
+    /** Quanto alem do raio ainda se persegue quem ja estava marcado. */
+    private static final double FOLGA = 14;
+    private static final double RAIO_DE_QUEM_MIRA = 16;
+    /** Monstros que estavam na area na hora do pedido. */
+    private Set<UUID> marcados;
+    private Vec3 centro;
+    private double raio;
+    private String mob;
+    private boolean soUm;
+    private LivingEntity vitima;
+    private final Set<UUID> fora = new HashSet<>();
+    private int duracao;
+    private int semAlvo;
+
     public boolean ativo() {
         return tipo != null;
     }
@@ -61,6 +82,20 @@ public final class Movimento {
         return comecar("follow", null, jogador, DISTANCIA_SEGUINDO);
     }
 
+    public int proteger(UUID jogador) {
+        return comecar("protect", null, jogador, DISTANCIA_SEGUINDO);
+    }
+
+    /** tipo null = qualquer hostil; um = parar depois do primeiro. */
+    public int limpar(Vec3 meio, double alcance, String tipoDeMob, boolean um) {
+        int n = comecar("clear_area", meio, null, 1.5);
+        centro = meio;
+        raio = alcance;
+        mob = tipoDeMob;
+        soUm = um;
+        return n;
+    }
+
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
         tipo = novoTipo;
         destino = ponto;
@@ -71,6 +106,11 @@ public final class Movimento {
         falhas = 0;
         desdeRota = REPLANEJAR_TICKS;
         desdeMarca = 0;
+        vitima = null;
+        fora.clear();
+        marcados = null;
+        duracao = 0;
+        semAlvo = 0;
         return tarefa = ++numero;
     }
 
@@ -108,8 +148,48 @@ public final class Movimento {
             if (p.level() != corpo.level()) return fim(corpo, false, "other_dimension");
             ponto = p.position();
         }
+        double parada = chegada;
+        boolean limpando = tipo.equals("clear_area");
+        if (limpando || tipo.equals("protect")) {
+            Vec3 meio = limpando ? centro : ponto;
+            if (vitima != null && (!vitima.isAlive() || vitima.level() != corpo.level()
+                    || vitima.position().distanceTo(meio) > (limpando ? raio + FOLGA : RAIO_DE_QUEM_MIRA + 4))) {
+                boolean morreu = !vitima.isAlive();
+                vitima = null;
+                if (morreu && soUm && limpando) return fim(corpo, true, "cleared");
+            }
+            if (vitima == null) {
+                vitima = limpando ? alvoDaLimpeza(corpo) : ameaca(server, corpo, meio);
+                if (vitima != null) {
+                    Combate.armar(corpo);
+                    rota = null;
+                    marca = null;
+                    falhas = 0;
+                }
+            }
+            if (limpando && ++duracao > LIMPEZA_MAXIMA_TICKS) return fim(corpo, false, "timeout");
+            if (vitima != null) {
+                semAlvo = 0;
+                if (corpo.distanceTo(vitima) <= Combate.ALCANCE && corpo.hasLineOfSight(vitima)) {
+                    soltar(corpo);
+                    olhar(corpo, vitima.getX() - corpo.getX(), vitima.getZ() - corpo.getZ());
+                    corpo.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
+                            vitima.getEyePosition());
+                    Combate.bater(corpo, vitima);
+                    marca = null;
+                    falhas = 0;
+                    return null;
+                }
+                ponto = vitima.position();
+                parada = 1.5;
+            } else if (limpando) {
+                soltar(corpo);
+                if (++semAlvo < 20) return null;
+                return fim(corpo, fora.isEmpty(), fora.isEmpty() ? "cleared" : "unreachable");
+            }
+        }
         double horizontal = Math.hypot(ponto.x - corpo.getX(), ponto.z - corpo.getZ());
-        if (horizontal <= chegada && Math.abs(ponto.y - corpo.getY()) <= 2) {
+        if (horizontal <= parada && Math.abs(ponto.y - corpo.getY()) <= 2) {
             soltar(corpo);
             if (tipo.equals("go_to")) return terminar(true, "arrived");
             olhar(corpo, ponto.x - corpo.getX(), ponto.z - corpo.getZ());
@@ -130,6 +210,11 @@ public final class Movimento {
             desdeMarca = 0;
             desdeRota = REPLANEJAR_TICKS;
             if (++falhas >= TENTATIVAS) {
+                if (vitima != null) { // nao alcanco este: deixa e procura outro
+                    fora.add(vitima.getUUID());
+                    vitima = null;
+                    return null;
+                }
                 return fim(corpo, false, rota == null || !rota.canReach() ? "no_path" : "stuck");
             }
         }
@@ -147,6 +232,26 @@ public final class Movimento {
         corpo.setJumping(corpo.isInWater() || corpo.isInLava()
                 || (corpo.onGround() && proximo.y - corpo.getY() > 0.6 && Math.hypot(dx, dz) < 1.6));
         return null;
+    }
+
+    private LivingEntity alvoDaLimpeza(NpcJogador corpo) {
+        if (marcados == null) {
+            marcados = new HashSet<>();
+            Combate.hostis(corpo, centro, raio, mob).forEach(e -> marcados.add(e.getUUID()));
+        }
+        return Combate.hostis(corpo, centro, raio + FOLGA, mob).stream()
+                .filter(e -> !fora.contains(e.getUUID())
+                        && (marcados.contains(e.getUUID()) || e.position().distanceTo(centro) <= raio))
+                .min(Comparator.comparingDouble(corpo::distanceToSqr)).orElse(null);
+    }
+
+    /** Quem chegou perto do protegido, ou ja esta mirando nele (um esqueleto atira de longe). */
+    private LivingEntity ameaca(MinecraftServer server, NpcJogador corpo, Vec3 meio) {
+        ServerPlayer protegido = server.getPlayerList().getPlayer(alvo);
+        return Combate.hostis(corpo, meio, RAIO_DE_QUEM_MIRA, null).stream()
+                .filter(e -> !fora.contains(e.getUUID()) && (e.position().distanceTo(meio) <= RAIO_PROTECAO
+                        || (e instanceof Mob m && m.getTarget() == protegido)))
+                .min(Comparator.comparingDouble(corpo::distanceToSqr)).orElse(null);
     }
 
     private Fim fim(NpcJogador corpo, boolean ok, String motivo) {

@@ -41,6 +41,7 @@ public class BotDeTeste {
                     String l = linhas.get(lidas);
                     if (l.equals("sair")) System.exit(0);
                     System.out.println("EU: " + l);
+                    if (l.equals("!renascer")) { enviar(0x09, d -> varint(d, 0)); continue; }
                     if (l.startsWith("/")) { enviar(0x04, d -> texto(d, l.substring(1))); continue; }
                     enviar(0x06, d -> { texto(d, l); d.writeLong(System.currentTimeMillis()); d.writeLong(0);
                         d.writeBoolean(false); varint(d, 0); d.write(new byte[3]); });
