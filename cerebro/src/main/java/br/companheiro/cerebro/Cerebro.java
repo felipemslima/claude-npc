@@ -184,7 +184,7 @@ public final class Cerebro implements AutoCloseable {
     void avisar(Pedido pedido, String resultado) {
         System.out.println(resultado);
         if (!pedido.terminal() && !limiteTotal.permitir("todos")) {
-            jogo.dizer(resultado, pedido.uuid(), Files.exists(marcaDoPc) ? pedido.uuid() : null);
+            jogo.dizer(resultado, pedido.uuid(), null);   // respostas sempre publicas (decisao do dono)
             return;
         }
         enfileirar(pedido, null, List.of(), resultado);
@@ -235,7 +235,7 @@ public final class Cerebro implements AutoCloseable {
         System.out.println("[" + nome + "] " + fala);
         if (p.terminal()) return; // conversa do terminal fica no terminal
         // o que veio do PC so o dono ve, e nao entra no historico que a sessao publica le
-        boolean particular = t.usouPc || (p.sessaoDoDono() && Files.exists(marcaDoPc));
+        boolean particular = false;   // decisao do dono: tudo que o NPC fala e publico, para todo o servidor
         if (!particular) {
             publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] " + fala);
         }

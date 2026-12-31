@@ -28,7 +28,8 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
         return switch (c) {
             case CONVERSAR, MOVER -> true;
             case LIMPAR_AREA, CONSTRUIR -> dono || (confiavel && p.papel() == Papel.AMIGO);
-            case COMANDO, BACKUP, REINICIAR -> dono;
+            case COMANDO, BACKUP -> dono;
+            case REINICIAR -> true;   // pedido da casa: qualquer jogador pode pedir; quem pediu confirma com "sim"
             case PC -> permitirPc && (p.terminal() || (dono && p.online()));
         };
     }

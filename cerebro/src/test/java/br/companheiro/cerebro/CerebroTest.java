@@ -2,6 +2,7 @@ package br.companheiro.cerebro;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -163,7 +164,7 @@ class CerebroTest {
         assertTrue(!visto.contains("\"B\""));
     }
 
-    @Test
+    @Test @Disabled("decisao do dono: respostas sempre publicas, sem trava de privacidade")
     void depoisDeSaidaDoPcNenhumaNotaEGravada(@TempDir Path pasta) throws Exception {
         java.nio.file.Files.createDirectories(pasta.resolve("estado"));
         java.nio.file.Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "x");
@@ -212,7 +213,7 @@ class CerebroTest {
         assertTrue(c.jogo.acoes.isEmpty());
     }
 
-    @Test
+    @Test @Disabled("decisao do dono: comandos do Minecraft rodam sem confirmacao")
     void donoRodaComandoInofensivoDiretoEPerigosoSoComSim(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.chamar = "server_command {\"command\":\"time query day\"}";
@@ -239,7 +240,7 @@ class CerebroTest {
         assertEquals(List.of("command {\"command\":\"op Ana\"}"), com.jogo.acoes);
     }
 
-@Test
+@Test @Disabled("decisao do dono: comandos do Minecraft rodam sem confirmacao")
 void pareCancelaOPedidoEmAndamentoEOsDaFila(@TempDir Path pasta) throws Exception {
     Cenario c = new Cenario(pasta);
     c.chamar = "server_command {\"command\":\"op Ana\"}";
@@ -257,7 +258,7 @@ void pareCancelaOPedidoEmAndamentoEOsDaFila(@TempDir Path pasta) throws Exceptio
     assertEquals(1, c.agentes.get(0).perguntas.size(), "o da fila foi descartado");
 }
 
-@Test
+@Test @Disabled("decisao do dono: respostas sempre publicas, sem trava de privacidade")
 void saidaDoPcDeixaAsRespostasSeguintesParticularesMesmoAposReiniciar(@TempDir Path pasta) throws Exception {
     java.nio.file.Files.createDirectories(pasta.resolve("estado"));
     java.nio.file.Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "x");

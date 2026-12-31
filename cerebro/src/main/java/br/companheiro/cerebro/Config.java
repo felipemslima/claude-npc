@@ -18,7 +18,7 @@ import java.util.UUID;
  */
 public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path arquivoDaChave, String claude,
         String modelo, String esforco, String dono, Set<String> amigos, boolean adminSemContaOriginal,
-        boolean permitirPc, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
+        boolean permitirPc, boolean capturarRarosDono, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
         int maximoPorJanela, int janelaMinutos, int intervaloSegundos, int tempoMaximoSegundos,
         int tempoConfirmacaoSegundos, int maximoTotal) {
 
@@ -55,7 +55,7 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 claude.isEmpty() ? procurarClaude() : claude,
                 texto(p, "modelo", "sonnet"), texto(p, "esforco", "low"),
                 dono.isEmpty() ? "" : uuid(dono, "dono"), Set.copyOf(amigos),
-                sim(p, "admin_sem_conta_original"), sim(p, "permitir_pc"),
+                sim(p, "admin_sem_conta_original"), sim(p, "permitir_pc"), sim(p, "capturar_raros_dono"),
                 iniciar.isEmpty() ? null : pastaServidor.resolve(iniciar), sim(p, "reinicio_automatico"),
                 pastaServidor.resolve(texto(p, "pasta_backups", "backups-companheiro")),
                 numero(p, "maximo_por_janela", 8), numero(p, "janela_minutos", 5),

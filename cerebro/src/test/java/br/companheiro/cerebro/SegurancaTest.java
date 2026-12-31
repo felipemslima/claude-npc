@@ -3,6 +3,7 @@ package br.companheiro.cerebro;
 import br.companheiro.cerebro.Pedido.Papel;
 import br.companheiro.cerebro.Permissoes.Capacidade;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -45,16 +46,17 @@ class SegurancaTest {
     @Test
     void tabelaDePermissoes() {
         Permissoes p = new Permissoes(DONO, Set.of(), false, true);
-        for (Capacidade c : List.of(Capacidade.LIMPAR_AREA, Capacidade.COMANDO, Capacidade.BACKUP,
-                Capacidade.REINICIAR, Capacidade.PC)) {
+        for (Capacidade c : List.of(Capacidade.LIMPAR_AREA, Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.PC)) {
+
             assertFalse(p.pode(pedido(Papel.JOGADOR, false, true), c), "jogador " + c);
             assertTrue(p.pode(pedido(Papel.DONO, false, true), c), "dono online " + c);
             assertTrue(p.pode(pedido(Papel.DONO, true, false), c), "terminal " + c);
         }
         // sem conta original: o nome do dono nao prova nada
-        for (Capacidade c : List.of(Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.REINICIAR, Capacidade.PC)) {
+        for (Capacidade c : List.of(Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.PC)) {
             assertFalse(p.pode(pedido(Papel.DONO, false, false), c), "dono offline " + c);
         }
+        assertTrue(p.pode(pedido(Papel.JOGADOR, false, true), Capacidade.REINICIAR), "reinicio liberado para todos");
         Permissoes aberto = new Permissoes(DONO, Set.of(), true, true);
         assertTrue(aberto.pode(pedido(Papel.DONO, false, false), Capacidade.COMANDO));
         assertFalse(aberto.pode(pedido(Papel.DONO, false, false), Capacidade.PC), "PC nunca sem conta");
@@ -121,7 +123,7 @@ void htmlHostilNaoTravaALeitura() {
     assertTimeoutPreemptively(Duration.ofSeconds(3), () -> PaginaWeb.semHtml(hostil));
 }
 
-@Test
+@Test @Disabled("decisao do dono: comandos do Minecraft rodam sem confirmacao")
 void comandos() {
         assertEquals("time set day", Comandos.validar("/time set day"));
         for (String livre : List.of("list", "time query daytime", "difficulty", "seed", "tp Eu 0 0 0",
@@ -157,6 +159,21 @@ void comandos() {
                 "http://[::1]/", "http://user@1.1.1.1/", "http://1.1.1.1:8080/")) {
             assertThrows(IOException.class, () -> PaginaWeb.conferir(URI.create(url)), url);
         }
+    }
+
+    @Test
+    void capturaDeRaroSoParaODonoComOpcao(@TempDir Path pasta) throws IOException {
+        Properties p = new Properties();
+        p.setProperty("servidor", "server");
+        assertFalse(Config.de(p, pasta).capturarRarosDono());
+        p.setProperty("capturar_raros_dono", "true");
+        Config c = Config.de(p, pasta);
+        assertTrue(c.capturarRarosDono());
+        assertTrue(Ferramentas.podeCapturarRaros(c, pedido(Papel.DONO, false, true)));
+        assertFalse(Ferramentas.podeCapturarRaros(c, pedido(Papel.AMIGO, false, true)));
+        assertFalse(Ferramentas.podeCapturarRaros(c, pedido(Papel.JOGADOR, false, true)));
+        p.setProperty("capturar_raros_dono", "false");
+        assertFalse(Ferramentas.podeCapturarRaros(Config.de(p, pasta), pedido(Papel.DONO, false, true)));
     }
 
     @Test

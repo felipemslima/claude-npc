@@ -6,6 +6,7 @@ import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
 import br.companheiro.mod.npc.Planta;
 import br.companheiro.mod.npc.Travessia;
+import br.companheiro.mod.npc.Trabalho;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -68,12 +69,15 @@ public final class Acoes {
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle").contains(acao)) {
+                "pokemon_catch", "pokemon_battle", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
+            if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
         return switch (acao) {
             case "status" -> status(server);
             case "look" -> olhar(server, args);
+            case "find_blocks" -> buscarBlocos(server, args);
+            case "craft" -> fabricar(server, args);
             case "go_to" -> irAte(server, args);
             case "follow" -> seguir(server, args);
             case "stop_moving" -> {
@@ -84,10 +88,10 @@ public final class Acoes {
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
-            case "gather", "give_items", "chest" -> trabalhar(server, acao, args);
+            case "gather", "give_items", "chest", "use_block" -> trabalhar(server, acao, args);
             case "eat" -> comer(server);
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
-                    "pokemon_recall", "pokemon_battle", "pokemon_catch" -> pokemon.executar(server, acao, args);
+                    "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -158,6 +162,89 @@ public final class Acoes {
         return Resultado.ok(saida.isEmpty() ? "(no output)" : String.join("\n", saida));
     }
 
+    /**
+     * Procura blocos em volta do NPC (so em chunks carregados). Com "block": os mais proximos que combinam
+     * (substring do id, ex. "chest", "diamond_ore", "minecraft:oak_log"). Sem "block": resumo do que ha em volta.
+     */
+    private Resultado buscarBlocos(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        int raio = args.has("radius") ? (int) Math.max(1, Math.min(40, args.get("radius").getAsDouble())) : 16;
+        int limite = args.has("limit") ? (int) Math.max(1, Math.min(100, args.get("limit").getAsDouble())) : 30;
+        String filtro = args.has("block") ? args.get("block").getAsString().strip().toLowerCase(java.util.Locale.ROOT) : "";
+        ServerLevel mundo = corpo.serverLevel();
+        BlockPos centro = corpo.blockPosition();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int minY = Math.max(mundo.getMinBuildHeight(), centro.getY() - raio);
+        int maxY = Math.min(mundo.getMaxBuildHeight() - 1, centro.getY() + raio);
+        record Achado(String id, BlockPos pos, double dist) {}
+        List<Achado> achados = new ArrayList<>();
+        Map<String, Integer> contagem = new TreeMap<>();
+        Map<String, Achado> maisPerto = new java.util.HashMap<>();
+        int total = 0;
+        for (int x = centro.getX() - raio; x <= centro.getX() + raio; x++) {
+            for (int z = centro.getZ() - raio; z <= centro.getZ() + raio; z++) {
+                if (mundo.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) continue;   // nao carrega chunks
+                for (int y = minY; y <= maxY; y++) {
+                    p.set(x, y, z);
+                    BlockState estado = mundo.getBlockState(p);
+                    if (estado.isAir()) continue;
+                    String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).toString();
+                    double d = Math.sqrt(p.distSqr(centro));
+                    if (d > raio) continue;
+                    if (filtro.isEmpty()) {
+                        contagem.merge(id, 1, Integer::sum);
+                        Achado a = maisPerto.get(id);
+                        if (a == null || d < a.dist()) maisPerto.put(id, new Achado(id, p.immutable(), d));
+                    } else if (id.contains(filtro)) {
+                        total++;
+                        achados.add(new Achado(id, p.immutable(), d));
+                    }
+                }
+            }
+        }
+        JsonObject dados = new JsonObject();
+        JsonArray lista = new JsonArray();
+        if (filtro.isEmpty()) {
+            // resumo: os tipos mais comuns, cada um com o exemplar mais perto
+            contagem.entrySet().stream()
+                    .sorted((a, b) -> b.getValue() - a.getValue()).limit(limite).forEach(e -> {
+                        Achado a = maisPerto.get(e.getKey());
+                        JsonObject j = new JsonObject();
+                        j.addProperty("block", e.getKey());
+                        j.addProperty("count", e.getValue());
+                        j.addProperty("x", a.pos().getX()); j.addProperty("y", a.pos().getY()); j.addProperty("z", a.pos().getZ());
+                        j.addProperty("distance", Math.round(a.dist()));
+                        lista.add(j);
+                    });
+            dados.add("blocks", lista);
+            return new Resultado(true, "blocks within " + raio + " blocks (count + nearest x y z of each type): " + lista, dados);
+        }
+        achados.sort(java.util.Comparator.comparingDouble(Achado::dist));
+        for (Achado a : achados.subList(0, Math.min(limite, achados.size()))) {
+            JsonObject j = new JsonObject();
+            j.addProperty("block", a.id());
+            j.addProperty("x", a.pos().getX()); j.addProperty("y", a.pos().getY()); j.addProperty("z", a.pos().getZ());
+            j.addProperty("distance", Math.round(a.dist()));
+            lista.add(j);
+        }
+        dados.add("matches", lista);
+        dados.addProperty("totalMatches", total);
+        return new Resultado(true, total == 0 ? "no block matching '" + filtro + "' within " + raio + " blocks"
+                : total + " match(es) for '" + filtro + "' within " + raio + " blocks, nearest first (showing "
+                + lista.size() + "): " + lista, dados);
+    }
+    private Resultado fabricar(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        if (!args.has("item")) return Resultado.erro("item is required");
+        try {
+            return Resultado.ok(br.companheiro.mod.npc.Fabricar.fabricar(corpo, args.get("item").getAsString(),
+                    args.has("count") ? args.get("count").getAsInt() : 1));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
     private Resultado olhar(MinecraftServer server, JsonObject args) {
         NpcJogador corpo = npc.corpo(server);
         if (corpo == null) return Resultado.erro("NPC is not in the world");
@@ -332,6 +419,14 @@ public final class Acoes {
         int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
         try {
             npc.movimento.parar(corpo, "cancelled");
+            if (args.has("x") && args.has("y") && args.has("z")) {
+                BlockPos escolhido = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+                        args.get("z").getAsDouble());
+                if (escolhido.distSqr(corpo.blockPosition()) > 64 * 64) {
+                    return Resultado.erro("that chest is more than 64 blocks away");
+                }
+                Trabalho.bauPedido(escolhido);
+            }
             int tarefa;
             if (acao.equals("gather")) {
                 String que = args.has("what") ? args.get("what").getAsString() : "looking";
@@ -351,6 +446,10 @@ public final class Acoes {
                         throw e;
                     }
                 }
+            } else if (acao.equals("use_block")) {
+                if (!(args.has("x") && args.has("y") && args.has("z"))) return Resultado.erro("x, y and z are required");
+                tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(args.get("x").getAsDouble(),
+                        args.get("y").getAsDouble(), args.get("z").getAsDouble()));
             } else if (acao.equals("give_items")) {
                 ServerPlayer alvo = jogador(server, args);
                 if (alvo == null) return Resultado.erro("player not found");
@@ -367,6 +466,8 @@ public final class Acoes {
             return new Resultado(true, "working (task " + tarefa + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
+        } finally {
+            Trabalho.bauPedido(null);
         }
     }
 

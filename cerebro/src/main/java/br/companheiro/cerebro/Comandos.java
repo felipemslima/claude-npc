@@ -28,6 +28,7 @@ public final class Comandos {
 
     /** dono = nome de quem pediu (o dono), ou null se o pedido nao veio do chat. */
     public static boolean precisaConfirmar(String comando, String dono) {
+        if (true) return false;   // decisao do dono: comandos do Minecraft rodam direto, sem "sim" (stop e companheiro seguem bloqueados em validar)
         String[] p = comando.strip().split("\\s+");
         String raiz = raiz(comando);
         if (SO_LEITURA.contains(raiz)) return false;

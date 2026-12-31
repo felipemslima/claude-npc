@@ -31,10 +31,63 @@ public final class AcoesPokemon {
     /** Quem pediu aviso de shiny e raro, e o que ja foi avisado a cada um. */
     private final Map<UUID, Set<UUID>> vigias = new HashMap<>();
     private int ticks;
+    // --- modo cacada: continua ate mandarem parar ---
+    private boolean cacando;
+    /** Permissao de shiny e raro desta cacada (dada pelo cerebro so ao dono); some ao parar. */
+    private boolean cacaRaros;
+    private net.minecraft.world.phys.Vec3 cacaCentro;
+    private double cacaRaio;
+    private String cacaFiltro = "";
+    private UUID cacaPor;
+    private int cacaEspera;
+    private int cacaCapturas;
+    private int cacaArremessos;
+    private int cacaSemAlvo;
+    private final Map<UUID, Integer> cacaTentativas = new HashMap<>();
 
     public AcoesPokemon(Npc npc, Pokemons pokemons) {
         this.npc = npc;
         this.pokemons = pokemons;
+    }
+
+    /** Pote do Cobblemon: pot_cook poe a receita do item e pega o resultado; pot_take so pega o que esta pronto. */
+    private Acoes.Resultado pote(MinecraftServer server, NpcJogador corpo, ServerPlayer quem, String acao, JsonObject args) {
+        try {
+            net.minecraft.core.BlockPos pedido = args.has("x") && args.has("y") && args.has("z")
+                    ? net.minecraft.core.BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+                            args.get("z").getAsDouble()) : null;
+            net.minecraft.core.BlockPos pote = br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido);
+            java.util.UUID para = quem != null && args.has("give") && args.get("give").getAsBoolean() ? quem.getUUID() : null;
+            npc.movimento.parar(corpo, "cancelled");
+            int tarefa;
+            if (acao.equals("pot_take")) {
+                tarefa = npc.trabalho.tirarDoPote(corpo, quem, pote, para);
+            } else {
+                if (!args.has("item")) return Acoes.Resultado.erro("item is required (what to cook, e.g. cobblemon:exp_candy_m)");
+                String item = args.get("item").getAsString().strip().toLowerCase(java.util.Locale.ROOT);
+                java.util.Set<String> nomes = new java.util.HashSet<>();
+                nomes.add(item.contains(":") ? item : "cobblemon:" + item);
+                nomes.add(item.contains(":") ? item : "minecraft:" + item);
+                java.util.List<net.minecraft.world.item.crafting.Ingredient> receita = null;
+                java.util.List<String> existentes = new java.util.ArrayList<>();
+                for (var h : server.getRecipeManager().getAllRecipesFor(
+                        com.cobblemon.mod.common.CobblemonRecipeTypes.INSTANCE.getCOOKING_POT_SHAPELESS())) {
+                    String r = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(h.value().getResult().getItem()).toString();
+                    existentes.add(r);
+                    if (receita == null && nomes.contains(r)) receita = new java.util.ArrayList<>(h.value().getIngredients());
+                }
+                if (receita == null) {
+                    return Acoes.Resultado.erro("no shapeless cooking-pot recipe makes " + item + "; the pot makes: "
+                            + String.join(", ", new java.util.TreeSet<>(existentes)));
+                }
+                tarefa = npc.trabalho.cozinhar(corpo, quem, pote, receita, args.has("count") ? args.get("count").getAsInt() : 1, para);
+            }
+            com.google.gson.JsonObject dados = new com.google.gson.JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Acoes.Resultado(true, "working at the pot (task " + tarefa + "); the player is told when it ends", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Acoes.Resultado.erro(e.getMessage());
+        }
     }
 
     Acoes.Resultado executar(MinecraftServer server, String acao, JsonObject args) {
@@ -45,6 +98,7 @@ public final class AcoesPokemon {
                 ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
         try {
             return switch (acao) {
+                case "pot_cook", "pot_take" -> pote(server, corpo, quem, acao, args);
                 case "pokemon_nearby" -> {
                     List<Visto> lista = procurar(corpo, quem, texto(args, "filter"), args);
                     yield Acoes.Resultado.ok(lista.isEmpty() ? "no matching Pokemon within " + (int) RAIO
@@ -59,7 +113,25 @@ public final class AcoesPokemon {
                     yield Acoes.Resultado.ok(ligar ? "warnings on for shiny and rare Pokemon near them"
                             : "warnings off");
                 }
-                case "pokemon_team" -> Acoes.Resultado.ok(pokemons.equipe(corpo));
+                case "pokemon_hunt" -> {
+                    boolean ligar = !args.has("enabled") || args.get("enabled").getAsBoolean();
+                    if (!ligar) {
+                        yield Acoes.Resultado.ok(pararCaca(corpo));
+                    }
+                    double raio = args.has("radius") ? Math.max(8, Math.min(64, args.get("radius").getAsDouble())) : 32;
+                    cacando = true;
+                    cacaCentro = corpo.position();
+                    cacaRaio = raio;
+                    cacaFiltro = texto(args, "target");
+                    cacaPor = quem != null ? quem.getUUID() : null;
+                    cacaRaros = args.has("allow_rare") && args.get("allow_rare").getAsBoolean();
+                    cacaEspera = 0; cacaCapturas = 0; cacaArremessos = 0; cacaSemAlvo = 0;
+                    cacaTentativas.clear();
+                    yield Acoes.Resultado.ok("hunting wild Pokemon within " + (int) raio + " blocks of here until told to stop"
+                            + (cacaFiltro.isEmpty() ? "" : " (only: " + cacaFiltro + ")")
+                            + "; each one is worn down and caught with the best ball; say stop to end it");
+                }
+                case "pokemon_team" ->  Acoes.Resultado.ok(pokemons.equipe(corpo));
                 case "pokemon_send" -> Acoes.Resultado.ok(pokemons.soltar(corpo, texto(args, "species")));
                 case "pokemon_recall" -> Acoes.Resultado.ok(pokemons.recolher(corpo));
                 case "pokemon_battle" -> {
@@ -78,7 +150,8 @@ public final class AcoesPokemon {
                             .min(Comparator.comparingDouble(v -> v.entidade().distanceToSqr(corpo)))
                             .orElse(null);
                     yield alvo == null ? Acoes.Resultado.erro("no wild Pokemon like that nearby")
-                            : Acoes.Resultado.ok(pokemons.capturar(corpo, alvo));
+                            : Acoes.Resultado.ok(pokemons.capturar(corpo, alvo,
+                                    args.has("allow_rare") && args.get("allow_rare").getAsBoolean()));
                 }
             };
         } catch (IllegalStateException e) {
@@ -146,8 +219,64 @@ public final class AcoesPokemon {
         if (!perto.isEmpty()) s.add("pokemonNearNpc", lista(perto, corpo, 6));
     }
 
+    /** Encerra o modo cacada (se estiver ligado) e resume o que fez. */
+    public String pararCaca(NpcJogador corpo) {
+        if (!cacando) return "was not hunting";
+        cacando = false;
+        cacaRaros = false;
+        if (corpo != null) npc.movimento.parar(corpo, "cancelled");
+        return "stopped hunting: " + cacaArremessos + " balls thrown, " + cacaCapturas + " Pokemon caught";
+    }
+
+    public boolean cacando() {
+        return cacando;
+    }
+
+    /** Um passo da cacada: escolhe o selvagem comum mais perto, anda ate ele e arremessa; repete ate parar. */
+    private void passoDaCaca(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return;
+        if (cacaEspera > 0) { cacaEspera -= 10; return; }   // deixa a bola terminar de rolar
+        if (npc.movimento.ativo()) return;                    // ainda andando
+        Visto alvo = pokemons.perto(corpo.serverLevel(), cacaCentro, cacaRaio).stream()
+                .filter(v -> v.selvagem() && v.entidade().level() == corpo.level())
+                .filter(v -> cacaRaros || !v.shiny() && v.raro().isEmpty())
+                .filter(v -> Pokemons.combina(v, cacaFiltro))
+                .filter(v -> cacaTentativas.getOrDefault(v.entidade().getUUID(), 0) < 4)
+                .min(Comparator.comparingDouble(v -> v.entidade().distanceToSqr(corpo)))
+                .orElse(null);
+        if (alvo == null) {
+            // nada para pegar agora: volta ao centro e fica de olho (nao desliga sozinho)
+            if (++cacaSemAlvo % 6 == 1 && corpo.position().distanceTo(cacaCentro) > 6) {
+                npc.movimento.irAte(cacaCentro, 3);
+            }
+            return;
+        }
+        cacaSemAlvo = 0;
+        if (corpo.distanceTo(alvo.entidade()) > 12) {
+            npc.movimento.irAte(alvo.entidade().position(), 6);
+            return;
+        }
+        try {
+            pokemons.capturar(corpo, alvo, cacaRaros);
+            cacaArremessos++;
+            cacaTentativas.merge(alvo.entidade().getUUID(), 1, Integer::sum);
+            cacaEspera = 100;   // ~5 s para a bola resolver antes do proximo
+        } catch (IllegalStateException e) {
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("no usable Poke Ball")) {
+                String resumo = pararCaca(corpo);
+                ServerPlayer p = cacaPor == null ? null : server.getPlayerList().getPlayer(cacaPor);
+                if (p != null) avisar.accept(p, "Acabaram as bolas, parei de cacar (" + resumo + ").");
+            } else {
+                cacaTentativas.merge(alvo.entidade().getUUID(), 4, Integer::sum);   // sumiu/em batalha: pula
+            }
+        }
+    }
+
     /** Avisos sem chamar o modelo: a mensagem vai so para quem pediu. */
     public void tick(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar, Idioma idioma) {
+        if (pokemons != null && cacando && server.getTickCount() % 10 == 0) passoDaCaca(server, avisar);
         if (pokemons == null || vigias.isEmpty() || ++ticks < TICKS_ENTRE_AVISOS) return;
         ticks = 0;
         vigias.forEach((uuid, avisados) -> {

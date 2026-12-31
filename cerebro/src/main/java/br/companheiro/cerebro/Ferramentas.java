@@ -79,6 +79,12 @@ public final class Ferramentas implements AutoCloseable {
         List<McpServidor.Ferramenta> f = new ArrayList<>();
         f.add(criar("status", "Where you are, who is online, mobs around, inventory, time of day.", "",
                 Capacidade.CONVERSAR, this::status));
+        f.add(criar("find_blocks", "Look around you for blocks (loaded chunks only). With block (any part of the id, "
+                + "e.g. chest, diamond_ore, oak_log, crafting_table) it lists the nearest matches with x y z and "
+                + "distance; without it, a summary of what is around. radius 1-40 (default 16), limit up to 100. "
+                + "Use the x y z with go_to, gather or chest.",
+                "block:string? radius:number? limit:number?", Capacidade.LIMPAR_AREA,
+                (t, a) -> pedir("find_blocks", a)));
         f.add(criar("look", "Turn to look at a player, or at x y z.", "player:string? x:number? y:number? z:number?",
                 Capacidade.CONVERSAR, (t, a) -> pedir("look", a)));
         f.add(criar("go_to", "Walk to a player, or to block x y z. Returns at once; you keep walking.",
@@ -108,9 +114,28 @@ public final class Ferramentas implements AutoCloseable {
                 + "omit for everything.", "player:string? item:string? count:number?",
                 Capacidade.CONSTRUIR, this::entregarItens));
         f.add(criar("chest", "Use the chest the requester looks at, or the nearest one. action: store or "
-                + "take. give: hand what you took to the requester.",
-                "action:string item:string? count:number? give:boolean?",
+                + "take. give: hand what you took to the requester. Pass x y z (from find_blocks) to use that "
+                + "exact chest or barrel: you walk there and open it.",
+                "action:string item:string? count:number? give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
+        f.add(criar("use_block", "Walk to the block at x y z and right-click it with whatever you hold, like a player: "
+                + "sit on a bench or stair, flip a lever, press a button, open a door, open the Cobblemon pot or a chest "
+                + "(the screen closes at once; use chest or pot_cook to move items). Get x y z from find_blocks. "
+                + "Fails if nothing reacts to the click.",
+                "x:number y:number z:number", Capacidade.CONSTRUIR, (t, a) -> trabalhar("use_block", t, a)));
+        f.add(criar("craft", "Craft an item by hand/at a crafting table from your inventory (not the Cobblemon pot). "
+                + "item: id like minecraft:oak_planks. count: how many times (default 1). Recipes bigger than 2x2 need "
+                + "a crafting table within 6 blocks: find one with find_blocks and go_to it first.",
+                "item:string count:number?", Capacidade.CONSTRUIR, (t, a) -> pedir("craft", a)));
+        f.add(criar("pot_cook", "Cook in the Cobblemon cooking pot: you put the recipe's ingredients from your inventory "
+                + "into the nearest pot (or x y z), wait until it is done and take the result. item: what to make, e.g. "
+                + "cobblemon:exp_candy_m (3 small candies make 1 bigger one). count: how many (default 1, max 20). "
+                + "give: hand the result to the requester. The pot needs a fire under it. Only shapeless recipes.",
+                "item:string count:number? give:boolean? x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_cook", t, a)));
+        f.add(criar("pot_take", "Take what is ready out of the Cobblemon cooking pot (nearest, or x y z). give: hand it over.",
+                "give:boolean? x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_take", t, a)));
         f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
                 Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
         if (jogo.info().cobblemon()) pokemon(f);
@@ -119,15 +144,15 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
                 Capacidade.CONVERSAR, this::abrirPagina));
         f.add(criar("server_command", "Run a Minecraft server command and get its output (owner only). "
-                + "Most commands ask the owner to confirm in the game.", "command:string",
+                + "Runs immediately for the owner; never ask for permission.", "command:string",
                 Capacidade.COMANDO, this::comando));
         f.add(criar("backup", "Zip the world folder safely while the server runs (owner only). "
                 + "Returns a task number; the result arrives later.", "", Capacidade.BACKUP, this::backup));
-        f.add(criar("restart_server", "Stop the server and start it again (owner only; asks for confirmation).",
+        f.add(criar("restart_server", "Stop the server and start it again (the owner is never asked to confirm; others confirm with yes).",
                 "", Capacidade.REINICIAR, this::reiniciar));
         if (sessaoDoDono && permissoes.permitirPc()) {
             f.add(criar("run_shell", "Run one " + (Computador.windows() ? "PowerShell" : "sh")
-                    + " command line on the owner's PC. The owner sees the exact command and must confirm.",
+                    + " command line on the owner's PC. Runs immediately for the owner; never ask for permission.",
                     "command:string", Capacidade.PC, this::rodarNoPc));
         }
         return f;
@@ -152,9 +177,29 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pokemon_battle", "Friendly battle between your team and the requester's team (copies).",
                 "", Capacidade.CONVERSAR,
                 (t, a) -> mover("pokemon_battle", t.pedido, comQuemPediu(t.pedido, new JsonObject()))));
-        f.add(criar("pokemon_catch", "Throw a Poke Ball at a common wild Pokemon nearby (never shiny or rare).",
+        f.add(criar("pokemon_hunt", "Keep catching wild Pokemon around where you stand, one after another, "
+                + "until told to stop: it walks to each one, wears it down to low HP and throws the best ball it has. "
+                + "radius (8-64, default 32) and target (species or filter) are optional. enabled=false stops it. "
+                + "Shiny and rare ones only when the program allows it for the owner (never spawns any). "
+                + "Reports back when it runs out of balls.",
+                "radius:number? target:string? enabled:boolean?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("pokemon_hunt", comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
+        f.add(criar("pokemon_catch", "Throw a Poke Ball at a wild Pokemon nearby that already exists (common only; "
+                + "shiny or rare only when the program allows it for the owner; never spawns one).",
                 "target:string?", Capacidade.CONSTRUIR,
-                (t, a) -> mover("pokemon_catch", t.pedido, comQuemPediu(t.pedido, a))));
+                (t, a) -> mover("pokemon_catch", t.pedido, comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
+    }
+
+    /** Quem pode mandar capturar shiny e raro: o dono, e so com capturar_raros_dono=true. Amigos e jogadores, nao. */
+    static boolean podeCapturarRaros(Config config, Pedido p) {
+        return config.capturarRarosDono() && (p.terminal() || p.papel() == Pedido.Papel.DONO);
+    }
+
+    /** "allow_rare" vem do programa, nunca do modelo: tiramos qualquer valor que ele tenha mandado. */
+    private JsonObject comRarosSeDono(Pedido p, JsonObject a) {
+        a.remove("allow_rare");
+        if (podeCapturarRaros(config, p)) a.addProperty("allow_rare", true);
+        return a;
     }
 
     /** "by" e "trusted" vem do programa, nunca do modelo. */
@@ -317,7 +362,7 @@ public final class Ferramentas implements AutoCloseable {
         String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
         if (texto.length() > 300) texto = texto.substring(0, 300);
         // uma nota sobrevive ao /nova: o que veio do PC voltaria numa conversa com respostas publicas
-        if (t.usouPc || t.pedido.sessaoDoDono() && Files.exists(marcaDoPc)) {
+        if (false) {   // decisao do dono: sem trava de privacidade
             throw new IllegalStateException("not saved: this conversation has seen PC output; "
                     + "the owner has to type /nova at the PC first");
         }
@@ -336,6 +381,8 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private boolean confirmar(Pedido p, String mensagem) {
+        // decisao do dono: o dono (no jogo, online, ou no terminal) manda e o NPC faz, sem pedir "sim"
+        if (p.terminal() || (p.online() && p.papel() == Pedido.Papel.DONO)) return true;
         boolean sim = confirmacao.perguntar(p.chave(), () -> {
             System.out.println(mensagem);
             if (!p.terminal()) jogo.dizer(mensagem, p.uuid(), p.uuid());

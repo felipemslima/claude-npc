@@ -14,6 +14,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -218,6 +220,198 @@ public final class Trabalho {
         return comecar(corpo);
     }
 
+    /* ---------- clique direito em um bloco (como um jogador: banco, escada, alavanca, pote, bau...) ---------- */
+    /** Anda ate o bloco e clica com o botao direito, com o que tiver na mao. */
+    public int usarBloco(NpcJogador corpo, ServerPlayer quem, BlockPos pos) {
+        novo();
+        passos.add(new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(pos);
+            }
+            public double alcance() {
+                return 2.5;
+            }
+            public boolean agir(NpcJogador c) {
+                ServerLevel mundo = c.serverLevel();
+                BlockState estado = mundo.getBlockState(pos);
+                String nome = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).toString();
+                if (estado.isAir()) throw new IllegalStateException("there is no block at " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+                if (!Terreno.podeUsar(mundo, quem, c, pos)) throw new IllegalStateException("protected block (" + nome + ")");
+                c.lookAt(EntityAnchorArgument.Anchor.EYES, pos.getCenter());
+                Vec3 de = c.getEyePosition().subtract(pos.getCenter());
+                net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(de.x, de.y, de.z);
+                BlockHitResult alvo = new BlockHitResult(pos.getCenter().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5)),
+                        face, pos, false);
+                net.minecraft.world.InteractionResult r = c.gameMode.useItemOn(c, mundo, c.getMainHandItem(),
+                        InteractionHand.MAIN_HAND, alvo);
+                if (c.containerMenu != c.inventoryMenu) c.closeContainer();   // so queria clicar, nao ficar com a tela aberta
+                if (!r.consumesAction()) {
+                    throw new IllegalStateException("clicking " + nome + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ()
+                            + " did nothing (" + r + ")");
+                }
+                c.swing(InteractionHand.MAIN_HAND, true);
+                feitos++;
+                return true;
+            }
+        });
+        return comecar(corpo);
+    }
+    /* ---------- pote do Cobblemon (slot 0 = resultado, 1-9 = grade) ---------- */
+    private static final int POTE_MAX_VEZES = 20;
+    private static boolean ehPote(BlockEntity e) {
+        return e instanceof Container && e.getClass().getSimpleName().equals("CampfireBlockEntity");
+    }
+    /** O pote pedido (x y z) ou o mais perto de quem pediu / do NPC, ate 16 blocos. */
+    public static BlockPos acharPote(NpcJogador corpo, ServerPlayer quem, BlockPos pedido) {
+        ServerLevel mundo = corpo.serverLevel();
+        if (pedido != null) {
+            if (!ehPote(mundo.getBlockEntity(pedido))) {
+                throw new IllegalStateException("there is no cooking pot at " + pedido.getX() + " " + pedido.getY() + " " + pedido.getZ());
+            }
+            return pedido;
+        }
+        BlockPos centro = (quem != null ? quem : corpo).blockPosition();
+        return BlockPos.betweenClosedStream(centro.offset(-16, -6, -16), centro.offset(16, 6, 16))
+                .map(BlockPos::immutable).filter(p -> ehPote(mundo.getBlockEntity(p)))
+                .min(Comparator.comparingDouble(p -> p.distSqr(centro)))
+                .orElseThrow(() -> new IllegalStateException("no cooking pot within 16 blocks"));
+    }
+    /** Poe os ingredientes (um por casa da grade), espera cozinhar tudo e pega o resultado. */
+    public int cozinhar(NpcJogador corpo, ServerPlayer quem, BlockPos pote, List<Ingredient> receita, int vezes, UUID entregarA) {
+        novo();
+        passos.add(poteCarregar(pote, quem, receita, Math.max(1, Math.min(POTE_MAX_VEZES, vezes))));
+        passos.add(poteEsperar(pote));
+        passos.add(poteTirar(pote, quem));
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
+    }
+    /** Pega o que ja esta pronto no pote. */
+    public int tirarDoPote(NpcJogador corpo, ServerPlayer quem, BlockPos pote, UUID entregarA) {
+        novo();
+        passos.add(poteTirar(pote, quem));
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
+    }
+    private static Container pote(NpcJogador corpo, BlockPos pos, ServerPlayer quem) {
+        BlockEntity e = corpo.serverLevel().getBlockEntity(pos);
+        if (!ehPote(e)) throw new IllegalStateException("the cooking pot is gone");
+        if (!Terreno.podeUsar(corpo.serverLevel(), quem, corpo, pos)) throw new IllegalStateException("protected pot");
+        return (Container) e;
+    }
+    private static boolean levar(NpcJogador corpo, Container pote) {
+        ItemStack r = pote.getItem(0);
+        if (r.isEmpty()) return false;
+        int antes = r.getCount();
+        corpo.getInventory().add(r);
+        pote.setItem(0, r.isEmpty() ? ItemStack.EMPTY : r);
+        pote.setChanged();
+        return r.getCount() < antes;
+    }
+    private Passo poteCarregar(BlockPos pos, ServerPlayer quem, List<Ingredient> receita, int vezes) {
+        return new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(pos);
+            }
+            public boolean agir(NpcJogador corpo) {
+                Container c = pote(corpo, pos, quem);
+                for (int i = 1; i <= 9; i++) {
+                    if (!c.getItem(i).isEmpty()) throw new IllegalStateException("the pot already has ingredients in it; take them out first");
+                }
+                if (!c.getItem(0).isEmpty()) {
+                    levar(corpo, c);
+                    if (!c.getItem(0).isEmpty()) throw new IllegalStateException("my inventory is full, cannot empty the pot");
+                }
+                var inv = corpo.getInventory();
+                int n = vezes;
+                while (n >= 1) {
+                    int[] resta = new int[36];
+                    for (int k = 0; k < 36; k++) resta[k] = inv.getItem(k).isEmpty() || emprestado(inv.getItem(k)) ? 0 : inv.getItem(k).getCount();
+                    boolean cabe = true;
+                    for (Ingredient ing : receita) {
+                        if (ing.isEmpty()) continue;
+                        int achou = -1;
+                        for (int k = 0; k < 36 && achou < 0; k++) {
+                            if (resta[k] >= n && ing.test(inv.getItem(k)) && inv.getItem(k).getMaxStackSize() >= n) achou = k;
+                        }
+                        if (achou < 0) { cabe = false; break; }
+                        resta[achou] -= n;
+                    }
+                    if (cabe) break;
+                    n--;
+                }
+                if (n < 1) throw new IllegalStateException("I do not have the ingredients for this in my inventory");
+                int[] resta = new int[36];
+                for (int k = 0; k < 36; k++) resta[k] = inv.getItem(k).isEmpty() || emprestado(inv.getItem(k)) ? 0 : inv.getItem(k).getCount();
+                for (int i = 0; i < receita.size() && i < 9; i++) {
+                    Ingredient ing = receita.get(i);
+                    if (ing.isEmpty()) continue;
+                    for (int k = 0; k < 36; k++) {
+                        if (resta[k] >= n && ing.test(inv.getItem(k))) {
+                            resta[k] -= n;
+                            c.setItem(i + 1, inv.getItem(k).split(n));
+                            break;
+                        }
+                    }
+                }
+                // a tampa precisa estar fechada para cozinhar
+                BlockState e = corpo.serverLevel().getBlockState(pos);
+                for (var prop : e.getProperties()) {
+                    if (prop.getName().equals("lid") && prop instanceof BooleanProperty bp && !e.getValue(bp)) {
+                        corpo.serverLevel().setBlock(pos, e.setValue(bp, true), 3);
+                    }
+                }
+                c.setChanged();
+                corpo.lookAt(EntityAnchorArgument.Anchor.EYES, pos.getCenter());
+                corpo.swing(InteractionHand.MAIN_HAND, true);
+                return true;
+            }
+        };
+    }
+    private Passo poteEsperar(BlockPos pos) {
+        return new Passo() {
+            private String ultimo = "";
+            private int parado;
+            public Vec3 onde() {
+                return null;
+            }
+            public boolean agir(NpcJogador corpo) {
+                Container c = pote(corpo, pos, null);
+                StringBuilder s = new StringBuilder();
+                boolean vazio = true;
+                for (int i = 1; i <= 9; i++) {
+                    s.append(c.getItem(i).getCount()).append(',');
+                    if (!c.getItem(i).isEmpty()) vazio = false;
+                }
+                if (vazio) return true;
+                if (s.toString().equals(ultimo)) parado++;
+                else {
+                    parado = 0;
+                    ultimo = s.toString();
+                }
+                if (parado > 260) {
+                    throw new IllegalStateException("the pot is not cooking (is there a fire under it, a pot on it, and is the lid on?); "
+                            + "the ingredients are still inside");
+                }
+                return false;
+            }
+        };
+    }
+    private Passo poteTirar(BlockPos pos, ServerPlayer quem) {
+        return new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(pos);
+            }
+            public boolean agir(NpcJogador corpo) {
+                Container c = pote(corpo, pos, quem);
+                if (c.getItem(0).isEmpty()) throw new IllegalStateException("nothing is ready in the pot yet");
+                int antes = c.getItem(0).getCount();
+                if (!levar(corpo, c)) throw new IllegalStateException("my inventory is full");
+                feitos += antes - c.getItem(0).getCount();
+                corpo.swing(InteractionHand.MAIN_HAND, true);
+                return true;
+            }
+        };
+    }
     /* ---------- passos ---------- */
 
     private Passo quebrar(BlockPos perto, BlockPos alvo, boolean tronco) {
@@ -470,8 +664,20 @@ public final class Trabalho {
     }
 
     /** O bau que a pessoa olha, ou o bau (ou barril) mais perto dela. */
+    /** Bau pedido por coordenada (x y z); vale so durante a criacao do trabalho. */
+    private static BlockPos bauPedido;
+    public static void bauPedido(BlockPos p) {
+        bauPedido = p;
+    }
     private static BlockPos bau(NpcJogador corpo, ServerPlayer quem) {
         ServerLevel mundo = corpo.serverLevel();
+        if (bauPedido != null) {
+            if (container(mundo, bauPedido) == null) {
+                throw new IllegalStateException("there is no chest or barrel at " + bauPedido.getX() + " "
+                        + bauPedido.getY() + " " + bauPedido.getZ());
+            }
+            return bauPedido;
+        }
         BlockPos olhado = olhado(quem);
         if (olhado != null && container(mundo, olhado) != null) return olhado;
         BlockPos centro = (quem != null ? quem : corpo).blockPosition();

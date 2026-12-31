@@ -49,6 +49,8 @@ public final class CobblemonPokemons implements Pokemons {
     /** Bolas do NPC no ar e o alvo de cada uma. */
     private final Map<UUID, UUID> alvos = new HashMap<>();
     private final Set<UUID> amistosas = new HashSet<>();
+    /** Bolas lancadas com permissao para shiny e raro (raros=true). */
+    private final Set<UUID> bolasRaras = new HashSet<>();
     private static final String COPIA = "companheiro_copia";
     /** As copias feitas desde que o servidor ligou; uma marcada fora daqui sobrou de antes. */
     private final Set<UUID> copiasAtuais = new HashSet<>();
@@ -58,8 +60,11 @@ public final class CobblemonPokemons implements Pokemons {
             if (!(evento.getPokeBall().getOwner() instanceof NpcJogador)) return;
             try {
                 Visto atingido = visto(evento.getPokemon());
-                boolean eraOAlvo = atingido.entidade().getUUID().equals(alvos.remove(evento.getPokeBall().getUUID()));
-                if (!eraOAlvo || !atingido.selvagem() || atingido.shiny() || !atingido.raro().isEmpty()) {
+                UUID bola = evento.getPokeBall().getUUID();
+                boolean eraOAlvo = atingido.entidade().getUUID().equals(alvos.remove(bola));
+                boolean raroPermitido = bolasRaras.remove(bola);
+                boolean raro = atingido.shiny() || !atingido.raro().isEmpty();
+                if (!eraOAlvo || !atingido.selvagem() || raro && !raroPermitido) {
                     evento.cancel(); // bateu em outro no caminho: a bola cai
                     LoggerFactory.getLogger("companheiro").info("NPC ball hit a {} it may not catch; dropped",
                             atingido.especie());
@@ -196,19 +201,21 @@ public final class CobblemonPokemons implements Pokemons {
     }
 
     @Override
-    public String capturar(NpcJogador npc, Visto alvo) {
+    public String capturar(NpcJogador npc, Visto alvo, boolean raros) {
         if (!(alvo.entidade() instanceof PokemonEntity e) || !e.isAlive()) {
             throw new IllegalStateException("it is gone");
         }
         if (!alvo.selvagem()) throw new IllegalStateException("that Pokemon belongs to someone");
-        if (alvo.shiny() || !alvo.raro().isEmpty()) {
+        if (!raros && (alvo.shiny() || !alvo.raro().isEmpty())) {
             throw new IllegalStateException("shiny and rare Pokemon are left for the players");
         }
         if (e.isBattling()) throw new IllegalStateException("it is in a battle");
         if (npc.distanceTo(e) > ALCANCE_DA_BOLA) {
             throw new IllegalStateException("it is " + Math.round(npc.distanceTo(e)) + " blocks away; go closer first");
         }
-        PokeBall bola = bolaNoInventario(npc);
+        PokeBall bola = melhorBola(npc, e.getPokemon());   // gasta a melhor bola para esta situacao
+        int vidaAntes = e.getPokemon().getCurrentHealth();
+        debilitar(npc, e);
         npc.lookAt(EntityAnchorArgument.Anchor.EYES, e.getEyePosition());
         EmptyPokeBallEntity tiro = new EmptyPokeBallEntity(bola, npc.serverLevel(), npc,
                 CobblemonEntities.EMPTY_POKEBALL);
@@ -219,10 +226,68 @@ public final class CobblemonPokemons implements Pokemons {
         // o arco compensa a queda da bola
         tiro.shoot(ate.x, ate.y + ate.horizontalDistance() * 0.08, ate.z, 1.3f, 0);
         alvos.put(tiro.getUUID(), e.getUUID());
+        if (raros) bolasRaras.add(tiro.getUUID());
         npc.serverLevel().addFreshEntity(tiro);
-        return "threw a ball at the " + alvo.especie() + "; check your team in a few seconds to see if it stayed in";
+        return "wore the " + alvo.especie() + " down (HP " + vidaAntes + " -> " + e.getPokemon().getCurrentHealth() + "/" + e.getPokemon().getMaxHealth()
+                + ") and threw a " + bola.getName().getPath() + "; check your team in a few seconds to see if it stayed in";
     }
 
+
+    /** Fracao da vida maxima em que o NPC deixa o selvagem antes de arremessar (nunca derruba: minimo 1 PS). */
+    private static final double VIDA_ALVO = 0.25;
+
+    /** O NPC "ataca" para baixar a vida: golpe visivel e vida reduzida sem nunca derrubar o Pokemon. */
+    private static void debilitar(NpcJogador npc, PokemonEntity e) {
+        npc.lookAt(EntityAnchorArgument.Anchor.EYES, e.getEyePosition());
+        npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+        com.cobblemon.mod.common.pokemon.Pokemon p = e.getPokemon();
+        int alvo = Math.max(1, (int) Math.floor(p.getMaxHealth() * VIDA_ALVO));
+        if (p.getCurrentHealth() > alvo) p.setCurrentHealth(alvo);
+    }
+
+    /**
+     * Escolhe, entre as bolas do inventario (nunca a Master Ball), a de maior multiplicador de captura para
+     * ESTE Pokemon agora: usa o proprio modificador de cada bola no Cobblemon (Net contra agua/inseto, Dusk a
+     * noite, Repeat se ja tem a especie, Ultra/Great etc.). Em empate fica a primeira. No criativo, sem
+     * nenhuma, usa uma Ultra Ball.
+     */
+    private static PokeBall melhorBola(NpcJogador npc, com.cobblemon.mod.common.pokemon.Pokemon alvo) {
+        List<ItemStack> pilhas = npc.getInventory().items;
+        int melhor = -1;
+        float melhorValor = -1f;
+        for (int i = 0; i < pilhas.size(); i++) {
+            ItemStack s = pilhas.get(i);
+            if (s.isEmpty() || !(s.getItem() instanceof PokeBallItem b)) continue;
+            PokeBall tipo = b.getPokeBall();
+            if (tipo.getName().getPath().equals("master_ball")) continue;
+            float v = pontuacaoDaBola(tipo, npc, alvo);
+            if (v > melhorValor) {
+                melhorValor = v;
+                melhor = i;
+            }
+        }
+        if (melhor < 0) {
+            if (npc.isCreative()) {
+                PokeBall ultra = PokeBalls.getPokeBall(net.minecraft.resources.ResourceLocation
+                        .fromNamespaceAndPath("cobblemon", "ultra_ball"));
+                return ultra != null ? ultra : PokeBalls.getPokeBall();
+            }
+            throw new IllegalStateException("you have no usable Poke Ball (the Master Ball is never used)");
+        }
+        PokeBall tipo = ((PokeBallItem) pilhas.get(melhor).getItem()).getPokeBall();
+        if (!npc.isCreative()) pilhas.get(melhor).shrink(1);
+        return tipo;
+    }
+
+    private static float pontuacaoDaBola(PokeBall tipo, NpcJogador npc, com.cobblemon.mod.common.pokemon.Pokemon alvo) {
+        try {
+            var m = tipo.getCatchRateModifier();
+            if (String.valueOf(m.behavior(npc, alvo)).toUpperCase().contains("GUARANTEED")) return -1f;
+            return m.isValid(npc, alvo) ? m.value(npc, alvo) : 1f;
+        } catch (RuntimeException | LinkageError ex) {
+            return 1f;   // modificador que nao se deixa consultar: conta como uma bola comum
+        }
+    }
     /** Gasta a bola comum mais barata do inventario; no criativo, sem nenhuma, uma Poke Ball. */
     private static PokeBall bolaNoInventario(NpcJogador npc) {
         List<ItemStack> pilhas = npc.getInventory().items;
