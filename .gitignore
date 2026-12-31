@@ -15,3 +15,5 @@ g.sh
 logs/
 # baixado pelo gradlew na primeira execucao
 gradle/wrapper/gradle-wrapper.jar
+# arquivo local, usa caminhos deste PC
+LIGAR-TESTE.bat
