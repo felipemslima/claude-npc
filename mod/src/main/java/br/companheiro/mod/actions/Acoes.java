@@ -56,6 +56,12 @@ public final class Acoes {
         return switch (acao) {
             case "status" -> status(server);
             case "look" -> olhar(server, args);
+            case "go_to" -> irAte(server, args);
+            case "follow" -> seguir(server, args);
+            case "stop_moving" -> {
+                npc.movimento.parar(npc.corpo(server), "cancelled");
+                yield Resultado.ok("stopped");
+            }
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -140,7 +146,41 @@ public final class Acoes {
         return Resultado.ok("done");
     }
 
-    private Resultado status(MinecraftServer server) {
+private Resultado irAte(MinecraftServer server, JsonObject args) {
+    if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
+    if (args.has("player")) {
+        ServerPlayer alvo = jogador(server, args);
+        if (alvo == null) return Resultado.erro("player not found");
+        return comecou(npc.movimento.irAte(alvo.getUUID()));
+    }
+    if (!args.has("x") || !args.has("y") || !args.has("z")) {
+        return Resultado.erro("give a player, or x y z");
+    }
+    Vec3 ponto = new Vec3(Math.floor(args.get("x").getAsDouble()) + 0.5, args.get("y").getAsDouble(),
+            Math.floor(args.get("z").getAsDouble()) + 0.5);
+    return comecou(npc.movimento.irAte(ponto, 0.8));
+}
+
+private Resultado seguir(MinecraftServer server, JsonObject args) {
+    if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
+    ServerPlayer alvo = jogador(server, args);
+    if (alvo == null) return Resultado.erro("player not found");
+    return comecou(npc.movimento.seguir(alvo.getUUID()));
+}
+
+private ServerPlayer jogador(MinecraftServer server, JsonObject args) {
+    if (!args.has("player")) return null;
+    ServerPlayer alvo = server.getPlayerList().getPlayerByName(args.get("player").getAsString());
+    return alvo == npc.corpo(server) ? null : alvo;
+}
+
+private static Resultado comecou(int tarefa) {
+    JsonObject dados = new JsonObject();
+    dados.addProperty("task", tarefa);
+    return new Resultado(true, "moving (task " + tarefa + "); you will not be told unless it fails", dados);
+}
+
+private Resultado status(MinecraftServer server) {
         JsonObject s = new JsonObject();
         JsonArray jogadores = new JsonArray();
         NpcJogador corpo = npc.corpo(server);
@@ -156,6 +196,7 @@ public final class Acoes {
         s.add("players", jogadores);
         s.addProperty("timeOfDay", server.overworld().getDayTime() % 24000);
         s.addProperty("maxPlayers", server.getMaxPlayers());
+        s.addProperty("worldSpawn", posicao(Vec3.atBottomCenterOf(server.overworld().getSharedSpawnPos())));
         if (corpo == null) {
             s.addProperty("npc", "not in the world");
         } else {
@@ -163,6 +204,9 @@ public final class Acoes {
             n.addProperty("position", posicao(corpo.position()));
             n.addProperty("dimension", corpo.level().dimension().location().toString());
             n.addProperty("health", Math.round(corpo.getHealth()));
+            // 0 = sul (+z), 90 = oeste (-x), 180 = norte (-z), 270 = leste (+x)
+            n.addProperty("facingYaw", Math.floorMod(Math.round(corpo.getYRot()), 360));
+            n.addProperty("moving", npc.movimento.descricao());
             n.addProperty("gameMode", corpo.gameMode.getGameModeForPlayer().getName());
             n.addProperty("blockBelow", BuiltInRegistries.BLOCK
                     .getKey(corpo.level().getBlockState(corpo.blockPosition().below()).getBlock()).toString());

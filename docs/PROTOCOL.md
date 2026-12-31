@@ -35,3 +35,13 @@ A change that breaks compatibility increments `protocol`.
 | `server_stop` | | stops the server |
 
 The mod trusts the authenticated brain: **who may ask for what is enforced by the brain**, from the uuid the mod reports.
+
+## Movement (added in 0.3.0, compatible with version 1)
+
+| action | args | notes |
+|---|---|---|
+| `go_to` | `player`, or `x`,`y`,`z` | walks there once; `data.task` |
+| `follow` | `player` | until stopped; `data.task` |
+| `stop_moving` | | |
+
+The mod sends `{type:"task", task, kind, ok, reason}` when walking ends. `reason`: `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A newer request replaces the current one without a `task` message.

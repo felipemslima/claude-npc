@@ -54,6 +54,7 @@ public final class Cerebro implements AutoCloseable {
     private volatile Turno turno;
     /** Chat que o agente ainda nao viu (nao o chamaram). */
     private final Deque<String> naoVisto = new ArrayDeque<>();
+    private final Tarefas tarefas = new Tarefas();
     private final ThreadPoolExecutor fila = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(8));
 
@@ -69,7 +70,7 @@ public final class Cerebro implements AutoCloseable {
         publica = new Sessao(new Memoria(config.estado()));
         doDono = new Sessao(new Memoria(config.estado(), "-dono"));
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
-                doDono.memoria, () -> turno, this::avisar);
+                doDono.memoria, () -> turno, this::avisar, tarefas);
     }
 
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
@@ -77,8 +78,19 @@ public final class Cerebro implements AutoCloseable {
         switch (m.get("type").getAsString()) {
             case "chat" -> chat(m);
             case "stop" -> parar(m);
+            case "task" -> fimDeTarefa(m);
             default -> {}
         }
+    }
+
+    /** O mod avisa quando um andar acaba. So os fracassos sao contados no chat, sem gastar o modelo. */
+    private void fimDeTarefa(JsonObject m) {
+        Pedido p = tarefas.terminou(m.get("task").getAsInt());
+        String motivo = m.get("reason").getAsString();
+        if (p == null || m.get("ok").getAsBoolean() || motivo.equals("cancelled")) return;
+        String texto = idioma.t("task." + motivo, p.nome());
+        System.out.println(texto);
+        if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
     }
 
     private synchronized void chat(JsonObject m) {
@@ -124,6 +136,7 @@ public final class Cerebro implements AutoCloseable {
 
     private void parar(JsonObject m) {
         geracao.incrementAndGet();
+        tarefas.parou();
         // qualquer um para o movimento; so quem pediu cancela a propria confirmacao
         confirmacao.responder(m.get("uuid").getAsString(), "nao");
         publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] " + m.get("name").getAsString()

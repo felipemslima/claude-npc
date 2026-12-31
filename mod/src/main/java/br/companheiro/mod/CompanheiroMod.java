@@ -4,6 +4,7 @@ import br.companheiro.mod.actions.Acoes;
 import br.companheiro.mod.bridge.Ponte;
 import br.companheiro.mod.bridge.Protocolo;
 import br.companheiro.mod.config.Arquivos;
+import br.companheiro.mod.npc.Movimento;
 import br.companheiro.mod.npc.Npc;
 import br.companheiro.mod.npc.NpcJogador;
 import com.google.gson.JsonArray;
@@ -48,6 +49,7 @@ public final class CompanheiroMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (npc == null) return;
             npc.conferir(server);
+            avisarFim(npc.movimento.tick(server, () -> npc.corpo(server)));
             acoes.tick(server);
         });
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
@@ -116,6 +118,7 @@ public final class CompanheiroMod implements ModInitializer {
         npc.olharPara(server, jogador);
         if (gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
+            avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
             JsonObject m = mensagem("stop");
             m.addProperty("name", jogador.getGameProfile().getName());
             m.addProperty("uuid", jogador.getUUID().toString());
@@ -130,6 +133,16 @@ public final class CompanheiroMod implements ModInitializer {
         JsonArray online = new JsonArray();
         server.getPlayerList().getPlayers().forEach(p -> online.add(p.getGameProfile().getName()));
         m.add("online", online);
+        ponte.enviar(m);
+    }
+
+    private void avisarFim(Movimento.Fim fim) {
+        if (fim == null || ponte == null) return;
+        JsonObject m = mensagem("task");
+        m.addProperty("task", fim.tarefa());
+        m.addProperty("kind", fim.tipo());
+        m.addProperty("ok", fim.ok());
+        m.addProperty("reason", fim.motivo());
         ponte.enviar(m);
     }
 

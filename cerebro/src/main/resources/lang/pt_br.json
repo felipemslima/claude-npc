@@ -1,4 +1,9 @@
 {
+  "task.no_path": "%s, não achei caminho até aí.",
+  "task.stuck": "%s, fiquei preso no caminho.",
+  "task.other_dimension": "%s, você está em outra dimensão; não consigo ir.",
+  "task.target_left": "%s, perdi você de vista.",
+  "task.gone": "%s, não consegui terminar: saí do mundo no meio do caminho.",
   "log.start": "Cérebro do companheiro. Servidor: %s | memória: %s | acesso: %s",
   "log.waiting": "Aguardando o servidor de Minecraft...",
   "log.no_token": "Rode o servidor com o mod pelo menos uma vez. (%s)",
