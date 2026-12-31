@@ -150,6 +150,37 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pot_take", "Take what is ready out of the Cobblemon cooking pot (nearest, or x y z). give: hand it over.",
                 "give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_take", t, a)));
+        f.add(criar("entity_interact", "Walk to a creature and right-click it like a player: trade with a villager, "
+                + "shear a sheep (shears in hand), milk a cow (bucket), saddle or feed an animal. id: from a "
+                + "script's entities(); or type (e.g. sheep) and optional radius (default 16, max 48) for the nearest one. "
+                + "Never players, someone else's pets or mod creatures. Hold the right item first (equip). Fails if the click did nothing.",
+                "id:number? type:string? radius:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("entity_interact", t, a)));
+        f.add(criar("entity_attack", "Walk to a hostile Minecraft monster and hit it with what you hold. id or type "
+                + "(nearest within radius, default 16, max 48); count: how many hits (default 1, max 20). Never players, "
+                + "animals, villagers, pets or Pokemon.",
+                "id:number? type:string? radius:number? count:number?", Capacidade.LIMPAR_AREA,
+                (t, a) -> trabalhar("entity_attack", t, a)));
+        f.add(criar("mount", "Walk to a creature or vehicle (horse, pig, boat, minecart) and ride it: id, or type + radius "
+                + "for the nearest. Or x y z of a seat block (same as use_block). go_to, follow and stop_moving make you get off.",
+                "id:number? type:string? radius:number? x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("mount", t, a)));
+        f.add(criar("dismount", "Get off what you are riding.", "", Capacidade.MOVER,
+                (t, a) -> pedir("dismount", new JsonObject())));
+        f.add(criar("equip", "Hold an item you carry in your main hand (moved to the hotbar), or wear armor or a shield. "
+                + "item: id or part of the name. slot: main, off, head, chest, legs, feet (default: where the item belongs).",
+                "item:string slot:string?", Capacidade.CONSTRUIR, (t, a) -> pedir("equip", a)));
+        f.add(criar("use_item", "Use the item in your main hand like a right-click: eat, throw a snowball or egg, "
+                + "empty or fill a bucket, light flint and steel. With x y z you look there first. count: repeat (max 16). "
+                + "Protected blocks are refused. Bows that need holding are not supported.",
+                "count:number? x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("use_item", t, a)));
+        f.add(criar("drop", "Throw items you really have on the ground nearby. item: id or part of the name. "
+                + "count: default 1, max 2304.", "item:string count:number?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("drop", a)));
+        f.add(criar("organize", "Walk to a chest or barrel (the one the requester looks at, the nearest, or x y z) and "
+                + "store everything in your backpack (not the hotbar, armor or off hand). Nothing is deleted.",
+                "x:number? y:number? z:number?", Capacidade.CONSTRUIR, (t, a) -> trabalhar("organize", t, a)));
         f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
                 Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
         roteiros(f);

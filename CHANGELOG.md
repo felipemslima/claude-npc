@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.14.0]
+
+Pacote 2: criaturas e itens na mão. Compilado com testes; não testado em jogo.
+
+### Adicionado
+- `entity_interact`, `entity_attack`, `mount` e `dismount` (ferramentas e Lua): clique direito numa criatura (trocar, tosquiar, ordenhar), golpes em monstro hostil (mesma regra de `clear_area`; nunca jogadores, animais, aldeões nem Pokémon) e montaria. Andar (`go_to`, `follow`, `stop_moving`, `move`) faz o NPC descer.
+- `equip`, `use_item`, `drop` e `organize`: pegar na mão ou vestir, usar o item da mão, jogar no chão e guardar a mochila (menos hotbar, armadura e mão secundária) num baú. Nunca mexem em itens emprestados.
+- No Lua, `entities()` devolve o `id` de cada criatura; uma falha de `use_block`, `entity_*` e `mount` volta com o motivo em palavras do jogo.
+
 ## [0.13.0]
 
 Funções pedidas pelo dono do servidor, juntadas à 0.12.1. Compilado com os testes; ainda não testado em jogo.

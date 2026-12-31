@@ -218,4 +218,18 @@ void comandos() {
         assertEquals("name", salvar.getAsJsonArray("required").get(0).getAsString());
         assertEquals(1, salvar.getAsJsonArray("required").size());
     }
+
+    @Test
+    void esquemaDasFerramentasDoPacote2() {
+        var alvo = Ferramentas.esquema("id:number? type:string? radius:number? count:number?");
+        assertEquals("number", alvo.getAsJsonObject("properties").getAsJsonObject("id").get("type").getAsString());
+        assertEquals(0, alvo.getAsJsonArray("required").size());
+        var equip = Ferramentas.esquema("item:string slot:string?");
+        assertEquals(1, equip.getAsJsonArray("required").size());
+        assertEquals("item", equip.getAsJsonArray("required").get(0).getAsString());
+        var uso = Ferramentas.esquema("count:number? x:number? y:number? z:number?");
+        assertEquals(0, uso.getAsJsonArray("required").size());
+        assertTrue(uso.getAsJsonObject("properties").has("z"));
+        assertEquals(0, Ferramentas.esquema("").getAsJsonArray("required").size());
+    }
 }

@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
@@ -447,6 +448,66 @@ public final class Executor {
                 andar(new Vec3(l.x() + 0.5, l.y(), l.z() + 0.5), 0.8, c -> r(true));
                 return r();
             }
+            case "entity_interact", "entity_attack", "mount" -> {
+                boolean golpe = nome.equals("entity_attack");
+                exigir(golpe ? "others" : "build");   // como clear_area (LIMPAR_AREA) e use_block (CONSTRUIR)
+                if (nome.equals("mount") && a.size() >= 3 && a.get(0) instanceof Double) {
+                    BlockPos p = bloco(a);   // x y z de um banco: o mesmo caminho de use_block
+                    contarAcao();
+                    trabalhar(trabalho.usarBloco(corpo, pedinte, p));
+                    return r();
+                }
+                Integer id = !a.isEmpty() && a.get(0) instanceof Double ? Integer.valueOf(inteiro(a, 0)) : null;
+                String tipo = id == null ? texto(a, 0) : null;
+                int golpes = golpe ? Math.clamp(inteiroOu(a, 1, 1), 1, 20) : 1;
+                double raio = inteiroOu(a, golpe ? 2 : 1, 16);
+                Entity alvo = Entidades.escolher(corpo, pedinte, id, tipo, raio,
+                        golpe ? Entidades.Modo.ATACAR : nome.equals("mount") ? Entidades.Modo.MONTAR : Entidades.Modo.INTERAGIR);
+                if (Math.abs(alvo.getX() - origem.getX()) > ALCANCE || Math.abs(alvo.getZ() - origem.getZ()) > ALCANCE
+                        || Math.abs(alvo.getY() - origem.getY()) > ALCANCE) {
+                    throw new IllegalArgumentException("too far from where the script started (max " + ALCANCE + " blocks)");
+                }
+                contarAcao();
+                trabalhar(golpe ? trabalho.atacarEntidade(corpo, alvo, golpes)
+                        : nome.equals("mount") ? trabalho.montar(corpo, pedinte, alvo)
+                        : trabalho.interagirEntidade(corpo, pedinte, alvo));
+                return r();
+            }
+            case "dismount" -> {
+                exigir("move");
+                if (!corpo.isPassenger()) return r(false, "I am not riding anything");
+                corpo.stopRiding();
+                return r(true);
+            }
+            case "equip" -> {
+                exigir("build");
+                contarAcao();
+                return r(true, Itens.equipar(corpo, texto(a, 0), a.size() > 1 && a.get(1) != null ? a.get(1).toString() : null));
+            }
+            case "use_item" -> {
+                exigir("build");
+                int vezes = inteiroOu(a, 0, 1);
+                BlockPos alvo = blocoOpcional(a, 1);
+                contarAcao();
+                return r(true, Itens.usar(corpo, pedinte, alvo, vezes));
+            }
+            case "drop" -> {
+                exigir("build");
+                contarAcao();
+                return r(true, Itens.largar(corpo, texto(a, 0), inteiroOu(a, 1, 1)));
+            }
+            case "organize" -> {
+                exigir("build");
+                BlockPos bau = blocoOpcional(a, 0);
+                contarAcao();
+                Trabalho.bauPedido(bau);
+                try {
+                    trabalhar(trabalho.organizar(corpo, pedinte));
+                } finally {
+                    Trabalho.bauPedido(null);
+                }
+                return r();
+            }
             default -> throw new IllegalArgumentException("unknown call: " + nome);
         }
     }
@@ -468,7 +529,7 @@ public final class Executor {
         espera = c -> {
             if (fimEsperado == null) return null;
             esperandoDe = 0;
-            return fimEsperado.ok() ? r(true) : r(false, fimEsperado.motivo());
+            return fimEsperado.ok() ? r(true) : r(false, trabalho.detalhe(fimEsperado.motivo()));
         };
     }
 
@@ -559,6 +620,7 @@ public final class Executor {
                 continue;
             }
             Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", e.getId());
             m.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
             if (jogador) m.put("name", ((Player) e).getGameProfile().getName());
             BlockPos b = e.blockPosition();

@@ -10,7 +10,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Container;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -76,6 +81,8 @@ public final class Trabalho {
     private int duracao;
     private int feitos;
     private String falha;
+    /** Por que o ultimo passo falhou (texto do jogo), para o roteiro ler. */
+    private String detalhe;
 
     public Trabalho(Movimento movimento) {
         this.movimento = movimento;
@@ -95,6 +102,7 @@ public final class Trabalho {
         duracao = 0;
         feitos = 0;
         falha = null;
+        detalhe = null;
     }
 
     /** O que ja tinha no inventario antes: so o que entrar depois e entregue. */
@@ -289,6 +297,121 @@ public final class Trabalho {
         });
         return comecar(corpo);
     }
+    /* ---------- criaturas (clique direito, golpes, montaria) e arrumar a mochila ---------- */
+    private interface AgirCriatura {
+        boolean agir(NpcJogador corpo);
+    }
+
+    private Passo passoDeCriatura(Entity alvo, double alcance, AgirCriatura f) {
+        return new Passo() {
+            public Vec3 onde() {
+                return alvo.isAlive() ? alvo.position() : null;
+            }
+            public double alcance() {
+                return alcance;
+            }
+            public boolean agir(NpcJogador c) {
+                return f.agir(c);
+            }
+        };
+    }
+
+    /** Anda ate a criatura e clica com o botao direito, como um jogador: trocar, tosquiar, ordenhar, selar... */
+    public int interagirEntidade(NpcJogador corpo, ServerPlayer quem, Entity alvo) {
+        novo();
+        String nome = BuiltInRegistries.ENTITY_TYPE.getKey(alvo.getType()).getPath();
+        passos.add(passoDeCriatura(alvo, 2.5, c -> {
+            String motivo = Entidades.recusa(alvo, c, quem, Entidades.Modo.INTERAGIR);
+            if (motivo != null) throw new IllegalStateException(motivo);
+            c.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getBoundingBox().getCenter());
+            InteractionResult r = c.interactOn(alvo, InteractionHand.MAIN_HAND);
+            if (c.containerMenu != c.inventoryMenu) c.closeContainer();   // so queria clicar, nao ficar com a tela aberta
+            if (!r.consumesAction()) throw new IllegalStateException("interacting with " + nome + " did nothing (" + r + ")");
+            c.swing(InteractionHand.MAIN_HAND, true);
+            feitos++;
+            return true;
+        }));
+        return comecar(corpo);
+    }
+
+    /** Anda ate o monstro e bate "golpes" vezes (1 a 20) com o que tem na mao. Quem escolhe o alvo e a classe Entidades. */
+    public int atacarEntidade(NpcJogador corpo, Entity alvo, int golpes) {
+        novo();
+        if (!(alvo instanceof LivingEntity)) throw new IllegalStateException("I only attack hostile monsters");
+        if (corpo.getMainHandItem().isEmpty()) Combate.armar(corpo);
+        int[] resta = {Math.clamp(golpes, 1, 20)};
+        int[] semGolpe = {0};
+        passos.add(passoDeCriatura(alvo, Combate.ALCANCE, c -> {
+            if (!alvo.isAlive()) return true;
+            LivingEntity vivo = (LivingEntity) alvo;
+            if (!Combate.hostil(vivo)) throw new IllegalStateException("I only attack hostile monsters");
+            c.lookAt(EntityAnchorArgument.Anchor.EYES, vivo.getEyePosition());
+            if (c.getAttackStrengthScale(0.5f) >= 1 && c.hasLineOfSight(vivo)) {
+                Combate.bater(c, vivo);
+                semGolpe[0] = 0;
+                feitos++;
+                return --resta[0] <= 0;
+            }
+            if (++semGolpe[0] > 100) throw new IllegalStateException("I cannot reach that creature");
+            return false;
+        }));
+        return comecar(corpo);
+    }
+
+    /** Anda ate a criatura e sobe nela. Para descer: Movimento (ao andar) ou a acao dismount. */
+    public int montar(NpcJogador corpo, ServerPlayer quem, Entity alvo) {
+        novo();
+        passos.add(passoDeCriatura(alvo, 2, c -> {
+            String motivo = Entidades.recusa(alvo, c, quem, Entidades.Modo.MONTAR);
+            if (motivo != null) throw new IllegalStateException(motivo);
+            if (c.isPassenger()) c.stopRiding();
+            if (!c.startRiding(alvo)) throw new IllegalStateException("I cannot ride that");
+            feitos++;
+            return true;
+        }));
+        return comecar(corpo);
+    }
+
+    /** Guarda no bau tudo da mochila (slots 9 a 35), menos o emprestado. Hotbar, armadura e mao secundaria ficam. */
+    public int organizar(NpcJogador corpo, ServerPlayer quem) {
+        novo();
+        BlockPos bau = bau(corpo, quem);
+        passos.add(noBau(bau, quem, (c, corpo2) -> {
+            Inventory inv = corpo2.getInventory();
+            int total = 0;
+            for (int i = 9; i < 36; i++) {
+                ItemStack s = inv.getItem(i);
+                if (s.isEmpty() || emprestado(s)) continue;
+                total += guardarPilha(c, s);
+                if (s.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
+            }
+            if (quem != null && total > 0) quem.sendSystemMessage(Component.literal("Stored " + total + " items in the chest."));
+            return total;
+        }));
+        return comecar(corpo);
+    }
+
+    /** Poe a pilha no container (primeiro completando pilhas iguais). Devolve quantos itens couberam. */
+    private static int guardarPilha(Container c, ItemStack s) {
+        int movidos = 0;
+        for (int j = 0; j < c.getContainerSize() && !s.isEmpty(); j++) {
+            ItemStack d = c.getItem(j);
+            if (d.isEmpty() || !ItemStack.isSameItemSameComponents(s, d)) continue;
+            int n = Math.min(Math.min(d.getMaxStackSize(), c.getMaxStackSize()) - d.getCount(), s.getCount());
+            if (n <= 0) continue;
+            d.grow(n);
+            s.shrink(n);
+            movidos += n;
+        }
+        for (int j = 0; j < c.getContainerSize() && !s.isEmpty(); j++) {
+            if (!c.getItem(j).isEmpty() || !c.canPlaceItem(j, s)) continue;
+            int n = Math.min(s.getCount(), c.getMaxStackSize());
+            c.setItem(j, s.split(n));
+            movidos += n;
+        }
+        return movidos;
+    }
+
     /* ---------- pote do Cobblemon (slot 0 = resultado, 1-9 = grade) ---------- */
     private static final int POTE_MAX_VEZES = 20;
     private static boolean ehPote(BlockEntity e) {
@@ -631,9 +754,15 @@ public final class Trabalho {
         try {
             if (passo.agir(corpo)) passos.poll();
         } catch (IllegalStateException e) {
+            detalhe = e.getMessage();
             return encerrar(false, e.getMessage().contains("tool") ? "no_tool" : "blocked");
         }
         return null;
+    }
+
+    /** O motivo de um fim "blocked"/"no_tool" em palavras do jogo, se houver; senao o proprio motivo. */
+    public String detalhe(String motivo) {
+        return detalhe != null && (motivo.equals("blocked") || motivo.equals("no_tool")) ? detalhe : motivo;
     }
 
     private Movimento.Fim encerrar(boolean ok, String motivo) {

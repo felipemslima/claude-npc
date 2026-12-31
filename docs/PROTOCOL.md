@@ -49,6 +49,14 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |
 | `undo_build` | `by?`, `times?` | |
 | `eat` | | error if not hungry or no food |
+| `entity_interact` | `id?` or `type?` (+ `radius?`, default 16, max 48), `by?` | walks to the creature and right-clicks it like a player (`interactOn`); `data.task`. Never players, the NPC, someone else's pets or non-`minecraft` creatures; checks Fabric `UseEntityCallback` |
+| `entity_attack` | `id?` or `type?` (+ `radius?`), `count?` (1-20), `by?` | walks to a hostile Minecraft monster (same rule as `clear_area`) and hits it with the hand item; `data.task` |
+| `mount` | `id?` or `type?` (+ `radius?`), or `x`,`y`,`z` of a seat block, `by?` | walks to the creature and rides it (`startRiding`); with `x y z` it is `use_block`; `data.task`. Walking (`go_to`, `follow`, ...) or `stop_moving` makes the NPC get off |
+| `dismount` | | gets off; error if not riding |
+| `equip` | `item`, `slot?` (main, off, head, chest, legs, feet) | holds the item (moved to the hotbar) or wears armor/shield; immediate |
+| `use_item` | `count?` (1-16), `x?`,`y?`,`z?`, `by?` | right-click with the main-hand item (eat, throw, bucket); looks at x y z first; protected blocks refused; immediate |
+| `drop` | `item`, `count?` (default 1) | throws items the NPC really has on the ground (never borrowed ones); immediate |
+| `organize` | `x?`,`y?`,`z?`, `by?` | walks to a chest/barrel and stores the backpack (slots 9-35); hotbar, armor and off hand stay; `data.task` |
 | `pokemon_nearby` | `filter?`, `by?` | Cobblemon only; species, level, shiny, rare, owner, position |
 | `pokemon_go` | `target`, `mode?` (go, follow, point), `by?` | walk to, follow or look at |
 | `pokemon_watch` | `enabled?`, `by` | chat warnings for shiny and rare, no model call |

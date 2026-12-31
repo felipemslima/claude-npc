@@ -75,8 +75,13 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 | `pot_cook(item,quantos?,x?,y?,z?)`, `pot_take(x?,y?,z?)` | pote do Cobblemon: cozinha e pega o resultado / pega o que está pronto. Construir |
 | `place_save(nome,x?,y?,z?)`, `place_delete(nome)`, `place_list()` | lugares com nome (sem `x y z`, onde o NPC está). `place_list` devolve `{name,x,y,z,dimension}`. Salvar e apagar: construir; listar: livre |
 | `go_to_place(nome)` | anda até um lugar salvo (mesma dimensão). Mover |
+| `entity_interact(id_ou_tipo,raio?)` | anda até a criatura e clica com o botão direito (trocar com aldeão, tosquiar, ordenhar, selar). Nunca jogadores nem bichos de outros jogadores. Construir |
+| `entity_attack(id_ou_tipo,golpes?,raio?)` | anda até um monstro hostil e bate com o que tem na mão (até 20 golpes). Mesma regra de `clear_area`. Limpar área |
+| `mount(id_ou_tipo,raio?)` ou `mount(x,y,z)`, `dismount()` | sobe numa criatura ou veículo (ou senta num banco); `dismount`, `move` e `go_to_place` descem. Montar: construir; descer: mover |
+| `equip(item,slot?)`, `use_item(vezes?,x?,y?,z?)`, `drop(item,quantos?)` | pega na mão ou veste; usa o item da mão (comer, jogar, balde); joga no chão o que o NPC tem. Construir |
+| `organize(x?,y?,z?)` | guarda no baú tudo da mochila (menos hotbar, armadura e mão secundária). Construir |
 
-`craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete` e `go_to_place` devolvem `ok, motivo`; `chest`, `use_block` e `pot_*` esperam a tarefa terminar. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
+`craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete`, `go_to_place`, `entity_interact`, `entity_attack`, `mount`, `dismount`, `equip`, `use_item`, `drop` e `organize` devolvem `ok, motivo`; `chest`, `use_block`, `pot_*`, `entity_*`, `mount` e `organize` esperam a tarefa terminar. `entities(raio)` agora traz também o `id` de cada criatura. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
 
 ## Funções novas pedidas pelo dono
 

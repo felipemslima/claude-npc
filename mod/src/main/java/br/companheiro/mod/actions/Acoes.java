@@ -71,12 +71,14 @@ public final class Acoes {
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
+                "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
             npc.roteiro.parar(npc.corpo(server));
         }
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
+                "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
@@ -91,14 +93,18 @@ public final class Acoes {
             case "place_delete" -> apagarLugar(args);
             case "follow" -> seguir(server, args);
             case "stop_moving" -> {
-                npc.movimento.parar(npc.corpo(server), "cancelled");
+                NpcJogador montado = npc.corpo(server);
+                npc.movimento.parar(montado, "cancelled");
+                if (montado != null && montado.isPassenger()) montado.stopRiding();
                 yield Resultado.ok("stopped");
             }
             case "protect" -> proteger(server, args);
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
-            case "gather", "give_items", "chest", "use_block" -> trabalhar(server, acao, args);
+            case "gather", "give_items", "chest", "use_block", "organize" -> trabalhar(server, acao, args);
+            case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
+            case "dismount", "equip", "use_item", "drop" -> itens(server, acao, args);
             case "eat" -> comer(server);
             case "script_run" -> roteiro(server, args);
             case "script_status" -> Resultado.ok(npc.roteiro.estado());
@@ -545,6 +551,8 @@ public final class Acoes {
                 if (!(args.has("x") && args.has("y") && args.has("z"))) return Resultado.erro("x, y and z are required");
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(args.get("x").getAsDouble(),
                         args.get("y").getAsDouble(), args.get("z").getAsDouble()));
+            } else if (acao.equals("organize")) {
+                tarefa = npc.trabalho.organizar(corpo, quem);
             } else if (acao.equals("give_items")) {
                 ServerPlayer alvo = jogador(server, args);
                 if (alvo == null) return Resultado.erro("player not found");
@@ -563,6 +571,71 @@ public final class Acoes {
             return Resultado.erro(e.getMessage());
         } finally {
             Trabalho.bauPedido(null);
+        }
+    }
+
+    /** entity_interact, entity_attack e mount: id ou type (+ radius); mount tambem aceita x y z de um banco. */
+    private Resultado criatura(MinecraftServer server, String acao, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
+        try {
+            npc.movimento.parar(corpo, "cancelled");
+            int tarefa;
+            if (acao.equals("mount") && args.has("x") && args.has("y") && args.has("z")) {
+                tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(ponto(corpo, args)));
+            } else {
+                boolean golpe = acao.equals("entity_attack");
+                net.minecraft.world.entity.Entity alvo = br.companheiro.mod.npc.Entidades.escolher(corpo, quem,
+                        args.has("id") ? args.get("id").getAsInt() : null,
+                        args.has("type") ? args.get("type").getAsString() : null,
+                        args.has("radius") ? args.get("radius").getAsDouble() : 0,
+                        golpe ? br.companheiro.mod.npc.Entidades.Modo.ATACAR
+                                : acao.equals("mount") ? br.companheiro.mod.npc.Entidades.Modo.MONTAR
+                                : br.companheiro.mod.npc.Entidades.Modo.INTERAGIR);
+                tarefa = golpe ? npc.trabalho.atacarEntidade(corpo, alvo, args.has("count") ? args.get("count").getAsInt() : 1)
+                        : acao.equals("mount") ? npc.trabalho.montar(corpo, quem, alvo)
+                        : npc.trabalho.interagirEntidade(corpo, quem, alvo);
+            }
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "working (task " + tarefa + "); the player is told when it ends", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /** dismount, equip, use_item e drop: na hora, sem andar. */
+    private Resultado itens(MinecraftServer server, String acao, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        try {
+            return Resultado.ok(switch (acao) {
+                case "dismount" -> {
+                    if (!corpo.isPassenger()) throw new IllegalStateException("I am not riding anything");
+                    corpo.stopRiding();
+                    yield "got off";
+                }
+                case "equip" -> {
+                    if (!args.has("item")) throw new IllegalArgumentException("item is required");
+                    yield br.companheiro.mod.npc.Itens.equipar(corpo, args.get("item").getAsString(),
+                            args.has("slot") ? args.get("slot").getAsString() : null);
+                }
+                case "drop" -> {
+                    if (!args.has("item")) throw new IllegalArgumentException("item is required");
+                    yield br.companheiro.mod.npc.Itens.largar(corpo, args.get("item").getAsString(),
+                            args.has("count") ? args.get("count").getAsInt() : 1);
+                }
+                default -> br.companheiro.mod.npc.Itens.usar(corpo, quem,
+                        args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(ponto(corpo, args)) : null,
+                        args.has("count") ? args.get("count").getAsInt() : 1);
+            });
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
         }
     }
 

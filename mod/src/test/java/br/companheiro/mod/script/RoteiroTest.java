@@ -121,6 +121,26 @@ class RoteiroTest {
         assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
     }
 
+    @Test
+    void funcoesDoPacote2ViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("local ok, m = entity_interact('sheep', 10) print(ok, m) entity_attack(42, 3) "
+                + "mount('horse') mount(1, 2, 3) dismount() equip('iron_sword', 'main') use_item(2, 4, 5, 6) "
+                + "drop('dirt', 8) organize() organize(7, 8, 9)", "");
+        assertEquals(java.util.Map.entry("entity_interact", List.of("sheep", 10.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "no sheep")),
+                pedido(r.avancar(false, "no sheep")));
+        assertEquals(java.util.Map.entry("entity_attack", List.of(42.0, 3.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("mount", List.of("horse")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("mount", List.of(1.0, 2.0, 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("dismount", List.of()), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("equip", List.of("iron_sword", "main")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("use_item", List.of(2.0, 4.0, 5.0, 6.0)), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("drop", List.of("dirt", 8.0)), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("organize", List.of()), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("organize", List.of(7.0, 8.0, 9.0)), pedido(r.avancar(true)));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar(true).tipo());
+    }
+
     private static java.util.Map.Entry<String, List<Object>> pedido(Roteiro.Passo p) {
         assertEquals(Roteiro.Passo.Tipo.PEDIDO, p.tipo());
         return java.util.Map.entry(p.nome(), p.args());
