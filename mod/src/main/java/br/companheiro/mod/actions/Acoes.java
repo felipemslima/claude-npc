@@ -76,6 +76,7 @@ public final class Acoes {
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
             case "gather", "give_items", "chest" -> trabalhar(server, acao, args);
+            case "eat" -> comer(server);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -325,6 +326,17 @@ public final class Acoes {
         }
     }
 
+    private Resultado comer(MinecraftServer server) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        try {
+            npc.sobrevivencia.comer(corpo);
+            return Resultado.ok("eating");
+        } catch (IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
     private Resultado status(MinecraftServer server) {
             JsonObject s = new JsonObject();
             JsonArray jogadores = new JsonArray();
@@ -349,6 +361,10 @@ public final class Acoes {
                 n.addProperty("position", posicao(corpo.position()));
                 n.addProperty("dimension", corpo.level().dimension().location().toString());
                 n.addProperty("health", Math.round(corpo.getHealth()));
+            n.addProperty("food", corpo.getFoodData().getFoodLevel());
+            if (npc.sobrevivencia.ultimaMorte() != null) {
+                n.addProperty("lastDeath", npc.sobrevivencia.ultimaMorte());
+            }
                 // 0 = sul (+z), 90 = oeste (-x), 180 = norte (-z), 270 = leste (+x)
                 n.addProperty("facingYaw", Math.floorMod(Math.round(corpo.getYRot()), 360));
                 n.addProperty("moving", npc.movimento.descricao());

@@ -106,6 +106,8 @@ public final class Ferramentas implements AutoCloseable {
                 + "take. give: hand what you took to the requester.",
                 "action:string item:string? count:number? give:boolean?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
+        f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
+                Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",

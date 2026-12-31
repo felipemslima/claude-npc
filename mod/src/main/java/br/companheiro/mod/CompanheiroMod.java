@@ -51,6 +51,7 @@ public final class CompanheiroMod implements ModInitializer {
             npc.conferir(server);
             avisarFim(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server))));
             avisarFim(npc.trabalho.tick(server, npc.corpo(server)));
+            npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
             avisarFim(npc.construtor.tick(npc.corpo(server)));
             acoes.tick(server);
         });
