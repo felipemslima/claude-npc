@@ -68,8 +68,10 @@ public final class Confirmacao {
         var doMod = DO_MOD.matcher(texto);
         boolean mod = doMod.matches();
         Pendente pendente = pendentes.get(mod ? VAGA_DO_MOD + chave : chave);
-        if (pendente == null || pendente.resposta().isDone() || pendente.desde() == Long.MAX_VALUE
-                || System.currentTimeMillis() - pendente.desde() < idadeMinimaMs) return false;
+        if (pendente == null || pendente.resposta().isDone()) return false;
+        if (pendente.desde() == Long.MAX_VALUE || System.currentTimeMillis() - pendente.desde() < idadeMinimaMs) {
+            return mod; // um "sim mod" cedo demais nao aprova, mas tambem nao vira conversa com o modelo
+        }
         String palavra = mod ? doMod.group(1) : texto;
         if (SIM.matcher(palavra).matches()) return pendente.resposta().complete(true);
         if (NAO.matcher(palavra).matches()) return pendente.resposta().complete(false);
