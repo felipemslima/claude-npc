@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.9.2]
+
+### Corrigido
+- "Faz uma ponte sobre a água": novo formato de construção que acha a água, assenta o tabuleiro no nível da margem e vai até o outro lado.
+- Batalha amistosa: da 0.9.0 à 0.9.1 ela parava no primeiro turno, porque o lado do NPC não tinha corpo e o Cobblemon nunca punha o Pokémon dele em campo. Agora vai até o fim.
+- Batalha amistosa não paga prêmio (no Cobbleverse, vencer pagava CobbleDollars sem limite) e as cópias que ficassem no mundo após uma queda do servidor são apagadas (antes poderiam ser capturadas, duplicando o Pokémon).
+- "Pega aquele item": quando o NPC recolhia o item ao passar por cima, a tarefa dizia que não tinha conseguido.
+- A recusa por dados antigos explica o que fazer depois de atualizar (README: "Atualizar de uma versão anterior").
+
 ## [0.9.1]
 
 ### Segurança

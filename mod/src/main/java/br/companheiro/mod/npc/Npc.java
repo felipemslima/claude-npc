@@ -70,7 +70,8 @@ public final class Npc {
     /** Arquivo no mundo que diz: os dados de jogador com este nome foram criados pelo mod. */
     public Path marcador(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT)
-                .resolve("companheiro-npc-" + UUIDUtil.createOfflinePlayerUUID(nome) + ".txt").normalize();
+                .resolve("companheiro-npc-" + UUIDUtil.createOfflinePlayerUUID(nome) + ".txt")
+                .toAbsolutePath().normalize();
     }
 
     /**
@@ -99,8 +100,9 @@ public final class Npc {
         if (dadosAlheios(server)) {
             arquivos.estado.ativo = false;
             arquivos.salvarEstado();
-            LoggerFactory.getLogger("companheiro").warn("Not spawning: player data for '{}' was not created "
-                    + "by this mod. Change 'nome' in the mod config.", nome);
+            LoggerFactory.getLogger("companheiro").warn("Not spawning: player data for '{}' has no mod marker. "
+                    + "If you upgraded from before 0.9.1, create an empty file at {} and run /companheiro "
+                    + "spawn; otherwise change 'nome' in the mod config.", nome, marcador(server));
             return;
         }
         marcar(server);

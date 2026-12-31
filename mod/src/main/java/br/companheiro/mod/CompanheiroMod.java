@@ -4,6 +4,8 @@ import br.companheiro.mod.actions.AcoesPokemon;
 import br.companheiro.mod.cobblemon.Pokemons;
 import br.companheiro.mod.npc.Combate;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.minecraft.server.TickTask;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -88,6 +90,11 @@ public final class CompanheiroMod implements ModInitializer {
                     LOG.info("Fabric DISCONNECT event: {}", h.getPlayer().getGameProfile().getName()));
         }
         // vale para qualquer dano, inclusive o que acerta sem querer
+        ServerEntityEvents.ENTITY_LOAD.register((e, mundo) -> {
+            // descarta depois: no meio da carga da entidade nao se remove
+            if (pokemons != null && pokemons.sobraDeBatalha(e)) mundo.getServer().tell(
+                    new TickTask(mundo.getServer().getTickCount(), e::discard));
+        });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((vitima, fonte, quanto) -> {
             Entity autor = fonte.getEntity();
             if (autor instanceof NpcJogador) return Combate.podeFerir(vitima);
@@ -270,6 +277,12 @@ public final class CompanheiroMod implements ModInitializer {
                 // so para testes: faz de conta que um mod de terreno protege este bloco
                 raiz = raiz.then(literal("protect").then(argument("pos", BlockPosArgument.blockPos()).executes(c -> {
                     protegidos.add(BlockPosArgument.getBlockPos(c, "pos"));
+                    return 1;
+                })));
+                raiz = raiz.then(literal("team").then(argument("jogador", StringArgumentType.word()).executes(c -> {
+                    ServerPlayer p = c.getSource().getServer().getPlayerList()
+                            .getPlayerByName(StringArgumentType.getString(c, "jogador"));
+                    if (p != null && pokemons != null) LOG.info("TEAM {}", pokemons.retrato(p).replace('\n', ' '));
                     return 1;
                 })));
                 raiz = raiz.then(literal("simulate")

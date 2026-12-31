@@ -13,5 +13,5 @@
   "pokemon.shiny": "SHINY!",
   "pokemon.rare": "Raro!",
   "pokemon.nobag": "Nesta batalha amistosa os itens de batalha ficam bloqueados.",
-  "cmd.data_exists": "Não criei: já existem dados de um jogador chamado %s neste mundo, que não são do NPC. Troque o nome em config/companheiro/config.properties. Se os dados são mesmo do NPC (versão antiga), crie o arquivo %s"
+  "cmd.data_exists": "Não criei o NPC: este mundo já tem dados de um jogador chamado %1$s sem a marca do mod. Se você ATUALIZOU de uma versão anterior à 0.9.1 (os dados são do próprio NPC), crie um arquivo vazio em %2$s e repita /companheiro spawn. Se é uma pessoa que joga com esse nome, troque \"nome\" em config/companheiro/config.properties e reinicie o servidor."
 }

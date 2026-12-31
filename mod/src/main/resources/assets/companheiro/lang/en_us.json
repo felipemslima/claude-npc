@@ -13,5 +13,5 @@
   "pokemon.shiny": "SHINY!",
   "pokemon.rare": "Rare!",
   "pokemon.nobag": "Battle items are blocked in this friendly battle.",
-  "cmd.data_exists": "Not spawned: this world already has data for a player called %s that the NPC did not create. Change nome in config/companheiro/config.properties. If it really is the NPC (older version), create the file %s"
+  "cmd.data_exists": "NPC not spawned: this world already has data for a player called %1$s without the mod marker. If you UPGRADED from a version older than 0.9.1 (the data is the NPC own), create an empty file at %2$s and run /companheiro spawn again. If a real person plays with that name, change \"nome\" in config/companheiro/config.properties and restart the server."
 }
