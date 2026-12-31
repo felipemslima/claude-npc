@@ -154,9 +154,24 @@ public final class Trabalho {
         if (!foiOProprioRoteiro && !planta && !natural) {
             throw new IllegalStateException("I only break natural blocks away from buildings, and plants");
         }
-        passos.add(quebrar(p, p, false));
+        passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
         passos.add(recolher(p));
         return comecar(corpo);
+    }
+
+    /** Se trocaram o bloco enquanto o NPC andava ate ele, nao quebra o que puseram no lugar. */
+    private Passo seContinuar(BlockPos p, net.minecraft.world.level.block.Block bloco, Passo passo) {
+        return new Passo() {
+            public Vec3 onde() {
+                return passo.onde();
+            }
+
+            public boolean agir(NpcJogador corpo) {
+                BlockState agora = corpo.serverLevel().getBlockState(p);
+                if (!agora.isAir() && !agora.is(bloco)) throw new IllegalStateException("that block changed");
+                return passo.agir(corpo);
+            }
+        };
     }
 
     /** Junta "quantos" blocos naturais de um tipo. */

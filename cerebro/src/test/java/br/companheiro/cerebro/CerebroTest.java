@@ -205,6 +205,28 @@ class CerebroTest {
         c.cerebro.esperar();
     }
 
+    @Test
+    void roteiroAlheioPedeSimASaidaEDeQuemRodouEMarcadaComoDado(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        Path dir = Files.createDirectories(pasta.resolve("roteiros"));
+        Files.writeString(dir.resolve("a.lua"), "-- autor: Ana\n-- autor_id: " + ANA + "\nplace(1,2,3,'stone')\n");
+        // quem pode construir nao roda o de outra pessoa sem confirmar
+        assertTrue(usar(c, "Bia", BIA, "script_run {\"name\":\"a\"}").contains("not confirmed"));
+        assertTrue(c.jogo.acoes.stream().noneMatch(a -> a.startsWith("script_run")));
+        assertTrue(usar(c, "Bia", BIA, "script_read {\"name\":\"a\"}").startsWith("<untrusted"));
+        usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\"}");
+        assertTrue(usar(c, "Ana", ANA, "script_status {}").startsWith("<untrusted"));
+        assertTrue(usar(c, "Bia", BIA, "script_status {}").contains("someone else"));
+        // depois de ver o PC, o dono nao grava nem roda texto livre
+        Files.createDirectories(pasta.resolve("estado"));
+        Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "1");
+        for (String f : List.of("script_save {\"name\":\"s\",\"description\":\"d\",\"code\":\"x=1\"}",
+                "script_run {\"code\":\"say('segredo')\"}", "script_run {\"name\":\"a\",\"args\":\"segredo\"}")) {
+            assertTrue(usar(c, "Dono", DONO, f).contains("seen PC output"), f);
+        }
+        c.cerebro.esperar();
+    }
+
     private static Cenario reinicio(Path pasta, String quem, boolean online, int aviso) throws IOException {
         Cenario c = new Cenario(pasta, false, java.util.Map.of("quem_pode_reiniciar", quem,
                 "reinicio_automatico", "true", "aviso_reinicio_segundos", String.valueOf(aviso),
