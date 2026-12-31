@@ -22,7 +22,7 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
         int maximoPorJanela, int janelaMinutos, int intervaloSegundos, int tempoMaximoSegundos,
         int tempoConfirmacaoSegundos, int maximoTotal, Permissoes.Quem quemReinicia,
         int intervaloReiniciosMinutos, int avisoReinicioSegundos, Permissoes.Quem quemCriaRoteiros,
-        Path pastaRoteiros) {
+        Path pastaRoteiros, boolean autoMod, Path fonteDoMod, int tempoAutoModSegundos, int esperaDoJarNovoSegundos) {
 
     /** CHAVE_API e o caminho para qualquer usuario; CLAUDE_CODE usa o login pessoal ja feito no PC. */
     public enum Autenticacao { CHAVE_API, CLAUDE_CODE }
@@ -66,7 +66,10 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 numero(p, "maximo_total_por_janela", 30), quem(p, "quem_pode_reiniciar", "dono"),
                 numero(p, "intervalo_reinicios_minutos", 30), numero(p, "aviso_reinicio_segundos", 30),
                 quem(p, "quem_cria_roteiros", "amigos"),
-                base.resolve(texto(p, "pasta_roteiros", "roteiros")).normalize());
+                base.resolve(texto(p, "pasta_roteiros", "roteiros")).normalize(), sim(p, "auto_mod"),
+                texto(p, "auto_mod_fonte", "").isEmpty() ? null
+                        : base.resolve(texto(p, "auto_mod_fonte", "")).normalize(),
+                numero(p, "auto_mod_tempo_maximo_segundos", 1200), numero(p, "auto_mod_espera_segundos", 300));
     }
 
     private static Permissoes.Quem quem(Properties p, String chave, String padrao) throws IOException {

@@ -41,6 +41,7 @@ public final class Ferramentas implements AutoCloseable {
     private final BiConsumer<Pedido, String> aviso;
     private final Computador computador = new Computador();
     private final Roteiros roteiros;
+    private final AutoMod autoMod;
     private volatile boolean aguardandoRoteiro;
     private final Tarefas tarefas;
     private final PaginaWeb paginas = new PaginaWeb();
@@ -58,7 +59,8 @@ public final class Ferramentas implements AutoCloseable {
 
     Ferramentas(Config config, Permissoes permissoes, Jogo jogo, Confirmacao confirmacao, Idioma idioma,
             Memoria publica, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso,
-            Tarefas tarefas, LongSupplier geracao, Path marcaDoPc) {
+            Tarefas tarefas, LongSupplier geracao, Path marcaDoPc, AutoMod autoMod) {
+        this.autoMod = autoMod;
         this.tarefas = tarefas;
         this.geracao = geracao;
         this.marcaDoPc = marcaDoPc;
@@ -538,10 +540,15 @@ public final class Ferramentas implements AutoCloseable {
                 esperar(() -> !jogo.conectado(), 120, "the server did not stop");
                 Path trava = pastaDoMundo(config.servidor()).resolve("session.lock");
                 esperar(() -> livre(trava), 180, "the server process did not exit");
-                if (!config.reinicioAutomatico()) iniciar(script);
+                String volta = "restart.back";
+                if (!config.reinicioAutomatico() && config.autoMod() && autoMod.pendente()) {
+                    volta = subirComJarNovo(script, trava);
+                } else if (!config.reinicioAutomatico()) {
+                    iniciar(script);
+                }
                 esperar(jogo::conectado, 600, "the server did not come back in 10 minutes");
-                jogo.dizer(idioma.t("restart.back"), null, null);
-                System.out.println(idioma.t("restart.back"));
+                jogo.dizer(idioma.t(volta), null, null);
+                System.out.println(idioma.t(volta));
             } catch (Exception e) {
                 System.out.println(idioma.t("restart.failed", e.getMessage()));
                 jogo.dizer(idioma.t("restart.failed", e.getMessage()), null, null);
@@ -550,6 +557,71 @@ public final class Ferramentas implements AutoCloseable {
             }
         });
         return "countdown of " + config.avisoReinicioSegundos() + " s started, then the server restarts";
+    }
+
+    /**
+     * Instala o jar aprovado e liga. Se o servidor nao subir com o mod (ou cair logo), mata o que foi
+     * iniciado, devolve o jar anterior e liga de novo. Devolve a chave da mensagem para o chat.
+     */
+    private String subirComJarNovo(Path script, Path trava) throws Exception {
+        try {
+            autoMod.instalar();
+        } catch (IOException e) {
+            System.out.println(idioma.t("automod.failed", e.getMessage()));
+            autoMod.voltarAtras();
+            iniciar(script);
+            return "automod.rolled_back";
+        }
+        ProcessHandle processo = iniciarAcompanhado(script);
+        long limite = System.currentTimeMillis() + config.esperaDoJarNovoSegundos() * 1000L;
+        long conectadoDesde = 0;
+        long semJavaDesde = 0;
+        while (System.currentTimeMillis() < limite) {
+            Thread.sleep(500);
+            long agora = System.currentTimeMillis();
+            if (jogo.conectado()) {
+                if (conectadoDesde == 0) conectadoDesde = agora;
+                // um mod que derruba o servidor nos primeiros ticks tambem conta como falha
+                if (agora - conectadoDesde > 20_000) {
+                    autoMod.aprovar();
+                    return "automod.installed";
+                }
+                continue;
+            }
+            if (conectadoDesde != 0) break;
+            boolean temJava = processo != null && processo.descendants()
+                    .anyMatch(f -> f.info().command().orElse("").toLowerCase(Locale.ROOT).contains("java"));
+            if (temJava) semJavaDesde = 0;
+            else if (semJavaDesde == 0) semJavaDesde = agora;
+            else if (agora - semJavaDesde > 30_000) break;
+        }
+        System.out.println(idioma.t("automod.rolling_back"));
+        if (processo != null) {
+            List<ProcessHandle> todos = new ArrayList<>(processo.descendants().toList());
+            todos.add(processo);
+            todos.forEach(ProcessHandle::destroyForcibly);
+        }
+        esperar(() -> livre(trava), 60, "the server with the new jar did not exit; close it by hand");
+        autoMod.voltarAtras();
+        iniciar(script);
+        return "automod.rolled_back";
+    }
+
+    /** Liga numa janela separada e devolve o processo, para poder encerrar se o jar novo falhar. */
+    private static ProcessHandle iniciarAcompanhado(Path script) throws Exception {
+        ProcessBuilder pb = Computador.windows()
+                ? new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                        "(Start-Process cmd.exe -ArgumentList '/c',('.\\' + $env:ROTEIRO_DE_INICIO) "
+                                + "-WorkingDirectory (Get-Location).Path -WindowStyle Minimized -PassThru).Id")
+                : new ProcessBuilder("sh", "-c", "nohup sh \"$0\" >/dev/null 2>&1 & echo $!", script.toString());
+        pb.directory(script.getParent().toFile());
+        pb.environment().keySet().removeIf(n -> n.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC"));
+        pb.environment().put("ROTEIRO_DE_INICIO", script.getFileName().toString());
+        // so o numero do processo vem por aqui; a janela do servidor tem a propria saida
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+        Process p = pb.start();
+        String id = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream())).readLine();
+        return id == null ? null : ProcessHandle.of(Long.parseLong(id.strip())).orElse(null);
     }
 
     private static final class Contagem {

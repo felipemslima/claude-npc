@@ -54,3 +54,12 @@ maximo_total_por_janela=30
 quem_cria_roteiros=amigos
 # Pasta dos roteiros salvos (um .lua por nome; editar o arquivo vale na hora)
 pasta_roteiros=roteiros
+
+# Funcao nova no mod, pedida pelo dono: "claude, mod: ..." no chat (so com online-mode=true) ou
+# "/mod ..." no terminal do cerebro. Equivale a rodar codigo no PC: fica desligado ate voce ligar.
+# Precisa de JDK 21, git, um clone do codigo em auto_mod_fonte, iniciar_servidor e
+# reinicio_automatico=false (ver "Funcoes novas" no README).
+auto_mod=false
+#auto_mod_fonte=C:/caminho/do/clone
+#auto_mod_tempo_maximo_segundos=1200
+#auto_mod_espera_segundos=300
