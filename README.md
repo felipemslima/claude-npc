@@ -69,6 +69,20 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 | `place(x,y,z,id)`, `till(x,y,z)`, `mine(x,y,z)` | pôr, arar (precisa de enxada), quebrar (só blocos naturais e plantas) |
 | `gather(o_que,quantos)`, `deliver(jogador,item,quantos)` | as mesmas coletas e entregas das ferramentas |
 
+## Funções novas pedidas pelo dono
+
+Desligado por padrão. Com `auto_mod=true`, o dono pede uma mudança no mod e o Claude a escreve num clone local do código, compila, testa e, depois do seu "sim", instala no próximo reinício.
+
+**Como pedir:** `claude, mod: quando alguém entrar, dê boas-vindas` no chat, ou `/mod ...` no terminal do cérebro. Pelo chat só o dono com conta conferida; com `online-mode=false`, **só pelo terminal**. O texto vai literal para uma sessão nova do Claude, sem passar pela conversa do jogo: outros jogadores não têm como colocar nada nela.
+
+**Pré-requisitos:** JDK 21 (o cérebro precisa rodar com ele), `git` no PATH, um clone do repositório (`git clone <endereço> fonte`, apontado em `auto_mod_fonte`), sem mudanças pendentes, `iniciar_servidor` configurado e `reinicio_automatico=false`. A primeira compilação baixa o Minecraft e demora vários minutos; compile o clone uma vez à mão antes (`gradlew :mod:build`).
+
+**O que o programa garante:** a sessão só tem ferramentas de ler e editar arquivos, dentro do clone; só são aceitas mudanças em `mod/src/main` (arquivos `.java` e `.json`), nunca na ponte com o cérebro nem nos arquivos de build; o jar só é instalado depois do "sim"; o jar anterior é guardado e volta sozinho se o servidor não subir com o novo (ou cair nos primeiros 20 s). O trabalho fica em ramos locais (`auto-mod` e `auto-mod-<número>`); nada é enviado nem publicado.
+
+**Riscos, sem rodeios:** isto é executar no seu PC código escrito por um modelo. Os testes rodam durante a compilação, **antes** do "sim", e o mod roda no servidor com os mesmos direitos do Java. O resumo no chat é curto: leia o diff (`estado/auto-mod/ultima.diff`, também mostrado no terminal) antes de confirmar. A volta automática só cobre falha na subida; um defeito que aparece depois, ou que estraga o mundo, não é desfeito. Faça backup. Para voltar à mão, copie o jar de `estado/auto-mod/anterior` para a pasta `mods`.
+
+**Atualizações:** depois de atualizar o projeto no clone (`git pull` no ramo `main`), junte no ramo das funções (`git checkout auto-mod && git merge main`), senão a próxima instalação volta à base antiga.
+
 ## Atualizar de uma versão anterior
 
 1. Desligue o servidor e o cérebro e faça backup do mundo.

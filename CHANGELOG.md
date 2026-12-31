@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.12.0]
+
+### Adicionado
+- O dono pode pedir uma função nova (`claude, mod: ...` ou `/mod ...`): o Claude edita um clone local, o programa compila e testa, pede o "sim" e instala no próximo reinício, voltando ao jar anterior se o servidor não subir. Desligado por padrão (`auto_mod`).
+
 ## [0.11.0]
 
 ### Adicionado
