@@ -91,7 +91,8 @@ public final class Ferramentas implements AutoCloseable {
                 "player:string?", Capacidade.MOVER, this::proteger));
         f.add(criar("clear_area", "Kill hostile mobs around the requester. type: e.g. zombie; one: only one.",
                 "radius:number? type:string? one:boolean?", Capacidade.LIMPAR_AREA, this::limpar));
-        f.add(criar("build", "Build in front of the requester. shape: wall, platform, tower, house (with "
+        f.add(criar("build", "Build in front of the requester. shape: wall, platform, tower, bridge (over water: the "
+                + "program finds the water and lays the deck level with the bank; length 0 = to the other side), house (with "
                 + "doorway; roof=true only if they ask for a roof) or blocks. block: minecraft id, e.g. oak_planks. 0 or omitted size = "
                 + "default. For shape blocks, give blocks as 'right up forward [id]; ...'.",
                 "shape:string block:string? width:number? height:number? length:number? roof:boolean? blocks:string?",

@@ -35,6 +35,12 @@ Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
 
+## Atualizar de uma versão anterior
+
+1. Desligue o servidor e o cérebro e faça backup do mundo.
+2. Troque os dois jars. As configurações e a memória continuam valendo.
+3. **De antes da 0.9.1:** se o NPC estava no mundo quando você desligou, nada a fazer. Se ele tinha sido removido (`/companheiro remove`), o `/companheiro spawn` vai recusar com "este mundo já tem dados de um jogador chamado Claude sem a marca do mod": o mod não tem como saber se esses dados são do NPC ou de uma pessoa. Se são do NPC, crie um arquivo vazio no caminho que a mensagem mostra (`<pasta do mundo>/companheiro-npc-<uuid>.txt`) e repita o comando. Se alguém joga com esse nome, troque `nome` na configuração do mod.
+
 ## Quem pode o quê
 
 | | Jogador | Amigo | Dono |
@@ -62,7 +68,7 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 | Qual é a sua equipe; batalha amistosa contra ela | qualquer jogador |
 | Mandar para fora, recolher, capturar | amigos e dono |
 
-- A batalha usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam. Quem pediu escolhe os golpes na própria tela. Como itens usados em batalha seriam gastos de verdade, durante ela quem está batalhando não consegue usar itens do Cobblemon (nem outros que o Cobblemon reconheça como item de batalha).
+- A batalha usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Como itens usados em batalha seriam gastos de verdade, durante ela quem está batalhando não consegue usar itens do Cobblemon (nem outros que o Cobblemon reconheça como item de batalha).
 - A captura é um arremesso de bola. Se ela bater em outro Pokémon que não o alvo, ou em um shiny, lendário, mítico, ultrabesta ou paradoxo, cai no chão sem capturar. O NPC só usa Poke, Premier, Great e Ultra Ball, a mais barata primeiro; nunca a Master Ball.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
@@ -75,7 +81,6 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 - **Desfazer não sobrevive ao reinício:** o registro das obras fica na memória do servidor.
 - **Mods de terreno:** antes de colocar um bloco, mexer num baú ou quebrar, o mod pergunta ao jogo o mesmo que um clique perguntaria (`UseBlockCallback` e o evento de quebra do Fabric), em nome do NPC e, para colocar e mexer em baú, também de quem pediu. Um mod que proteja de outro jeito não é percebido. Se o seu mod de terreno recusa o NPC, adicione o jogador dele como membro.
 - **Nome do NPC:** ninguém deve jogar com ele. O NPC não nasce se o mundo já tem dados de um jogador com esse nome que o mod não criou; um jogador que entre depois com o mesmo nome, num servidor sem conta original, divide inventário e Pokémon com ele.
-- Pedidos de ponte sobre a água nem sempre caem no lugar certo.
 - A leitura de páginas não tem proteção completa contra DNS rebinding.
 - Os testes usam um jogador simulado; a experiência com o cliente gráfico não foi verificada.
 

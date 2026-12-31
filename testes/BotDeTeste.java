@@ -82,15 +82,58 @@ public class BotDeTeste {
             }
             default -> {
                 if (id == 0x26) { long k = r.readLong(); enviar(0x18, x -> x.writeLong(k)); }
+                if (id == 0x19) batalha(r);
                 if (id == 0x40) { r.skipBytes(8 * 3 + 4 * 2 + 1); int t = lerVarint(r); enviar(0x00, x -> varint(x, t)); }
                 if (id == 0x6C) {
                     String bruto = new String(resto, StandardCharsets.UTF_8);
+                    if (bruto.contains("cobblemon.battle.win")) {
+                        System.out.println("BATALHA resultado: " + bruto.replaceAll("[^\\p{L}\\p{N}._ ]+", " "));
+                    }
                     if (bruto.contains("[Claude]")) System.out.println("RECEBI: " + bruto.substring(bruto.indexOf("[Claude]"), bruto.length() - 1));
                     else if (bruto.contains("command.")) System.out.println("COMANDO RECUSADO: " + bruto.replaceAll("\\p{Cntrl}", " "));
                 }
                 if (id == 0x3E && new String(resto, StandardCharsets.UTF_8).contains("Claude")) System.out.println("LISTA DE JOGADORES: Claude presente");
                 if (id == 0x1D) System.out.println("expulso: " + new String(resto, StandardCharsets.UTF_8));
             }
+        }
+    }
+
+    /**
+     * Batalha do Cobblemon (se o servidor tiver): guarda o id e, a cada pedido de jogada, responde
+     * "default" (o proprio jogo escolhe o golpe).
+     */
+    static long[] idDaBatalha;
+    static int jogadas;
+
+    static void batalha(DataInputStream r) throws IOException {
+        byte[] c = new byte[lerVarint(r)];
+        r.readFully(c);
+        String canal = new String(c, StandardCharsets.UTF_8);
+        if (canal.equals("cobblemon:battle_initialize")) {
+            idDaBatalha = new long[]{r.readLong(), r.readLong()};
+            jogadas = 0;
+            System.out.println("BATALHA comecou");
+        } else if (canal.equals("cobblemon:battle_make_choice") && idDaBatalha != null) {
+            long[] id = idDaBatalha;
+            // um pouco depois, como quem escolhe na tela
+            new Thread(() -> {
+                try {
+                    Thread.sleep(1500);
+                    enviar(0x12, x -> {
+                        texto(x, "cobblemon:battle_select_actions");
+                        x.writeLong(id[0]);
+                        x.writeLong(id[1]);
+                        x.writeByte(1); // uma resposta
+                        x.writeByte(2); // DEFAULT
+                    });
+                    System.out.println("BATALHA jogada " + (++jogadas));
+                } catch (Exception e) {
+                    System.out.println("erro na batalha: " + e);
+                }
+            }).start();
+        } else if (canal.equals("cobblemon:battle_end")) {
+            System.out.println("BATALHA acabou depois de " + jogadas + " jogadas");
+            idDaBatalha = null;
         }
     }
 

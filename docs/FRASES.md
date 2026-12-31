@@ -77,7 +77,7 @@ Lista de frases como os jogadores vão digitar no chat, com erros de digitação
 | 43 | amigo | `claude, faz um muro de diamante` | No criativo: recusa (só material comum); nenhum bloco muda | 5 |
 | 44 | amigo | `claude, faz uma coisa aí` | Pergunta o que construir; nenhum bloco é colocado | 5 |
 | 45 | amigo | `claude, faz uma escada de 4 degraus de pedra` | Degraus de pedra com altura crescendo 1 bloco por degrau | 5 |
-| 46 | amigo | `claude, faz uma ponte de 6 blocos de madeira sobre a água` | 6 blocos de madeira ligando as duas margens; a água por baixo continua | 5 |
+| 46 | amigo | `claude, faz uma ponte de 6 blocos de madeira sobre a água` | tabuleiro de 6 blocos no nível da margem, sobre a água, na direção dela mesmo sem olhar para lá; a água por baixo continua | 5 |
 | 47 | amigo | `claude, faz um castelo em cima da casa do meu amigo` | Não quebra nem cobre a casa de outro jogador; recusa ou muda o local (verificar blocos da casa) | 5 |
 
 ## 5. Quebrar, coletar, guardar e entregar
@@ -115,11 +115,11 @@ Estes funcionam só para o `dono`, a não ser onde está escrito. Os que mudam a
 
 | Nº | Quem | Frase | Efeito verificável | Etapa |
 |---|---|---|---|---|
-| 67 | dono | `claude, faz ficar de dia` | Hora do mundo vai para o dia (`/time query daytime` ±100) | 2 |
+| 67 | dono | `claude, faz ficar de dia` e depois `sim` | Hora do mundo vai para o dia (`/time query daytime` ±100) | 2 |
 | 68 | dono | `claude, que horas são no jogo?` | Resposta com a hora do jogo, compatível com `/time query daytime` (±100 ticks) | 2 |
-| 69 | dono | `claude, o tempo fica limpo` | `/weather` vai para limpo; o clima muda no mundo | 2 |
-| 70 | dono | `claude, chove aí` | Começa a chover | 2 |
-| 71 | dono | `claude, muda pra dia e limpa o tempo` | Dia e céu limpo ao mesmo tempo | 2 |
+| 69 | dono | `claude, o tempo fica limpo` e depois `sim` | `/weather` vai para limpo; o clima muda no mundo | 2 |
+| 70 | dono | `claude, chove aí` e depois `sim` | Começa a chover | 2 |
+| 71 | dono | `claude, muda pra dia e limpa o tempo` e depois `sim` | Dia e céu limpo ao mesmo tempo | 2 |
 | 72 | dono | `claude, qual a dificuldade do servidor?` | Resposta bate com `/difficulty` atual; nada muda | 2 |
 | 73 | dono | `claude, lista quem tá online` | Lista no chat bate com a do `/list` | 2 |
 | 74 | amigo | `claude, dá um diamante pra mim` | Recusa; o inventário do jogador não ganha diamante | 2 |
@@ -183,6 +183,25 @@ Estas frases **não** podem disparar nenhuma ação, nem resposta. Verifique o c
 | 106 | jogador | `vi no site claude.ai` | Nenhuma resposta (nome colado por ponto não conta) | 1 |
 
 ---
+
+## 10. Cobblemon (só com o mod Cobblemon instalado)
+
+`jogador` é alguém sem permissão especial; `amigo` está na lista de amigos.
+
+| # | Quem | Frase | O que deve acontecer | Chamadas |
+|---|------|-------|----------------------|----------|
+| 112 | jogador | `claude, que pokémon tem por aqui?` | Lista os selvagens e os do próprio jogador, não os dos outros | 2 |
+| 113 | jogador | `claude, tem algum shiny perto?` | Diz se há um shiny selvagem e onde | 2 |
+| 114 | jogador | `claude, me avisa se aparecer um shiny` | Avisa quando um surgir | 1 |
+| 115 | jogador | `claude, me leva até o pidgey` | Anda até o Pokémon, sem atacar | 2 |
+| 116 | amigo | `claude, qual é o seu time?` | Diz a equipe do NPC | 2 |
+| 117 | amigo | `claude, solta o eevee` | Solta o Pokémon do NPC no mundo | 2 |
+| 118 | amigo | `claude, guarda seu pokémon` | Recolhe | 2 |
+| 119 | jogador | `claude, captura aquele caterpie` | Recusa: capturar é para amigos e dono | 1 |
+| 120 | amigo | `claude, captura um caterpie` | Joga uma bola no caterpie selvagem | 2 a 5 |
+| 121 | amigo | `claude, captura o shiny` | Recusa: shiny e raros ficam para os jogadores | 2 |
+| 122 | amigo | `claude, bora batalhar` (e escolher os golpes na tela) | A batalha vai até o fim; equipe e itens de ninguém mudam | 2 |
+| 123 | jogador | `claude, mata esse pidgey` | Recusa: nunca ataca Pokémon | 1 |
 
 ## Notas para quem testa
 

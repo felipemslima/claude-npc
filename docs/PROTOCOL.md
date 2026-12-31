@@ -43,7 +43,7 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `go_to` | `player`, or `x`,`y`,`z` | walks there once; `data.task` |
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
-| `build` | `shape` (wall, platform, tower, house, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space; task reasons `built`, `built_partly`, `no_room` |
+| `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |
 | `undo_build` | `by?`, `times?` | |
 | `eat` | | error if not hungry or no food |
 | `pokemon_nearby` | `filter?`, `by?` | Cobblemon only; species, level, shiny, rare, owner, position |

@@ -283,6 +283,9 @@ public final class Trabalho {
                     item.setNoPickUpDelay();
                     item.playerTouch(corpo);
                     feitos++;
+                } else if (corpo.distanceToSqr(item) < 9) {
+                    // ja foi recolhido ao encostar nele durante a caminhada
+                    feitos++;
                 }
                 return true;
             }

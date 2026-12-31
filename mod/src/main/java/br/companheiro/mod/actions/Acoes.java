@@ -5,6 +5,8 @@ import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
 import br.companheiro.mod.npc.Planta;
+import br.companheiro.mod.npc.Travessia;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -232,9 +234,20 @@ public final class Acoes {
         BlockPos origem = base.blockPosition().relative(frente, 2);
         String forma = args.has("shape") ? args.get("shape").getAsString() : "blocks";
         String nome = args.has("block") ? args.get("block").getAsString() : "stone";
+        String obs = "";
         try {
             List<Construtor.Peca> pecas = new ArrayList<>();
-            if (forma.equals("blocks")) {
+            if (forma.equals("bridge")) {
+                BlockState estado = Construtor.bloco(nome);
+                BlockPos pes = base.blockPosition();
+                ServerLevel mundo = base.serverLevel();
+                Travessia.Plano plano = Travessia.planejar((x, y, z) -> celula(mundo, pes.offset(x, y, z)),
+                        frente.getStepX(), frente.getStepZ(), inteiro(args, "width"), inteiro(args, "length"));
+                for (int[] b : plano.blocos()) {
+                    pecas.add(new Construtor.Peca(pes.offset(b[0], b[1], b[2]), estado));
+                }
+                obs = plano.alcancou() ? "; it reaches the other bank" : "; it does NOT reach the other bank";
+            } else if (forma.equals("blocks")) {
                 // "lado alto frente bloco; ..."
                 for (String item : args.get("blocks").getAsString().split(";")) {
                     if (item.isBlank()) continue;
@@ -264,10 +277,16 @@ public final class Acoes {
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
             return new Resultado(true, "building " + pecas.size() + " blocks (task " + tarefa
-                    + "); the player is told when it ends", dados);
+                    + "); the player is told when it ends" + obs, dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }
+    }
+
+    private static Travessia.Celula celula(ServerLevel mundo, BlockPos p) {
+        BlockState e = mundo.getBlockState(p);
+        if (e.getFluidState().is(FluidTags.WATER)) return Travessia.Celula.AGUA;
+        return e.canBeReplaced() ? Travessia.Celula.LIVRE : Travessia.Celula.SOLIDO;
     }
 
     private static int inteiro(JsonObject args, String nome) {

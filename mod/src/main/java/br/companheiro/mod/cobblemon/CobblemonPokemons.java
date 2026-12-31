@@ -14,7 +14,6 @@ import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.battles.BattleSide;
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.battles.actor.PlayerBattleActor;
-import com.cobblemon.mod.common.battles.actor.TrainerBattleActor;
 import com.cobblemon.mod.common.battles.ai.RandomBattleAI;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity;
@@ -33,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.LoggerFactory;
 import com.cobblemon.mod.common.item.battle.BagItemLike;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -49,6 +49,9 @@ public final class CobblemonPokemons implements Pokemons {
     /** Bolas do NPC no ar e o alvo de cada uma. */
     private final Map<UUID, UUID> alvos = new HashMap<>();
     private final Set<UUID> amistosas = new HashSet<>();
+    private static final String COPIA = "companheiro_copia";
+    /** As copias feitas desde que o servidor ligou; uma marcada fora daqui sobrou de antes. */
+    private final Set<UUID> copiasAtuais = new HashSet<>();
 
     public CobblemonPokemons() {
         CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, evento -> {
@@ -149,11 +152,13 @@ public final class CobblemonPokemons implements Pokemons {
     }
 
     /** Copias curadas: a batalha nao mexe na equipe de ninguem. */
-    private static List<BattlePokemon> copias(List<Pokemon> equipe) {
+    private List<BattlePokemon> copias(List<Pokemon> equipe) {
         List<BattlePokemon> lista = new ArrayList<>();
         for (Pokemon p : equipe) {
             BattlePokemon copia = BattlePokemon.Companion.safeCopyOf(p);
             copia.getEffectedPokemon().heal();
+            copia.getEffectedPokemon().getPersistentData().putBoolean(COPIA, true);
+            copiasAtuais.add(copia.getEffectedPokemon().getUuid());
             lista.add(copia);
         }
         return lista;
@@ -169,8 +174,7 @@ public final class CobblemonPokemons implements Pokemons {
             throw new IllegalStateException("that player is already in a battle");
         }
         BattleActor jogador = new PlayerBattleActor(adversario.getUUID(), copias(dele));
-        BattleActor eu = new TrainerBattleActor(npc.getGameProfile().getName(), UUID.randomUUID(),
-                copias(meus), new RandomBattleAI());
+        BattleActor eu = new AtorDoNpc(npc, copias(meus), new RandomBattleAI());
         var inicio = BattleRegistry.startBattle(BattleFormat.Companion.getGEN_9_SINGLES(),
                 new BattleSide(jogador), new BattleSide(eu), false);
         if (!(inicio instanceof SuccessfulBattleStart certo)) {
@@ -231,6 +235,20 @@ public final class CobblemonPokemons implements Pokemons {
         PokeBall tipo = ((PokeBallItem) pilhas.get(i).getItem()).getPokeBall();
         if (!npc.isCreative()) pilhas.get(i).shrink(1);
         return tipo;
+    }
+
+    @Override
+    public String retrato(ServerPlayer jogador) {
+        StringBuilder s = new StringBuilder();
+        equipeDe(jogador).iterator().forEachRemaining(p ->
+                s.append(p.saveToNBT(jogador.registryAccess(), new CompoundTag())).append('\n'));
+        return s.toString();
+    }
+
+    @Override
+    public boolean sobraDeBatalha(Entity e) {
+        return e instanceof PokemonEntity p && p.getPokemon().getPersistentData().getBoolean(COPIA)
+                && !copiasAtuais.contains(p.getPokemon().getUuid());
     }
 
     @Override

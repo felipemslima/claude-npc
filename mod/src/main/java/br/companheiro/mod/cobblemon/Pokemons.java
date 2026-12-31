@@ -45,6 +45,15 @@ public interface Pokemons {
     /** True se o item nao pode ser usado agora porque o jogador esta numa batalha amistosa. */
     boolean itemBloqueado(ServerPlayer jogador, ItemStack item);
 
+    /** O NBT completo da equipe, para os testes conferirem que nada mudou. */
+    String retrato(ServerPlayer jogador);
+
+    /**
+     * Copia de uma batalha que ja nao existe (o servidor caiu no meio): precisa sumir, senao poderia
+     * ser capturada e o Pokemon ficaria duplicado.
+     */
+    boolean sobraDeBatalha(Entity e);
+
     boolean ehPokemon(Entity e);
 
     /** O Pokemon pertence a esse jogador. */
