@@ -208,4 +208,14 @@ void comandos() {
         return JsonParser.parseString("{\"tools\":" + tools + ",\"mcp_servers\":[{\"name\":\"" + servidor
                 + "\"}]}").getAsJsonObject();
     }
+
+    @Test
+    void esquemaDasFerramentasDeLugares() {
+        var go = Ferramentas.esquema("player:string? x:number? y:number? z:number? place:string?");
+        assertTrue(go.getAsJsonObject("properties").has("place"));
+        assertEquals(0, go.getAsJsonArray("required").size());
+        var salvar = Ferramentas.esquema("name:string x:number? y:number? z:number?");
+        assertEquals("name", salvar.getAsJsonArray("required").get(0).getAsString());
+        assertEquals(1, salvar.getAsJsonArray("required").size());
+    }
 }

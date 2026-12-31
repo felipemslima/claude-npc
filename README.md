@@ -68,6 +68,15 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 | `move(x,y,z)`, `look(x,y,z)`, `say(texto)`, `wait(segundos)`, `print(...)` | andar, olhar, falar, esperar, anotar o resultado |
 | `place(x,y,z,id)`, `till(x,y,z)`, `mine(x,y,z)` | pôr, arar (precisa de enxada), quebrar (só blocos naturais e plantas) |
 | `gather(o_que,quantos)`, `deliver(jogador,item,quantos)` | as mesmas coletas e entregas das ferramentas |
+| `find_blocks(bloco?,raio?,limite?)` | lista `{block,x,y,z,distance}` dos mais próximos (raio até 24; sem `bloco`, resume o entorno com `count`). Capacidade de limpar área (mesma de `clear_area`) |
+| `craft(item,quantos?)` | fabrica com o inventário do NPC (mesa de trabalho a até 6 blocos para receitas grandes). Construir |
+| `use_block(x,y,z)` | anda até o bloco e clica com o botão direito (banco, alavanca, porta). Construir |
+| `chest("store"/"take",item?,quantos?,x?,y?,z?)` | guarda ou pega num baú (o do `x y z`, ou o mais perto). Construir |
+| `pot_cook(item,quantos?,x?,y?,z?)`, `pot_take(x?,y?,z?)` | pote do Cobblemon: cozinha e pega o resultado / pega o que está pronto. Construir |
+| `place_save(nome,x?,y?,z?)`, `place_delete(nome)`, `place_list()` | lugares com nome (sem `x y z`, onde o NPC está). `place_list` devolve `{name,x,y,z,dimension}`. Salvar e apagar: construir; listar: livre |
+| `go_to_place(nome)` | anda até um lugar salvo (mesma dimensão). Mover |
+
+`craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete` e `go_to_place` devolvem `ok, motivo`; `chest`, `use_block` e `pot_*` esperam a tarefa terminar. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
 
 ## Funções novas pedidas pelo dono
 

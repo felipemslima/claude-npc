@@ -48,6 +48,7 @@ public final class AcoesPokemon {
     public AcoesPokemon(Npc npc, Pokemons pokemons) {
         this.npc = npc;
         this.pokemons = pokemons;
+        if (pokemons != null) npc.roteiro.usarPote(this::iniciarPote);
     }
 
     /** Pote do Cobblemon: pot_cook poe a receita do item e pega o resultado; pot_take so pega o que esta pronto. */
@@ -56,38 +57,42 @@ public final class AcoesPokemon {
             net.minecraft.core.BlockPos pedido = args.has("x") && args.has("y") && args.has("z")
                     ? net.minecraft.core.BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
                             args.get("z").getAsDouble()) : null;
-            net.minecraft.core.BlockPos pote = br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido);
-            java.util.UUID para = quem != null && args.has("give") && args.get("give").getAsBoolean() ? quem.getUUID() : null;
+            boolean dar = quem != null && args.has("give") && args.get("give").getAsBoolean();
             npc.movimento.parar(corpo, "cancelled");
-            int tarefa;
-            if (acao.equals("pot_take")) {
-                tarefa = npc.trabalho.tirarDoPote(corpo, quem, pote, para);
-            } else {
-                if (!args.has("item")) return Acoes.Resultado.erro("item is required (what to cook, e.g. cobblemon:exp_candy_m)");
-                String item = args.get("item").getAsString().strip().toLowerCase(java.util.Locale.ROOT);
-                java.util.Set<String> nomes = new java.util.HashSet<>();
-                nomes.add(item.contains(":") ? item : "cobblemon:" + item);
-                nomes.add(item.contains(":") ? item : "minecraft:" + item);
-                java.util.List<net.minecraft.world.item.crafting.Ingredient> receita = null;
-                java.util.List<String> existentes = new java.util.ArrayList<>();
-                for (var h : server.getRecipeManager().getAllRecipesFor(
-                        com.cobblemon.mod.common.CobblemonRecipeTypes.INSTANCE.getCOOKING_POT_SHAPELESS())) {
-                    String r = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(h.value().getResult().getItem()).toString();
-                    existentes.add(r);
-                    if (receita == null && nomes.contains(r)) receita = new java.util.ArrayList<>(h.value().getIngredients());
-                }
-                if (receita == null) {
-                    return Acoes.Resultado.erro("no shapeless cooking-pot recipe makes " + item + "; the pot makes: "
-                            + String.join(", ", new java.util.TreeSet<>(existentes)));
-                }
-                tarefa = npc.trabalho.cozinhar(corpo, quem, pote, receita, args.has("count") ? args.get("count").getAsInt() : 1, para);
-            }
+            int tarefa = iniciarPote(server, corpo, quem, acao, args.has("item") ? args.get("item").getAsString() : null,
+                    args.has("count") ? args.get("count").getAsInt() : 1, dar, pedido);
             com.google.gson.JsonObject dados = new com.google.gson.JsonObject();
             dados.addProperty("task", tarefa);
             return new Acoes.Resultado(true, "working at the pot (task " + tarefa + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Acoes.Resultado.erro(e.getMessage());
         }
+    }
+
+    /** Comeca pot_cook ou pot_take (tambem usado pelos roteiros). Devolve o numero da tarefa; erro vira excecao. */
+    private int iniciarPote(MinecraftServer server, NpcJogador corpo, ServerPlayer quem, String acao, String itemPedido,
+            int vezes, boolean dar, net.minecraft.core.BlockPos pedido) {
+        net.minecraft.core.BlockPos pote = br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido);
+        java.util.UUID para = dar && quem != null ? quem.getUUID() : null;
+        if (acao.equals("pot_take")) return npc.trabalho.tirarDoPote(corpo, quem, pote, para);
+        if (itemPedido == null) throw new IllegalArgumentException("item is required (what to cook, e.g. cobblemon:exp_candy_m)");
+        String item = itemPedido.strip().toLowerCase(java.util.Locale.ROOT);
+        java.util.Set<String> nomes = new java.util.HashSet<>();
+        nomes.add(item.contains(":") ? item : "cobblemon:" + item);
+        nomes.add(item.contains(":") ? item : "minecraft:" + item);
+        java.util.List<net.minecraft.world.item.crafting.Ingredient> receita = null;
+        java.util.List<String> existentes = new java.util.ArrayList<>();
+        for (var h : server.getRecipeManager().getAllRecipesFor(
+                com.cobblemon.mod.common.CobblemonRecipeTypes.INSTANCE.getCOOKING_POT_SHAPELESS())) {
+            String r = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(h.value().getResult().getItem()).toString();
+            existentes.add(r);
+            if (receita == null && nomes.contains(r)) receita = new java.util.ArrayList<>(h.value().getIngredients());
+        }
+        if (receita == null) {
+            throw new IllegalArgumentException("no shapeless cooking-pot recipe makes " + item + "; the pot makes: "
+                    + String.join(", ", new java.util.TreeSet<>(existentes)));
+        }
+        return npc.trabalho.cozinhar(corpo, quem, pote, receita, vezes, para);
     }
 
     Acoes.Resultado executar(MinecraftServer server, String acao, JsonObject args) {

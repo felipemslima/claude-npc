@@ -75,6 +75,23 @@ public final class Executor {
         this.construtor = construtor;
     }
 
+    /** Comeca pot_cook/pot_take (quem sabe das receitas do Cobblemon e a AcoesPokemon). Devolve o numero da tarefa. */
+    public interface Pote {
+        int iniciar(MinecraftServer server, NpcJogador corpo, ServerPlayer quem, String acao, String item, int vezes,
+                boolean dar, BlockPos pedido);
+    }
+
+    private Pote pote;
+    private Lugares lugares;
+
+    public void usarPote(Pote pote) {
+        this.pote = pote;
+    }
+
+    public void usarLugares(Lugares lugares) {
+        this.lugares = lugares;
+    }
+
     public boolean ativo() {
         return roteiro != null;
     }
@@ -212,7 +229,20 @@ public final class Executor {
     }
 
     private BlockPos bloco(List<Object> a) {
-        BlockPos p = new BlockPos(inteiro(a, 0), inteiro(a, 1), inteiro(a, 2));
+        return blocoEm(a, 0);
+    }
+
+    /** x y z opcionais a partir do argumento i: null se nao vieram (ou vieram nil). */
+    private BlockPos blocoOpcional(List<Object> a, int i) {
+        return a.size() > i && a.get(i) != null ? blocoEm(a, i) : null;
+    }
+
+    private static int inteiroOu(List<Object> a, int i, int padrao) {
+        return a.size() > i && a.get(i) != null ? inteiro(a, i) : padrao;
+    }
+
+    private BlockPos blocoEm(List<Object> a, int i) {
+        BlockPos p = new BlockPos(inteiro(a, i), inteiro(a, i + 1), inteiro(a, i + 2));
         if (Math.abs(p.getX() - origem.getX()) > ALCANCE || Math.abs(p.getZ() - origem.getZ()) > ALCANCE
                 || Math.abs(p.getY() - origem.getY()) > ALCANCE || mundo.isOutsideBuildHeight(p)
                 || !mundo.hasChunkAt(p)) {
@@ -324,6 +354,97 @@ public final class Executor {
                 if (para == null) throw new IllegalArgumentException("player not found");
                 String item = a.size() > 1 && a.get(1) != null ? a.get(1).toString() : null;
                 trabalhar(trabalho.entregarItens(corpo, para.getUUID(), item, a.size() > 2 ? inteiro(a, 2) : 0));
+                return r();
+            }
+            case "find_blocks" -> {
+                // ver o que ha em volta, atras de paredes, e raio-x: mesma capacidade de clear_area
+                exigir("others");
+                contarAcao();
+                String filtro = a.size() > 0 && a.get(0) != null ? a.get(0).toString() : null;
+                return r(Busca.achar(corpo, filtro, Math.clamp(inteiroOu(a, 1, 16), 1, 24),
+                        Math.clamp(inteiroOu(a, 2, 30), 1, 100)));
+            }
+            case "craft" -> {
+                exigir("build");
+                contarAcao();
+                return r(true, Fabricar.fabricar(corpo, texto(a, 0), inteiroOu(a, 1, 1)));
+            }
+            case "use_block" -> {
+                exigir("build");
+                BlockPos p = bloco(a);
+                contarAcao();
+                trabalhar(trabalho.usarBloco(corpo, pedinte, p));
+                return r();
+            }
+            case "chest" -> {
+                exigir("build");
+                String acao = texto(a, 0).strip().toLowerCase(java.util.Locale.ROOT);
+                if (!acao.equals("store") && !acao.equals("take")) {
+                    throw new IllegalArgumentException("chest: the first argument is \"store\" or \"take\"");
+                }
+                String item = a.size() > 1 && a.get(1) != null ? a.get(1).toString() : null;
+                int quantos = inteiroOu(a, 2, 0);
+                BlockPos bau = blocoOpcional(a, 3);
+                contarAcao();
+                Trabalho.bauPedido(bau);
+                try {
+                    trabalhar(acao.equals("store") ? trabalho.guardar(corpo, pedinte, item, quantos)
+                            : trabalho.pegarDoBau(corpo, pedinte, item, quantos, null));
+                } finally {
+                    Trabalho.bauPedido(null);
+                }
+                return r();
+            }
+            case "pot_cook", "pot_take" -> {
+                exigir("build");
+                if (pote == null) throw new IllegalStateException("the cooking pot needs the Cobblemon mod");
+                boolean cozinhar = nome.equals("pot_cook");
+                BlockPos onde = blocoOpcional(a, cozinhar ? 2 : 0);
+                contarAcao();
+                trabalhar(pote.iniciar(server, corpo, pedinte, nome, cozinhar ? texto(a, 0) : null,
+                        cozinhar ? inteiroOu(a, 1, 1) : 1, false, onde));
+                return r();
+            }
+            case "place_save" -> {
+                exigir("build");
+                if (lugares == null) throw new IllegalStateException("places are not available");
+                BlockPos onde = a.size() > 1 && a.get(1) != null ? blocoEm(a, 1) : corpo.blockPosition();
+                lugares.salvar(texto(a, 0), onde.getX(), onde.getY(), onde.getZ(), mundo.dimension().location().toString());
+                return r(true);
+            }
+            case "place_delete" -> {
+                exigir("build");
+                if (lugares == null) throw new IllegalStateException("places are not available");
+                if (!lugares.apagar(texto(a, 0))) return r(false, "there is no place with that name");
+                return r(true);
+            }
+            case "place_list" -> {
+                List<Map<String, Object>> lista = new ArrayList<>();
+                if (lugares != null) {
+                    lugares.todos().forEach((n, l) -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("name", n);
+                        m.put("x", l.x());
+                        m.put("y", l.y());
+                        m.put("z", l.z());
+                        m.put("dimension", l.dimensao());
+                        lista.add(m);
+                    });
+                }
+                return r(lista);
+            }
+            case "go_to_place" -> {
+                exigir("move");
+                if (lugares == null) throw new IllegalStateException("places are not available");
+                Lugares.Lugar l = lugares.obter(texto(a, 0));
+                if (l == null) throw new IllegalArgumentException("there is no place with that name");
+                if (!l.dimensao().equals(mundo.dimension().location().toString())) {
+                    throw new IllegalArgumentException("that place is in another dimension (" + l.dimensao() + ")");
+                }
+                Regras.conferirDestino(l.x(), l.y(), l.z(), corpo.getX(), corpo.getZ(), mundo.getMinBuildHeight(),
+                        mundo.getMaxBuildHeight());
+                contarAcao();
+                andar(new Vec3(l.x() + 0.5, l.y(), l.z() + 0.5), 0.8, c -> r(true));
                 return r();
             }
             default -> throw new IllegalArgumentException("unknown call: " + nome);

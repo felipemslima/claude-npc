@@ -40,7 +40,10 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 
 | action | args | notes |
 |---|---|---|
-| `go_to` | `player`, or `x`,`y`,`z` | walks there once; `data.task` |
+| `go_to` | `player`, `place`, or `x`,`y`,`z` | walks there once; `data.task` |
+| `place_save` | `name`, `x?`,`y?`,`z?` | remembers a named place (default: where the NPC is, with its dimension) |
+| `place_list` | | lists saved places; `data.places` |
+| `place_delete` | `name` | forgets a place |
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
 | `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |

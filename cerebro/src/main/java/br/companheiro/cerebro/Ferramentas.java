@@ -92,8 +92,17 @@ public final class Ferramentas implements AutoCloseable {
                 (t, a) -> pedir("find_blocks", a)));
         f.add(criar("look", "Turn to look at a player, or at x y z.", "player:string? x:number? y:number? z:number?",
                 Capacidade.CONVERSAR, (t, a) -> pedir("look", a)));
-        f.add(criar("go_to", "Walk to a player, or to block x y z. Returns at once; you keep walking.",
-                "player:string? x:number? y:number? z:number?", Capacidade.MOVER, this::irAte));
+        f.add(criar("go_to", "Walk to a player, to a saved place (place: its name, see place_list), or to block x y z. "
+                + "Returns at once; you keep walking.",
+                "player:string? x:number? y:number? z:number? place:string?", Capacidade.MOVER, this::irAte));
+        f.add(criar("place_save", "Remember a named place (home, mine, farm...). Without x y z it saves where you are "
+                + "now. Same name replaces it. Name: up to 32 chars of a-z 0-9 _ - and space; at most 64 places.",
+                "name:string x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("place_save", a)));
+        f.add(criar("place_list", "The saved places: name, x y z and dimension.", "", Capacidade.CONVERSAR,
+                (t, a) -> pedir("place_list", new JsonObject())));
+        f.add(criar("place_delete", "Forget a saved place by name.", "name:string", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("place_delete", a)));
         f.add(criar("follow", "Keep following a player until told to stop.", "player:string?",
                 Capacidade.MOVER, this::seguir));
         f.add(criar("stop_moving", "Stop walking or following and stay where you are.", "",
@@ -438,8 +447,18 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private String irAte(Turno t, JsonObject a) throws Exception {
-        if (!a.has("x")) escolherAlvo(t.pedido, a);
-        else a.remove("player");
+        if (a.has("place") && !a.get("place").getAsString().isBlank()) {
+            a.remove("player");
+            a.remove("x");
+            a.remove("y");
+            a.remove("z");
+        } else if (!a.has("x")) {
+            a.remove("place");
+            escolherAlvo(t.pedido, a);
+        } else {
+            a.remove("player");
+            a.remove("place");
+        }
         return mover("go_to", t.pedido, a);
     }
 

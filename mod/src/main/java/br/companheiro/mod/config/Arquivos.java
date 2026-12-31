@@ -52,6 +52,10 @@ public final class Arquivos {
     public final String token;
     public final Estado estado;
 
+    public Path pasta() {
+        return pasta;
+    }
+
     public Arquivos() {
         try {
             Files.createDirectories(pasta);

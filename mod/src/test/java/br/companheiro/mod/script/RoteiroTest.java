@@ -90,4 +90,39 @@ class RoteiroTest {
         assertNotNull(erro("x".repeat(Roteiro.CODIGO_MAXIMO + 1)));
         assertNotNull(erro("local x = " + "(".repeat(5000) + "1" + ")".repeat(5000)));
     }
+
+    @Test
+    void funcoesNovasViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("local l = find_blocks('chest', 10) print(#l, l[1].x) "
+                + "local ok, m = craft('oak_planks', 2) print(ok, m) use_block(1, 2, 3) "
+                + "chest('take', 'oak_log', 4, 5, 6, 7) pot_cook('exp_candy_m', 3) pot_take() "
+                + "place_save('casa') place_save('mina', 1, 2, 3) place_delete('casa') go_to_place('mina') "
+                + "local p = place_list() print(p[1].name, p[1].dimension)", "");
+        assertEquals(java.util.Map.entry("find_blocks", List.of("chest", 10.0)), pedido(r.avancar()));
+        java.util.Map<String, Object> bloco = new java.util.LinkedHashMap<>();
+        bloco.put("x", 7);
+        assertEquals(java.util.Map.entry("print", List.of(1.0, 7.0)), pedido(r.avancar(List.of(bloco))));
+        assertEquals(java.util.Map.entry("craft", List.of("oak_planks", 2.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "no table")),
+                pedido(r.avancar(false, "no table")));
+        assertEquals(java.util.Map.entry("use_block", List.of(1.0, 2.0, 3.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("chest", List.of("take", "oak_log", 4.0, 5.0, 6.0, 7.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("pot_cook", List.of("exp_candy_m", 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("pot_take", List.of()), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_save", List.of("casa")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_save", List.of("mina", 1.0, 2.0, 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_delete", List.of("casa")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("go_to_place", List.of("mina")), pedido(r.avancar(true)));
+        assertEquals("place_list", r.avancar(true).nome());
+        java.util.Map<String, Object> lugar = new java.util.LinkedHashMap<>();
+        lugar.put("name", "mina");
+        lugar.put("dimension", "minecraft:overworld");
+        assertEquals(java.util.Map.entry("print", List.of("mina", "minecraft:overworld")), pedido(r.avancar(List.of(lugar))));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
+    private static java.util.Map.Entry<String, List<Object>> pedido(Roteiro.Passo p) {
+        assertEquals(Roteiro.Passo.Tipo.PEDIDO, p.tipo());
+        return java.util.Map.entry(p.nome(), p.args());
+    }
 }

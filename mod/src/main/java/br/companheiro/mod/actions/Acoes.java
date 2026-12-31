@@ -86,6 +86,9 @@ public final class Acoes {
             case "find_blocks" -> buscarBlocos(server, args);
             case "craft" -> fabricar(server, args);
             case "go_to" -> irAte(server, args);
+            case "place_save" -> guardarLugar(server, args);
+            case "place_list" -> listarLugares();
+            case "place_delete" -> apagarLugar(args);
             case "follow" -> seguir(server, args);
             case "stop_moving" -> {
                 npc.movimento.parar(npc.corpo(server), "cancelled");
@@ -271,6 +274,54 @@ public final class Acoes {
         return Resultado.ok("done");
     }
 
+    /** Sem x y z, guarda onde o NPC esta. A dimensao e a do NPC. */
+    private Resultado guardarLugar(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        if (!args.has("name")) return Resultado.erro("name is required");
+        try {
+            BlockPos onde = corpo.blockPosition();
+            if (args.has("x") || args.has("y") || args.has("z")) {
+                if (!(args.has("x") && args.has("y") && args.has("z"))) return Resultado.erro("give all of x y z, or none");
+                Vec3 p = ponto(corpo, args);
+                onde = BlockPos.containing(p.x, p.y, p.z);
+            }
+            String dimensao = corpo.level().dimension().location().toString();
+            npc.lugares.salvar(args.get("name").getAsString(), onde.getX(), onde.getY(), onde.getZ(), dimensao);
+            return Resultado.ok("saved place '" + br.companheiro.mod.npc.Lugares.normalizar(args.get("name").getAsString())
+                    + "' at " + onde.getX() + " " + onde.getY() + " " + onde.getZ() + " (" + dimensao + ")");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    private Resultado listarLugares() {
+        List<String> l = npc.lugares.descricoes();
+        JsonObject dados = new JsonObject();
+        JsonArray lista = new JsonArray();
+        npc.lugares.todos().forEach((n, p) -> {
+            JsonObject j = new JsonObject();
+            j.addProperty("name", n);
+            j.addProperty("x", p.x());
+            j.addProperty("y", p.y());
+            j.addProperty("z", p.z());
+            j.addProperty("dimension", p.dimensao());
+            lista.add(j);
+        });
+        dados.add("places", lista);
+        return new Resultado(true, l.isEmpty() ? "no places saved" : String.join("\n", l), dados);
+    }
+
+    private Resultado apagarLugar(JsonObject args) {
+        if (!args.has("name")) return Resultado.erro("name is required");
+        try {
+            return npc.lugares.apagar(args.get("name").getAsString()) ? Resultado.ok("place deleted")
+                    : Resultado.erro("there is no place with that name");
+        } catch (IllegalArgumentException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
     private Resultado irAte(MinecraftServer server, JsonObject args) {
         if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
         if (args.has("player")) {
@@ -278,8 +329,23 @@ public final class Acoes {
             if (alvo == null) return Resultado.erro("player not found");
             return comecou(npc.movimento.irAte(alvo.getUUID()));
         }
+        if (args.has("place")) {
+            NpcJogador corpo = npc.corpo(server);
+            try {
+                br.companheiro.mod.npc.Lugares.Lugar l = npc.lugares.obter(args.get("place").getAsString());
+                if (l == null) return Resultado.erro("there is no place with that name; place_list shows them");
+                if (!l.dimensao().equals(corpo.level().dimension().location().toString())) {
+                    return Resultado.erro("that place is in another dimension (" + l.dimensao() + ")");
+                }
+                Regras.conferirDestino(l.x(), l.y(), l.z(), corpo.getX(), corpo.getZ(),
+                        corpo.level().getMinBuildHeight(), corpo.level().getMaxBuildHeight());
+                return comecou(npc.movimento.irAte(new Vec3(l.x() + 0.5, l.y(), l.z() + 0.5), 0.8));
+            } catch (IllegalArgumentException e) {
+                return Resultado.erro(e.getMessage());
+            }
+        }
         if (!args.has("x") || !args.has("y") || !args.has("z")) {
-            return Resultado.erro("give a player, or x y z");
+            return Resultado.erro("give a player, a place, or x y z");
         }
         Vec3 ponto;
         try {

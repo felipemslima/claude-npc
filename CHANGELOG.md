@@ -15,6 +15,9 @@ Funções pedidas pelo dono do servidor, juntadas à 0.12.1. Compilado com os te
 - `pokemon_hunt`: modo caçada que continua até mandarem parar; `pokemon_catch` enfraquece o alvo e escolhe a melhor bola.
 - `capturar_raros_dono` (padrão `false`): o dono pode mandar capturar shiny e raros que já existem no mundo.
 
+- Roteiros Lua ganham `find_blocks`, `craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_list`, `place_delete` e `go_to_place`, com a permissão de quem mandou rodar.
+- Lugares com nome (`place_save`, `place_list`, `place_delete`; `go_to` aceita `place`), gravados em `config/companheiro/lugares.json`: até 64, nome de até 32 caracteres.
+
 ### Alterado
 - O dono nunca é perguntado "sim" para comandos do Minecraft nem para as ferramentas; respostas sempre públicas; cores do chat (prefixo dourado, texto lilás).
 ## [0.12.1]

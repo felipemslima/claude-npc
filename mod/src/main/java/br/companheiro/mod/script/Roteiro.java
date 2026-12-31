@@ -69,7 +69,9 @@ public final class Roteiro {
               return formatar(modelo, ...)
             end
             for _, n in ipairs({"pos", "player", "block", "move", "look", "mine", "place", "till", "gather",
-                    "deliver", "count", "inventory", "entities", "say", "wait", "print"}) do api(n) end
+                    "deliver", "count", "inventory", "entities", "say", "wait", "print", "find_blocks", "craft",
+                    "use_block", "pot_cook", "pot_take", "chest", "place_save", "place_list", "place_delete",
+                    "go_to_place"}) do api(n) end
             function table.insert(t, a, b)
               local n = #t
               if b == nil then t[n + 1] = a return end
