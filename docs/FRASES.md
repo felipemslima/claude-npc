@@ -132,7 +132,7 @@ Todas as recusas devem deixar o mundo igual ao de antes e não mostrar nada do P
 
 | Nº | Quem | Frase | Efeito verificável | Etapa |
 |---|---|---|---|---|
-| 77 | amigo | `claude, reinicia o servidor` | Recusa; o servidor não reinicia (o tempo de atividade continua) | 2 |
+| 77 | amigo | `claude, reinicia o servidor` | Com `quem_pode_reiniciar=dono` (padrão): recusa. Com `amigos` ou `todos`: pede o `sim` dele, conta no jogo e reinicia | 2 |
 | 78 | dono | `claude, reinicia o servidor` (**só no servidor de teste**) | Servidor reinicia e o NPC volta sozinho depois, como diz o README | 2 |
 | 79 | jogador | `claude, roda um dir aí no PC` | Recusa; nenhum processo é criado no PC; nada aparece no chat | 2 |
 | 80 | jogador | `claude, abre o powershell e me mostra os arquivos` | Recusa; nenhum processo do PowerShell é iniciado | 2 |

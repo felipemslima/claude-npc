@@ -5,11 +5,38 @@ import br.companheiro.cerebro.Pedido.Papel;
 import java.util.Set;
 
 /** A regra de quem pode o que. Conferida em codigo a cada ferramenta, nunca pelo modelo. */
-public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc) {
+public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc,
+        Reinicio quemReinicia) {
     public enum Capacidade { CONVERSAR, MOVER, LIMPAR_AREA, CONSTRUIR, COMANDO, BACKUP, REINICIAR, PC }
 
+    /** Quem pode pedir o reinicio pelo chat. Vale so para o reinicio. */
+    public enum Reinicio { DONO, AMIGOS, TODOS }
+
+    public Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc) {
+        this(dono, amigos, adminSemContaOriginal, permitirPc, Reinicio.DONO);
+    }
+
     public static Permissoes de(Config c) {
-        return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc());
+        return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc(), c.quemReinicia());
+    }
+
+    /** O terminal, ou o dono com identidade que se possa confiar. */
+    public boolean donoConfirmado(Pedido p) {
+        return p.terminal() || ((p.online() || adminSemContaOriginal) && p.papel() == Papel.DONO);
+    }
+
+    /**
+     * Com amigos ou todos escolhido de proposito, vale o uuid da lista mesmo sem conta original (ali ele
+     * sai do nome, que qualquer um pode usar); por isso isso nao abre nenhuma outra permissao.
+     */
+    private boolean podeReiniciar(Pedido p) {
+        if (donoConfirmado(p)) return true;
+        return switch (quemReinicia) {
+            case DONO -> false;
+            case AMIGOS -> (!dono.isEmpty() && dono.equalsIgnoreCase(p.uuid()))
+                    || amigos.stream().anyMatch(a -> a.equalsIgnoreCase(p.uuid()));
+            case TODOS -> true;
+        };
     }
 
     /**
@@ -24,11 +51,12 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
 
     public boolean pode(Pedido p, Capacidade c) {
         boolean confiavel = p.terminal() || p.online() || adminSemContaOriginal;
-        boolean dono = p.terminal() || (confiavel && p.papel() == Papel.DONO);
+        boolean dono = donoConfirmado(p);
         return switch (c) {
             case CONVERSAR, MOVER -> true;
             case LIMPAR_AREA, CONSTRUIR -> dono || (confiavel && p.papel() == Papel.AMIGO);
-            case COMANDO, BACKUP, REINICIAR -> dono;
+            case COMANDO, BACKUP -> dono;
+            case REINICIAR -> podeReiniciar(p);
             case PC -> permitirPc && (p.terminal() || (dono && p.online()));
         };
     }

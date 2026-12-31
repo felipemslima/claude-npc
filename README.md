@@ -35,6 +35,22 @@ Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
 
+## Reinício pedido por amigos
+
+Por padrão só o dono pede o reinício. Para que o servidor travando de lag não dependa de chamar o dono, mude em `companheiro.properties`:
+
+```
+quem_pode_reiniciar=amigos        # dono (padrão), amigos ou todos
+intervalo_reinicios_minutos=30    # entre reinícios pedidos por quem não é o dono
+aviso_reinicio_segundos=30        # contagem avisada no jogo antes de qualquer reinício
+```
+
+- Vale **só para o reinício**. Comandos, backup e PC continuam como antes.
+- Quem pediu responde `sim` (só o dele vale). Antes de desligar há a contagem para todos; quem pediu, ou o dono, cancela com "claude, pare".
+- Com `online-mode=false`, `amigos` e `todos` valem pelo nome, mesmo sem `admin_sem_conta_original`. **Nome não é prova:** qualquer pessoa pode entrar com o nome de um amigo e reiniciar o servidor (nada além disso). O UUID de cada amigo, para `amigos=`, aparece em `/companheiro status`.
+- O intervalo é guardado pelo cérebro enquanto ele está ligado; reiniciar o cérebro zera.
+- **Servidor totalmente congelado:** o pedido pelo chat não chega, porque o chat do jogo passa pela mesma thread que travou. E o reinício pelo terminal do cérebro também não mata o processo: ele só pede para parar. O que recupera é o vigia do próprio Minecraft (`max-tick-time` no `server.properties`, 60 s por padrão), que derruba o servidor travado; para ele voltar sozinho, o seu script de início precisa religar. Este recurso serve para lag, não para travamento total. Se o servidor destravar mais de 60 s depois de a ordem de parada ter chegado, ela é descartada, para ele não desligar sem ninguém para religar.
+
 ## Atualizar de uma versão anterior
 
 1. Desligue o servidor e o cérebro e faça backup do mundo.

@@ -2,6 +2,16 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.10.0]
+
+### Adicionado
+- `quem_pode_reiniciar=dono|amigos|todos` (padrão: dono), só para o reinício, com o "sim" de quem pediu.
+- Contagem no jogo antes de reiniciar (`aviso_reinicio_segundos`), cancelável com "pare" por quem pediu ou pelo dono.
+- Intervalo entre reinícios pedidos por quem não é o dono (`intervalo_reinicios_minutos`).
+
+### Corrigido
+- Se o servidor travasse durante um reinício, a ordem de parada ficava na fila e o desligava mais tarde, depois de o cérebro ter desistido de religar. Ordens com mais de 60 s são descartadas.
+
 ## [0.9.2]
 
 ### Corrigido

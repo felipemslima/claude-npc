@@ -31,6 +31,15 @@ iniciar_servidor=
 # true if your start script already restarts the server by itself
 reinicio_automatico=false
 pasta_backups=backups-companheiro
+# Who may ask for a restart in the chat: dono (default), amigos (friends and owner) or todos (everyone).
+# Only the restart: no commands, backup or PC come with it. Whoever asks has to answer "sim" themselves.
+# With online-mode=false, amigos/todos goes by name, and a name is no proof: anyone can use a friend's.
+# Quem pode pedir o reinício pelo chat: dono (padrão), amigos ou todos. Vale só para o reinício.
+quem_pode_reiniciar=dono
+# Minimum minutes between restarts asked by someone who is not the owner / intervalo entre reinícios
+intervalo_reinicios_minutos=30
+# In-game countdown before any restart (seconds; 0 = none) / contagem avisada no jogo
+aviso_reinicio_segundos=30
 
 # Limits
 maximo_por_janela=8
