@@ -1,0 +1,15 @@
+plugins { id 'java' }
+
+base { archivesName = 'claude-npc-cerebro' }
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    testImplementation 'org.java-websocket:Java-WebSocket:1.6.0'
+}
+
+jar {
+    archiveVersion = ''
+    manifest { attributes 'Main-Class': 'br.claudenpc.cerebro.Principal' }
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

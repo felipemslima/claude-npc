@@ -1,0 +1,11 @@
+# ferramentas baixadas, servidor de teste e saidas
+ferramentas/
+servidor-teste/
+dist/
+.gradle/
+build/
+*.log
+# segredos e memoria
+token.txt
+estado/
+agente-*
