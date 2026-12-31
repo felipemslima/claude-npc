@@ -52,6 +52,7 @@ public final class Cerebro implements AutoCloseable {
     private final Limite limite;
     final Confirmacao confirmacao;
     final Ferramentas ferramentas;
+    private final AutoMod autoMod;
     private final Sessao publica;
     private final Sessao doDono;
     /** Dono reconhecido so pelo nome (sem conta original): conversa propria, sem nada do PC. */
@@ -85,8 +86,9 @@ public final class Cerebro implements AutoCloseable {
         limiteTotal = new Limite(config.maximoTotal(), Duration.ofMinutes(config.janelaMinutos()), Duration.ZERO,
                 System::currentTimeMillis);
         marcaDoPc = config.estado().resolve("pc-na-conversa");
+        autoMod = new AutoMod(config, confirmacao, idioma, jogo);
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
-                () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc);
+                () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc, autoMod);
     }
 
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
@@ -104,10 +106,17 @@ public final class Cerebro implements AutoCloseable {
         Pedido p = tarefas.terminou(m.get("task").getAsInt());
         String motivo = m.get("reason").getAsString();
         boolean sucesso = m.get("ok").getAsBoolean();
+        if (m.has("kind") && m.get("kind").getAsString().equals("script") && ferramentas.aguardandoRoteiro()) return;
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
         String texto = idioma.t("task." + motivo, p.nome());
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
+    }
+
+    /** "claude, mod: faz tal coisa" (com o "mod:" logo no comeco). */
+    static String pedidoDeFuncao(String texto) {
+        var m = java.util.regex.Pattern.compile("(?is)^\\W*(?:[\\p{L}\\d_]+\\W+)?mod\\s*:\\s*(.+)$").matcher(texto);
+        return m.matches() ? m.group(1).strip() : null;
     }
 
     private synchronized void chat(JsonObject m) {
@@ -128,6 +137,12 @@ public final class Cerebro implements AutoCloseable {
         }
         Papel papel = permissoes.papel(uuid, info.online());
         System.out.println(idioma.t("log.called", nome, uuid, papel));
+        String funcaoNova = pedidoDeFuncao(texto);
+        if (funcaoNova != null) {
+            // vai literal e direto: o agente do chat nunca escreve o que a outra sessao vai ler
+            autoMod.pedir(new Pedido(nome, uuid, papel, false, info.online(), geracao.get()), funcaoNova);
+            return;
+        }
         if (!limite.permitir(uuid) || !limiteTotal.permitir("todos")) {
             System.out.println(idioma.t("log.rate", nome));
             return;
@@ -145,6 +160,11 @@ public final class Cerebro implements AutoCloseable {
     public synchronized void terminal(String linha) {
         String texto = linha.strip();
         if (texto.isEmpty() || confirmacao.responder("terminal", texto)) return;
+        if (texto.startsWith("/mod ")) {
+            autoMod.pedir(new Pedido("terminal", "", Papel.DONO, true, jogo.info().online(), geracao.get()),
+                    texto.substring(5).strip());
+            return;
+        }
         if (texto.equalsIgnoreCase("/nova")) {
             fila.execute(this::esquecerConversaDoDono);
             return;
@@ -176,6 +196,9 @@ public final class Cerebro implements AutoCloseable {
         tarefas.parou();
         // qualquer um para o movimento; so quem pediu cancela a propria confirmacao
         confirmacao.responder(m.get("uuid").getAsString(), "nao");
+        String uuid = m.get("uuid").getAsString();
+        ferramentas.cancelarReinicio(uuid, permissoes.papel(uuid, jogo.info().online()) == Papel.DONO);
+        if (jogo.info().online() && permissoes.papel(uuid, true) == Papel.DONO) autoMod.cancelar();
         publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] " + m.get("name").getAsString()
                 + " mandou parar");
     }
@@ -267,6 +290,7 @@ public final class Cerebro implements AutoCloseable {
         q.addProperty("role", pedido.terminal() ? "owner (typing at the PC)" : pedido.papel().name());
         q.addProperty("canAdmin", permissoes.pode(pedido, Capacidade.COMANDO));
         q.addProperty("canUsePc", permissoes.pode(pedido, Capacidade.PC));
+        q.addProperty("canRestart", permissoes.pode(pedido, Capacidade.REINICIAR));
         if (aviso != null) {
             m.append("Game notice about something this person asked earlier: ").append(aviso)
                     .append("\nRequester: ").append(q).append("\nTell them briefly.");
@@ -284,6 +308,11 @@ public final class Cerebro implements AutoCloseable {
     }
 
     /** Espera o que ja esta na fila (testes). */
+    /** Espera o que ja esta na fila, sem encerrar (para os testes). */
+    void aguardar() throws Exception {
+        fila.submit(() -> {}).get(2, TimeUnit.MINUTES);
+    }
+
     void esperar() throws InterruptedException {
         fila.shutdown();
         fila.awaitTermination(2, TimeUnit.MINUTES);

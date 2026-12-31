@@ -2,6 +2,43 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.12.1]
+
+Correções de uma revisão independente da 0.12.0.
+
+### Segurança
+- A função nova é aprovada (`sim mod`, depois do diff) **antes** de compilar; os testes já não rodam código não aprovado.
+- O build é feito numa cópia limpa do commit aprovado; qualquer arquivo mudado fora do permitido, inclusive ignorado ou em `.git`, descarta tudo.
+- Rodar o roteiro de outra pessoa com permissão de construir pede "sim"; a saída só aparece para quem rodou ou para o dono; depois de ver o PC, o dono não grava nem roda texto livre; roteiros chegam ao modelo marcados como dados.
+
+### Corrigido
+- Instalação interrompida não sobrescreve o jar de backup, e uma falha antes da troca não remove o jar bom.
+- Um segundo pedido não toma o lugar do que espera o reinício (`mod: descartar` desiste dele).
+- Cada pessoa tem a própria confirmação pendente.
+- Roteiro para quando quem pediu sai do jogo, fala no máximo 30 vezes e só trata como dele o bloco que continua igual.
+
+## [0.12.0]
+
+### Adicionado
+- O dono pode pedir uma função nova (`claude, mod: ...` ou `/mod ...`): o Claude edita um clone local, o programa compila e testa, pede o "sim" e instala no próximo reinício, voltando ao jar anterior se o servidor não subir. Desligado por padrão (`auto_mod`).
+
+## [0.11.0]
+
+### Adicionado
+- Roteiros Lua em sandbox para tarefas repetitivas, executados pelo mod em fatias por tick, com limites de instruções, memória, tempo, ações e distância.
+- Biblioteca de roteiros salvos (um arquivo por nome, recarregado a cada uso) e a opção `quem_cria_roteiros`.
+- Permissões conferidas a cada chamada com o papel de quem mandou rodar; trocar ou apagar roteiro pede o "sim" do autor ou do dono.
+
+## [0.10.0]
+
+### Adicionado
+- `quem_pode_reiniciar=dono|amigos|todos` (padrão: dono), só para o reinício, com o "sim" de quem pediu.
+- Contagem no jogo antes de reiniciar (`aviso_reinicio_segundos`), cancelável com "pare" por quem pediu ou pelo dono.
+- Intervalo entre reinícios pedidos por quem não é o dono (`intervalo_reinicios_minutos`).
+
+### Corrigido
+- Se o servidor travasse durante um reinício, a ordem de parada ficava na fila e o desligava mais tarde, depois de o cérebro ter desistido de religar. Ordens com mais de 60 s são descartadas.
+
 ## [0.9.2]
 
 ### Corrigido

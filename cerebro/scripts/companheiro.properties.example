@@ -34,6 +34,15 @@ iniciar_servidor=
 # true if your start script already restarts the server by itself
 reinicio_automatico=false
 pasta_backups=backups-companheiro
+# Who may ask for a restart in the chat: dono (default), amigos (friends and owner) or todos (everyone).
+# Only the restart: no commands, backup or PC come with it. Whoever asks has to answer "sim" themselves.
+# With online-mode=false, amigos/todos goes by name, and a name is no proof: anyone can use a friend's.
+# Quem pode pedir o reinício pelo chat: dono (padrão), amigos ou todos. Vale só para o reinício.
+quem_pode_reiniciar=dono
+# Minimum minutes between restarts asked by someone who is not the owner / intervalo entre reinícios
+intervalo_reinicios_minutos=30
+# In-game countdown before any restart (seconds; 0 = none) / contagem avisada no jogo
+aviso_reinicio_segundos=30
 
 # Limits
 maximo_por_janela=8
@@ -41,3 +50,19 @@ janela_minutos=5
 intervalo_segundos=5
 # total calls in the window, all players together
 maximo_total_por_janela=30
+
+# Roteiros (scripts Lua que o NPC roda sozinho). Quem pode SALVAR, trocar e apagar: dono, amigos ou
+# todos (dono e amigos por padrao). Rodar qualquer um pode, mas cada acao do roteiro segue as
+# permissoes de quem mandou rodar. Trocar ou apagar: so o autor ou o dono, confirmando com "sim".
+quem_cria_roteiros=amigos
+# Pasta dos roteiros salvos (um .lua por nome; editar o arquivo vale na hora)
+pasta_roteiros=roteiros
+
+# Funcao nova no mod, pedida pelo dono: "claude, mod: ..." no chat (so com online-mode=true) ou
+# "/mod ..." no terminal do cerebro. Equivale a rodar codigo no PC: fica desligado ate voce ligar.
+# Precisa de JDK 21, git, um clone do codigo em auto_mod_fonte, iniciar_servidor e
+# reinicio_automatico=false (ver "Funcoes novas" no README).
+auto_mod=false
+#auto_mod_fonte=C:/caminho/do/clone
+#auto_mod_tempo_maximo_segundos=1200
+#auto_mod_espera_segundos=300

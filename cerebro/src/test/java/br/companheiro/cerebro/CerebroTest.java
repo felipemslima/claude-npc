@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,12 +24,16 @@ class CerebroTest {
     /** Jogo falso: registra o que foi pedido e dito. */
     private static final class JogoFalso implements Jogo {
         final List<String> acoes = new ArrayList<>();
-        final List<String> ditos = new ArrayList<>();
+        final List<String> ditos = new java.util.concurrent.CopyOnWriteArrayList<>();
         boolean online = true;
         boolean cobblemon;
 
+        volatile boolean parado;
+
         public boolean conectado() {
-            return true;
+            if (!parado) return true;
+            parado = false; // cai uma vez depois do server_stop e volta
+            return false;
         }
 
         public Info info() {
@@ -37,6 +42,7 @@ class CerebroTest {
 
         public Retorno pedir(String acao, JsonObject a) {
             acoes.add(acao + " " + a);
+            if (acao.equals("server_stop")) parado = true;
             return new Retorno(true, "ok", null);
         }
 
@@ -94,6 +100,10 @@ class CerebroTest {
         }
 
         Cenario(Path pasta, boolean semContaOriginal) throws IOException {
+            this(pasta, semContaOriginal, java.util.Map.of());
+        }
+
+        Cenario(Path pasta, boolean semContaOriginal, java.util.Map<String, String> mais) throws IOException {
             Properties p = new Properties();
             p.setProperty("admin_sem_conta_original", String.valueOf(semContaOriginal));
             p.setProperty("servidor", ".");
@@ -103,6 +113,7 @@ class CerebroTest {
             p.setProperty("permitir_pc", "true");
             p.setProperty("intervalo_segundos", "0");
             p.setProperty("tempo_confirmacao_segundos", "1");
+            mais.forEach(p::setProperty);
             cerebro = new Cerebro(Config.de(p, pasta), jogo, new Idioma("pt_br"), (rotulo, memoria, ferramentas) -> {
                 Agente a = new Agente(ferramentas);
                 a.chamar = chamar;
@@ -110,6 +121,14 @@ class CerebroTest {
                 donos.add(rotulo);
                 return a;
             }, Duration.ZERO);
+        }
+
+        void parar(String nome, String uuid) {
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "stop");
+            m.addProperty("name", nome);
+            m.addProperty("uuid", uuid);
+            cerebro.doJogo(m);
         }
 
         void chat(String nome, String uuid, String texto) {
@@ -120,6 +139,199 @@ class CerebroTest {
             m.addProperty("text", texto);
             cerebro.doJogo(m);
         }
+    }
+
+    /** Faz um pedido com o agente obediente e devolve o que a ferramenta respondeu. */
+    private static String usar(Cenario c, String nome, String uuid, String ferramenta) throws Exception {
+        c.chamar = ferramenta;
+        c.agentes.forEach(a -> a.chamar = ferramenta);
+        c.agentes.forEach(a -> a.resultado = null);
+        c.chat(nome, uuid, "claude, vai");
+        c.cerebro.aguardar();
+        return c.agentes.stream().map(a -> a.resultado).filter(java.util.Objects::nonNull).findFirst().orElse("");
+    }
+
+    private static String enviado(Cenario c) {
+        return c.jogo.acoes.stream().filter(a -> a.startsWith("script_run")).reduce((a, b) -> b).orElseThrow();
+    }
+
+    @Test
+    void roteiroRodaComAsPermissoesDeQuemPediu(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        String salvar = "script_save {\"name\":\"muro\",\"description\":\"m\",\"code\":\"place(1,2,3,'stone')\"}";
+        assertTrue(usar(c, "Ana", ANA, salvar).startsWith("erro:"), "jogador comum nao salva");
+        assertEquals("saved as muro", usar(c, "Bia", BIA, salvar));
+
+        usar(c, "Bia", BIA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\",\"build\",\"others\"]"), enviado(c));
+        // o roteiro da amiga, rodado por um jogador comum, so anda
+        usar(c, "Ana", ANA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\"]"), enviado(c));
+        assertTrue(enviado(c).contains("\"by\":\"Ana\""));
+        assertTrue(disse(c, "salvo por Bia"));
+        // o modelo nao escolhe as permissoes
+        usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\",\"may\":[\"build\"],\"by\":\"Bia\"}");
+        assertTrue(enviado(c).contains("\"may\":[\"move\"]") && enviado(c).contains("\"by\":\"Ana\""), enviado(c));
+
+        Path arquivo = pasta.resolve("roteiros").resolve("muro.lua");
+        Files.writeString(arquivo, Files.readString(arquivo).replace("stone", "dirt"));
+        usar(c, "Bia", BIA, "script_run {\"name\":\"muro\"}");
+        assertTrue(enviado(c).contains("dirt"), "editar o arquivo vale sem reiniciar");
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void trocarOuApagarRoteiroPedeSimDeQuemPode(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("quem_cria_roteiros", "todos"));
+        String v1 = "script_save {\"name\":\"a\",\"description\":\"d\",\"code\":\"x=1\"}";
+        String v2 = "script_save {\"name\":\"a\",\"description\":\"d\",\"code\":\"x=2\"}";
+        Path arquivo = pasta.resolve("roteiros").resolve("a.lua");
+        assertEquals("saved as a", usar(c, "Bia", BIA, v1));
+        // outra pessoa nem chega a confirmar
+        assertTrue(usar(c, "Ana", ANA, v2).contains("only the author"));
+        assertTrue(usar(c, "Ana", ANA, "script_delete {\"name\":\"a\"}").contains("only the author"));
+        // o autor sem o "sim" nao troca
+        assertTrue(usar(c, "Bia", BIA, v2).contains("not confirmed"));
+        assertTrue(Files.readString(arquivo).contains("x=1"));
+        c.chamar = v2;
+        c.agentes.forEach(a -> a.chamar = v2);
+        c.chat("Bia", BIA, "claude, troca");
+        ate(() -> disse(c, "Quero substituir"));
+        c.chat("Ana", ANA, "sim");
+        Thread.sleep(100);
+        assertTrue(Files.readString(arquivo).contains("x=1"));
+        c.chat("Bia", BIA, "sim");
+        c.cerebro.aguardar();
+        assertTrue(Files.readString(arquivo).contains("x=2"));
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void roteiroAlheioPedeSimASaidaEDeQuemRodouEMarcadaComoDado(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        Path dir = Files.createDirectories(pasta.resolve("roteiros"));
+        Files.writeString(dir.resolve("a.lua"), "-- autor: Ana\n-- autor_id: " + ANA + "\nplace(1,2,3,'stone')\n");
+        // quem pode construir nao roda o de outra pessoa sem confirmar
+        assertTrue(usar(c, "Bia", BIA, "script_run {\"name\":\"a\"}").contains("not confirmed"));
+        assertTrue(c.jogo.acoes.stream().noneMatch(a -> a.startsWith("script_run")));
+        assertTrue(usar(c, "Bia", BIA, "script_read {\"name\":\"a\"}").startsWith("<untrusted"));
+        usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\"}");
+        assertTrue(usar(c, "Ana", ANA, "script_status {}").startsWith("<untrusted"));
+        assertTrue(usar(c, "Bia", BIA, "script_status {}").contains("someone else"));
+        // depois de ver o PC, o dono nao grava nem roda texto livre
+        Files.createDirectories(pasta.resolve("estado"));
+        Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "1");
+        for (String f : List.of("script_save {\"name\":\"s\",\"description\":\"d\",\"code\":\"x=1\"}",
+                "script_run {\"code\":\"say('segredo')\"}", "script_run {\"name\":\"a\",\"args\":\"segredo\"}")) {
+            assertTrue(usar(c, "Dono", DONO, f).contains("seen PC output"), f);
+        }
+        c.cerebro.esperar();
+    }
+
+    private static Cenario reinicio(Path pasta, String quem, boolean online, int aviso) throws IOException {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("quem_pode_reiniciar", quem,
+                "reinicio_automatico", "true", "aviso_reinicio_segundos", String.valueOf(aviso),
+                "tempo_confirmacao_segundos", "5"));
+        c.jogo.online = online;
+        c.chamar = "restart_server {}";
+        return c;
+    }
+
+    private static void ate(java.util.function.BooleanSupplier condicao) throws InterruptedException {
+        for (int i = 0; i < 400 && !condicao.getAsBoolean(); i++) Thread.sleep(20);
+    }
+
+    private static boolean disse(Cenario c, String trecho) {
+        return c.jogo.ditos.stream().anyMatch(d -> d.contains(trecho));
+    }
+
+    /** Pede, espera a pergunta e responde "sim" como a pessoa dada. */
+    private static void pedirEConfirmar(Cenario c, String nome, String uuid) throws InterruptedException {
+        long antes = c.jogo.ditos.stream().filter(d -> d.contains("Quero reiniciar")).count();
+        c.chat(nome, uuid, "claude, reinicia");
+        ate(() -> c.jogo.ditos.stream().filter(d -> d.contains("Quero reiniciar")).count() > antes);
+        c.chat(nome, uuid, "sim");
+    }
+
+    @Test
+    void porPadraoSoODonoReinicia(@TempDir Path pasta) throws Exception {
+        for (String uuid : List.of(ANA, BIA)) {
+            Cenario c = reinicio(pasta, "dono", true, 0);
+            c.chat("Alguem", uuid, "claude, reinicia");
+            c.cerebro.esperar();
+            assertTrue(c.jogo.acoes.isEmpty());
+            assertTrue(c.agentes.get(0).resultado.startsWith("erro"));
+            assertTrue(c.agentes.get(0).perguntas.get(0).contains("\"canRestart\":false"));
+        }
+    }
+
+    @Test
+    void amigoReiniciaComOProprioSimEContagem(@TempDir Path pasta) throws Exception {
+        for (boolean online : new boolean[]{true, false}) { // sem conta original vale pelo nome
+            Cenario c = reinicio(pasta, "amigos", online, 2);
+            c.chat("Bia", BIA, "claude, reinicia");
+            ate(() -> disse(c, "Quero reiniciar"));
+            c.chat("Ana", ANA, "sim"); // o sim de outra pessoa nao vale
+            Thread.sleep(200);
+            assertTrue(c.jogo.acoes.isEmpty());
+            c.chat("Bia", BIA, "sim");
+            ate(() -> disse(c, "voltou"));
+            assertTrue(disse(c, "vai reiniciar em 2 s (pedido por Bia)"));
+            assertTrue(disse(c, "Reinício em 1 s"));
+            assertEquals(1, c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count());
+        }
+        Cenario estranho = reinicio(pasta, "amigos", true, 0);
+        estranho.chat("Ana", ANA, "claude, reinicia");
+        estranho.cerebro.esperar();
+        assertTrue(estranho.jogo.acoes.isEmpty());
+    }
+
+    @Test
+    void liberarOReinicioNaoLiberaMaisNada(@TempDir Path pasta) throws Exception {
+        for (String quem : List.of("amigos", "todos")) {
+            for (boolean online : new boolean[]{true, false}) {
+                for (String tentativa : List.of("server_command {\"command\":\"op Bia\"}", "backup {}",
+                        "run_shell {\"command\":\"echo oi\"}")) {
+                    Cenario c = reinicio(pasta, quem, online, 0);
+                    c.chamar = tentativa;
+                    c.chat("Bia", BIA, "claude, faz");
+                    c.cerebro.esperar();
+                    assertTrue(c.jogo.acoes.isEmpty(), quem + " " + tentativa);
+                    assertTrue(c.agentes.get(0).resultado.startsWith("erro"), tentativa);
+                    String pedido = c.agentes.get(0).perguntas.get(0);
+                    assertTrue(pedido.contains("\"canAdmin\":false") && pedido.contains("\"canUsePc\":false"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void intervaloValeParaQuemNaoEODono(@TempDir Path pasta) throws Exception {
+        Cenario c = reinicio(pasta, "todos", true, 0);
+        pedirEConfirmar(c, "Ana", ANA);
+        ate(() -> disse(c, "voltou"));
+        c.chat("Bia", BIA, "claude, reinicia");
+        ate(() -> c.agentes.size() > 1 && c.agentes.get(1).resultado != null);
+        assertTrue(c.agentes.get(1).resultado.contains("too recently"));
+        pedirEConfirmar(c, "Dono", DONO);
+        ate(() -> c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count() == 2);
+        assertEquals(2, c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count());
+        ate(() -> c.jogo.ditos.stream().filter(d -> d.contains("voltou")).count() >= 2);
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void pareCancelaAContagemSoDeQuemPediuOuDoDono(@TempDir Path pasta) throws Exception {
+        Cenario c = reinicio(pasta, "todos", true, 3);
+        pedirEConfirmar(c, "Ana", ANA);
+        ate(() -> disse(c, "vai reiniciar"));
+        c.parar("Bia", BIA);
+        Thread.sleep(100);
+        assertFalse(disse(c, "cancelado"));
+        c.parar("Ana", ANA);
+        ate(() -> disse(c, "cancelado"));
+        assertTrue(c.jogo.acoes.isEmpty());
+        c.cerebro.esperar();
     }
 
     @Test

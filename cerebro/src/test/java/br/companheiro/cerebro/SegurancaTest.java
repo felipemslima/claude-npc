@@ -46,17 +46,17 @@ class SegurancaTest {
     @Test
     void tabelaDePermissoes() {
         Permissoes p = new Permissoes(DONO, Set.of(), false, true);
-        for (Capacidade c : List.of(Capacidade.LIMPAR_AREA, Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.PC)) {
+        for (Capacidade c : List.of(Capacidade.LIMPAR_AREA, Capacidade.COMANDO, Capacidade.BACKUP,
+                Capacidade.REINICIAR, Capacidade.PC)) {
 
             assertFalse(p.pode(pedido(Papel.JOGADOR, false, true), c), "jogador " + c);
             assertTrue(p.pode(pedido(Papel.DONO, false, true), c), "dono online " + c);
             assertTrue(p.pode(pedido(Papel.DONO, true, false), c), "terminal " + c);
         }
         // sem conta original: o nome do dono nao prova nada
-        for (Capacidade c : List.of(Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.PC)) {
+        for (Capacidade c : List.of(Capacidade.COMANDO, Capacidade.BACKUP, Capacidade.REINICIAR, Capacidade.PC)) {
             assertFalse(p.pode(pedido(Papel.DONO, false, false), c), "dono offline " + c);
         }
-        assertTrue(p.pode(pedido(Papel.JOGADOR, false, true), Capacidade.REINICIAR), "reinicio liberado para todos");
         Permissoes aberto = new Permissoes(DONO, Set.of(), true, true);
         assertTrue(aberto.pode(pedido(Papel.DONO, false, false), Capacidade.COMANDO));
         assertFalse(aberto.pode(pedido(Papel.DONO, false, false), Capacidade.PC), "PC nunca sem conta");

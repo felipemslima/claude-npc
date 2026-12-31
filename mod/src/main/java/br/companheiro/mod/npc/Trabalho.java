@@ -143,6 +143,39 @@ public final class Trabalho {
         return comecar(corpo);
     }
 
+    /** Quebra um bloco escolhido por um roteiro: so o que a coleta tambem pegaria, plantas, e o que ele mesmo pos. */
+    public int quebrarEm(NpcJogador corpo, BlockPos p, boolean foiOProprioRoteiro) {
+        novo();
+        ServerLevel mundo = corpo.serverLevel();
+        BlockState estado = mundo.getBlockState(p);
+        if (estado.isAir()) throw new IllegalStateException("there is nothing there");
+        conferirQuebravel(mundo, p, estado);
+        String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
+        boolean planta = estado.canBeReplaced() || estado.is(BlockTags.CROPS);
+        boolean natural = (NATURAIS.contains(id) || id.endsWith("_ore")) && !encostaEmConstrucao(mundo, p);
+        if (!foiOProprioRoteiro && !planta && !natural) {
+            throw new IllegalStateException("I only break natural blocks away from buildings, and plants");
+        }
+        passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
+        passos.add(recolher(p));
+        return comecar(corpo);
+    }
+
+    /** Se trocaram o bloco enquanto o NPC andava ate ele, nao quebra o que puseram no lugar. */
+    private Passo seContinuar(BlockPos p, net.minecraft.world.level.block.Block bloco, Passo passo) {
+        return new Passo() {
+            public Vec3 onde() {
+                return passo.onde();
+            }
+
+            public boolean agir(NpcJogador corpo) {
+                BlockState agora = corpo.serverLevel().getBlockState(p);
+                if (!agora.isAir() && !agora.is(bloco)) throw new IllegalStateException("that block changed");
+                return passo.agir(corpo);
+            }
+        };
+    }
+
     /** Junta "quantos" blocos naturais de um tipo. */
     public int coletar(NpcJogador corpo, String nome, int quantos, UUID entregarA) {
         novo();

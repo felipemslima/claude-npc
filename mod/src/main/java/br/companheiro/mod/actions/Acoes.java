@@ -28,7 +28,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -69,7 +71,12 @@ public final class Acoes {
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
+                "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
+            // um pedido novo toma o lugar do roteiro que estiver rodando
+            npc.roteiro.parar(npc.corpo(server));
+        }
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
+                "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
@@ -90,6 +97,8 @@ public final class Acoes {
             case "undo_build" -> desfazer(server, args);
             case "gather", "give_items", "chest", "use_block" -> trabalhar(server, acao, args);
             case "eat" -> comer(server);
+            case "script_run" -> roteiro(server, args);
+            case "script_status" -> Resultado.ok(npc.roteiro.estado());
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
                     "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
@@ -406,6 +415,26 @@ public final class Acoes {
         JsonObject dados = new JsonObject();
         dados.addProperty("task", tarefa);
         return new Resultado(true, "moving (task " + tarefa + "); you will not be told unless it fails", dados);
+    }
+
+    /** code, by e may vem do programa do cerebro; o script so escolhe o que pedir dentro de may. */
+    private Resultado roteiro(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        Set<String> pode = new HashSet<>();
+        args.getAsJsonArray("may").forEach(e -> pode.add(e.getAsString()));
+        npc.movimento.parar(corpo, "cancelled");
+        npc.construtor.parar();
+        try {
+            int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
+                    args.has("args") ? args.get("args").getAsString() : "",
+                    args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "script started (task " + tarefa + ")", dados);
+        } catch (IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
     }
 
     /** gather, give_items e chest. "by" e quem pediu. */

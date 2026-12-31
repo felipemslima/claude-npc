@@ -70,8 +70,9 @@ public final class CompanheiroMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (npc == null) return;
             npc.conferir(server);
-            avisarFim(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server))));
-            avisarFim(npc.trabalho.tick(server, npc.corpo(server)));
+            avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server)))));
+            avisarFim(npc.roteiro.consumir(npc.trabalho.tick(server, npc.corpo(server))));
+            avisarFim(npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so)));
             npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
             avisarFim(npc.construtor.tick(npc.corpo(server)));
             acoes.tick(server);
@@ -180,6 +181,7 @@ public final class CompanheiroMod implements ModInitializer {
         npc.olharPara(server, jogador);
         if (gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
+            avisarFim(npc.roteiro.parar(npc.corpo(server)));
             avisarFim(npc.trabalho.parar(npc.corpo(server)));
             avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
             avisarFim(npc.construtor.parar());
@@ -211,6 +213,8 @@ public final class CompanheiroMod implements ModInitializer {
         ponte.enviar(m);
     }
 
+    private static final long PARADA_VALE_POR = java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+
     private void doCerebro(MinecraftServer server, JsonObject m) {
         if (npc == null) return;
         try {
@@ -231,9 +235,13 @@ public final class CompanheiroMod implements ModInitializer {
                     JsonObject r = mensagem("response");
                     r.add("id", m.get("id"));
                     Acoes.Resultado resultado;
+                    // servidor travado: quem pediu a parada ja desistiu; parar agora deixaria o servidor desligado
+                    boolean velho = m.get("action").getAsString().equals("server_stop") && m.has("received")
+                            && System.nanoTime() - m.get("received").getAsLong() > PARADA_VALE_POR;
                     try {
-                        resultado = acoes.executar(server, m.get("action").getAsString(),
-                                m.getAsJsonObject("args"));
+                        resultado = velho ? new Acoes.Resultado(false, "stop order discarded: the server was frozen", null)
+                                : acoes.executar(server, m.get("action").getAsString(), m.getAsJsonObject("args"));
+                        if (velho) LOG.warn("Discarded a stop order that waited too long in the queue");
                     } catch (RuntimeException e) {
                         LOG.warn("Action failed", e);
                         resultado = new Acoes.Resultado(false, "action failed: " + e.getMessage(), null);

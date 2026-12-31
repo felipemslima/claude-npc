@@ -8,6 +8,11 @@ base { archivesName = "${nome_tecnico}-mod" }
 repositories {
     // Cobblemon: so para compilar a integracao opcional; nao vai dentro do jar
     maven { url = 'https://maven.impactdev.net/repository/development/' }
+    // maquina virtual Lua dos roteiros do NPC (MIT)
+    maven {
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
 }
 
 dependencies {
@@ -20,6 +25,8 @@ dependencies {
     // embutido no jar do mod: ninguem precisa instalar a mais
     implementation 'org.java-websocket:Java-WebSocket:1.6.0'
     include 'org.java-websocket:Java-WebSocket:1.6.0'
+    implementation 'cc.tweaked:cobalt:0.9.7'
+    include 'cc.tweaked:cobalt:0.9.7'
 }
 
 processResources {
