@@ -50,6 +50,7 @@ public final class CompanheiroMod implements ModInitializer {
             if (npc == null) return;
             npc.conferir(server);
             avisarFim(npc.movimento.tick(server, () -> npc.corpo(server)));
+            avisarFim(npc.construtor.tick(npc.corpo(server)));
             acoes.tick(server);
         });
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
@@ -119,6 +120,7 @@ public final class CompanheiroMod implements ModInitializer {
         if (gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
             avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
+            avisarFim(npc.construtor.parar());
             JsonObject m = mensagem("stop");
             m.addProperty("name", jogador.getGameProfile().getName());
             m.addProperty("uuid", jogador.getUUID().toString());

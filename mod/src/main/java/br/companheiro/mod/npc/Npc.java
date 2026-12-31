@@ -20,6 +20,7 @@ public final class Npc {
     private final Arquivos arquivos;
     private NpcJogador corpo;
     public final Movimento movimento = new Movimento();
+    public final Construtor construtor = new Construtor();
     private int esperando;
 
     public Npc(Arquivos arquivos) {
