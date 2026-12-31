@@ -22,12 +22,16 @@ class CerebroTest {
     /** Jogo falso: registra o que foi pedido e dito. */
     private static final class JogoFalso implements Jogo {
         final List<String> acoes = new ArrayList<>();
-        final List<String> ditos = new ArrayList<>();
+        final List<String> ditos = new java.util.concurrent.CopyOnWriteArrayList<>();
         boolean online = true;
         boolean cobblemon;
 
+        volatile boolean parado;
+
         public boolean conectado() {
-            return true;
+            if (!parado) return true;
+            parado = false; // cai uma vez depois do server_stop e volta
+            return false;
         }
 
         public Info info() {
@@ -36,6 +40,7 @@ class CerebroTest {
 
         public Retorno pedir(String acao, JsonObject a) {
             acoes.add(acao + " " + a);
+            if (acao.equals("server_stop")) parado = true;
             return new Retorno(true, "ok", null);
         }
 
@@ -93,6 +98,10 @@ class CerebroTest {
         }
 
         Cenario(Path pasta, boolean semContaOriginal) throws IOException {
+            this(pasta, semContaOriginal, java.util.Map.of());
+        }
+
+        Cenario(Path pasta, boolean semContaOriginal, java.util.Map<String, String> mais) throws IOException {
             Properties p = new Properties();
             p.setProperty("admin_sem_conta_original", String.valueOf(semContaOriginal));
             p.setProperty("servidor", ".");
@@ -102,6 +111,7 @@ class CerebroTest {
             p.setProperty("permitir_pc", "true");
             p.setProperty("intervalo_segundos", "0");
             p.setProperty("tempo_confirmacao_segundos", "1");
+            mais.forEach(p::setProperty);
             cerebro = new Cerebro(Config.de(p, pasta), jogo, new Idioma("pt_br"), (rotulo, memoria, ferramentas) -> {
                 Agente a = new Agente(ferramentas);
                 a.chamar = chamar;
@@ -109,6 +119,14 @@ class CerebroTest {
                 donos.add(rotulo);
                 return a;
             }, Duration.ZERO);
+        }
+
+        void parar(String nome, String uuid) {
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "stop");
+            m.addProperty("name", nome);
+            m.addProperty("uuid", uuid);
+            cerebro.doJogo(m);
         }
 
         void chat(String nome, String uuid, String texto) {
@@ -119,6 +137,112 @@ class CerebroTest {
             m.addProperty("text", texto);
             cerebro.doJogo(m);
         }
+    }
+
+    private static Cenario reinicio(Path pasta, String quem, boolean online, int aviso) throws IOException {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("quem_pode_reiniciar", quem,
+                "reinicio_automatico", "true", "aviso_reinicio_segundos", String.valueOf(aviso),
+                "tempo_confirmacao_segundos", "5"));
+        c.jogo.online = online;
+        c.chamar = "restart_server {}";
+        return c;
+    }
+
+    private static void ate(java.util.function.BooleanSupplier condicao) throws InterruptedException {
+        for (int i = 0; i < 400 && !condicao.getAsBoolean(); i++) Thread.sleep(20);
+    }
+
+    private static boolean disse(Cenario c, String trecho) {
+        return c.jogo.ditos.stream().anyMatch(d -> d.contains(trecho));
+    }
+
+    /** Pede, espera a pergunta e responde "sim" como a pessoa dada. */
+    private static void pedirEConfirmar(Cenario c, String nome, String uuid) throws InterruptedException {
+        long antes = c.jogo.ditos.stream().filter(d -> d.contains("Quero reiniciar")).count();
+        c.chat(nome, uuid, "claude, reinicia");
+        ate(() -> c.jogo.ditos.stream().filter(d -> d.contains("Quero reiniciar")).count() > antes);
+        c.chat(nome, uuid, "sim");
+    }
+
+    @Test
+    void porPadraoSoODonoReinicia(@TempDir Path pasta) throws Exception {
+        for (String uuid : List.of(ANA, BIA)) {
+            Cenario c = reinicio(pasta, "dono", true, 0);
+            c.chat("Alguem", uuid, "claude, reinicia");
+            c.cerebro.esperar();
+            assertTrue(c.jogo.acoes.isEmpty());
+            assertTrue(c.agentes.get(0).resultado.startsWith("erro"));
+            assertTrue(c.agentes.get(0).perguntas.get(0).contains("\"canRestart\":false"));
+        }
+    }
+
+    @Test
+    void amigoReiniciaComOProprioSimEContagem(@TempDir Path pasta) throws Exception {
+        for (boolean online : new boolean[]{true, false}) { // sem conta original vale pelo nome
+            Cenario c = reinicio(pasta, "amigos", online, 2);
+            c.chat("Bia", BIA, "claude, reinicia");
+            ate(() -> disse(c, "Quero reiniciar"));
+            c.chat("Ana", ANA, "sim"); // o sim de outra pessoa nao vale
+            Thread.sleep(200);
+            assertTrue(c.jogo.acoes.isEmpty());
+            c.chat("Bia", BIA, "sim");
+            ate(() -> disse(c, "voltou"));
+            assertTrue(disse(c, "vai reiniciar em 2 s (pedido por Bia)"));
+            assertTrue(disse(c, "Reinício em 1 s"));
+            assertEquals(1, c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count());
+        }
+        Cenario estranho = reinicio(pasta, "amigos", true, 0);
+        estranho.chat("Ana", ANA, "claude, reinicia");
+        estranho.cerebro.esperar();
+        assertTrue(estranho.jogo.acoes.isEmpty());
+    }
+
+    @Test
+    void liberarOReinicioNaoLiberaMaisNada(@TempDir Path pasta) throws Exception {
+        for (String quem : List.of("amigos", "todos")) {
+            for (boolean online : new boolean[]{true, false}) {
+                for (String tentativa : List.of("server_command {\"command\":\"op Bia\"}", "backup {}",
+                        "run_shell {\"command\":\"echo oi\"}")) {
+                    Cenario c = reinicio(pasta, quem, online, 0);
+                    c.chamar = tentativa;
+                    c.chat("Bia", BIA, "claude, faz");
+                    c.cerebro.esperar();
+                    assertTrue(c.jogo.acoes.isEmpty(), quem + " " + tentativa);
+                    assertTrue(c.agentes.get(0).resultado.startsWith("erro"), tentativa);
+                    String pedido = c.agentes.get(0).perguntas.get(0);
+                    assertTrue(pedido.contains("\"canAdmin\":false") && pedido.contains("\"canUsePc\":false"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void intervaloValeParaQuemNaoEODono(@TempDir Path pasta) throws Exception {
+        Cenario c = reinicio(pasta, "todos", true, 0);
+        pedirEConfirmar(c, "Ana", ANA);
+        ate(() -> disse(c, "voltou"));
+        c.chat("Bia", BIA, "claude, reinicia");
+        ate(() -> c.agentes.size() > 1 && c.agentes.get(1).resultado != null);
+        assertTrue(c.agentes.get(1).resultado.contains("too recently"));
+        pedirEConfirmar(c, "Dono", DONO);
+        ate(() -> c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count() == 2);
+        assertEquals(2, c.jogo.acoes.stream().filter(a -> a.startsWith("server_stop")).count());
+        ate(() -> c.jogo.ditos.stream().filter(d -> d.contains("voltou")).count() >= 2);
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void pareCancelaAContagemSoDeQuemPediuOuDoDono(@TempDir Path pasta) throws Exception {
+        Cenario c = reinicio(pasta, "todos", true, 3);
+        pedirEConfirmar(c, "Ana", ANA);
+        ate(() -> disse(c, "vai reiniciar"));
+        c.parar("Bia", BIA);
+        Thread.sleep(100);
+        assertFalse(disse(c, "cancelado"));
+        c.parar("Ana", ANA);
+        ate(() -> disse(c, "cancelado"));
+        assertTrue(c.jogo.acoes.isEmpty());
+        c.cerebro.esperar();
     }
 
     @Test

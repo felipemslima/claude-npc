@@ -123,7 +123,8 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.COMANDO, this::comando));
         f.add(criar("backup", "Zip the world folder safely while the server runs (owner only). "
                 + "Returns a task number; the result arrives later.", "", Capacidade.BACKUP, this::backup));
-        f.add(criar("restart_server", "Stop the server and start it again (owner only; asks for confirmation).",
+        f.add(criar("restart_server", "Stop the server and start it again, after a countdown everyone sees. "
+                + "Only if the requester has canRestart; it asks that person to confirm.",
                 "", Capacidade.REINICIAR, this::reiniciar));
         if (sessaoDoDono && permissoes.permitirPc()) {
             f.add(criar("run_shell", "Run one " + (Computador.windows() ? "PowerShell" : "sh")
@@ -400,12 +401,26 @@ public final class Ferramentas implements AutoCloseable {
         if (!config.reinicioAutomatico() && (script == null || !Files.isRegularFile(script))) {
             throw new IOException("no start script configured (iniciar_servidor); the server was not stopped");
         }
+        boolean dono = permissoes.donoConfirmado(t.pedido);
+        if (!dono) conferirIntervalo(); // antes de perguntar, para nao pedir um "sim" a toa
         if (!confirmar(t.pedido, idioma.t("confirm.restart", config.tempoConfirmacaoSegundos()))) {
-            throw new SecurityException("the owner did not confirm; the server keeps running");
+            throw new SecurityException("not confirmed; the server keeps running");
         }
+        if (!dono) conferirIntervalo();
         if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
-        jogo.dizer(idioma.t("restart.starting"), null, null);
+        contagem = new Contagem(t.pedido);
         emSegundoPlano.execute(() -> {
+            try {
+                if (!contar(contagem)) {
+                    ocupado.set(false);
+                    return;
+                }
+                if (!dono) ultimoReinicio = System.currentTimeMillis();
+                jogo.dizer(idioma.t("restart.starting"), null, null);
+            } catch (RuntimeException e) {
+                ocupado.set(false);
+                throw e;
+            }
             try {
                 jogo.pedir("server_stop", new JsonObject());
             } catch (Exception ignorado) {
@@ -426,7 +441,66 @@ public final class Ferramentas implements AutoCloseable {
                 ocupado.set(false);
             }
         });
-        return "restart started";
+        return "countdown of " + config.avisoReinicioSegundos() + " s started, then the server restarts";
+    }
+
+    private static final class Contagem {
+        final Pedido pedido;
+        boolean cancelada;
+
+        Contagem(Pedido pedido) {
+            this.pedido = pedido;
+        }
+    }
+
+    private volatile Contagem contagem;
+    /** Quando foi o ultimo reinicio pedido por quem nao e o dono (vale enquanto o cerebro roda). */
+    private volatile long ultimoReinicio;
+
+    private void conferirIntervalo() {
+        long falta = ultimoReinicio + config.intervaloReiniciosMinutos() * 60_000L - System.currentTimeMillis();
+        if (ultimoReinicio != 0 && falta > 0) {
+            throw new IllegalStateException("restarted too recently; only the owner may restart for another "
+                    + (falta + 59_999) / 60_000 + " minute(s)");
+        }
+    }
+
+    /** Avisa todo mundo e espera. false = cancelado ou o servidor caiu antes da hora. */
+    private boolean contar(Contagem c) {
+        int total = config.avisoReinicioSegundos();
+        String quem = c.pedido.terminal() ? idioma.t("restart.owner") : c.pedido.nome();
+        synchronized (c) {
+            for (int falta = total; falta > 0 && !c.cancelada; falta--) {
+                if (falta == total) jogo.dizer(idioma.t("restart.warning", falta, quem), null, null);
+                else if (falta == 60 || falta == 30 || falta == 10 || falta <= 5) {
+                    jogo.dizer(idioma.t("restart.in", falta), null, null);
+                }
+                try {
+                    c.wait(1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            contagem = null;
+            if (c.cancelada) {
+                jogo.dizer(idioma.t("restart.cancelled"), null, null);
+                return false;
+            }
+        }
+        if (jogo.conectado()) return true;
+        System.out.println(idioma.t("restart.failed", "the server disconnected during the countdown"));
+        return false;
+    }
+
+    /** "pare" durante a contagem: so quem pediu o reinicio, ou o dono, cancela. */
+    void cancelarReinicio(String uuid, boolean dono) {
+        Contagem c = contagem;
+        if (c == null || !(dono || c.pedido.chave().equals(uuid))) return;
+        synchronized (c) {
+            c.cancelada = true;
+            c.notifyAll();
+        }
     }
 
     private static Path pastaDoMundo(Path servidor) throws IOException {

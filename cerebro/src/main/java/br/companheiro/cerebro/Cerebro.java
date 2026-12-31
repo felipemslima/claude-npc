@@ -176,6 +176,8 @@ public final class Cerebro implements AutoCloseable {
         tarefas.parou();
         // qualquer um para o movimento; so quem pediu cancela a propria confirmacao
         confirmacao.responder(m.get("uuid").getAsString(), "nao");
+        String uuid = m.get("uuid").getAsString();
+        ferramentas.cancelarReinicio(uuid, permissoes.papel(uuid, jogo.info().online()) == Papel.DONO);
         publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] " + m.get("name").getAsString()
                 + " mandou parar");
     }
@@ -267,6 +269,7 @@ public final class Cerebro implements AutoCloseable {
         q.addProperty("role", pedido.terminal() ? "owner (typing at the PC)" : pedido.papel().name());
         q.addProperty("canAdmin", permissoes.pode(pedido, Capacidade.COMANDO));
         q.addProperty("canUsePc", permissoes.pode(pedido, Capacidade.PC));
+        q.addProperty("canRestart", permissoes.pode(pedido, Capacidade.REINICIAR));
         if (aviso != null) {
             m.append("Game notice about something this person asked earlier: ").append(aviso)
                     .append("\nRequester: ").append(q).append("\nTell them briefly.");

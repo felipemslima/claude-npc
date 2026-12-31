@@ -94,6 +94,8 @@ public final class Ponte extends WebSocketServer {
             return;
         }
         if (Boolean.TRUE.equals(conn.getAttachment())) {
+            // a hora em que chegou, para nao executar depois um pedido que ficou velho na fila
+            m.addProperty("received", System.nanoTime());
             aoReceber.accept(m);
             return;
         }
