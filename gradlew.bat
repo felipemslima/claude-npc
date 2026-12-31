@@ -39,7 +39,7 @@ for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
 set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
 
 @rem o jar do wrapper nao e versionado: baixa do repositorio oficial do Gradle e confere o hash
-if not exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $j='%APP_HOME%\gradle\wrapper\gradle-wrapper.jar'; Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/gradle/gradle/v8.14.3/gradle/wrapper/gradle-wrapper.jar -OutFile \"$j.tmp\"; if ((Get-FileHash \"$j.tmp\").Hash -ne '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172') { throw 'gradle-wrapper.jar: hash mismatch' }; Move-Item \"$j.tmp\" $j"
+if not exist "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$ErrorActionPreference='Stop'; $j='%APP_HOME%\gradle\wrapper\gradle-wrapper.jar'; Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/gradle/gradle/v8.14.3/gradle/wrapper/gradle-wrapper.jar -OutFile \"$j.tmp\"; if ((Get-FileHash \"$j.tmp\").Hash -ne '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172') { throw 'gradle-wrapper.jar: hash mismatch' }; Move-Item \"$j.tmp\" $j"
 if errorlevel 1 exit /b 1
 
 if defined JAVA_HOME goto findJavaFromJavaHome
