@@ -46,7 +46,7 @@ final class AutoMod {
               folder, or start processes.
             - You cannot run anything; write code that compiles against the APIs already used in this project.
             - When done, answer with at most 3 short sentences in the language of the request, saying what the
-              change does.
+              change does. Do not mention compiling or testing: the program does that after you.
             """;
 
     private final Config config;
