@@ -72,7 +72,7 @@ public final class AcoesPokemon {
     /** Comeca pot_cook ou pot_take (tambem usado pelos roteiros). Devolve o numero da tarefa; erro vira excecao. */
     private int iniciarPote(MinecraftServer server, NpcJogador corpo, ServerPlayer quem, String acao, String itemPedido,
             int vezes, boolean dar, net.minecraft.core.BlockPos pedido) {
-        net.minecraft.core.BlockPos pote = br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido);
+        net.minecraft.core.BlockPos pote = br.companheiro.mod.trabalho.Trabalho.acharPote(corpo, quem, pedido);
         java.util.UUID para = dar && quem != null ? quem.getUUID() : null;
         if (acao.equals("pot_take")) return npc.trabalho.tirarDoPote(corpo, quem, pote, para);
         if (itemPedido == null) throw new IllegalArgumentException("item is required (what to cook, e.g. cobblemon:exp_candy_m)");

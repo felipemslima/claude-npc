@@ -1,12 +1,12 @@
 package br.companheiro.cerebro;
 
 /** Ajusta a resposta do modelo para o chat do jogo, que nao entende markdown. */
-final class Texto {
+public final class Texto {
     private static final int MAXIMO = 900;
 
     private Texto() {}
 
-    static String paraChat(String bruto, String nomeDoNpc) {
+    public static String paraChat(String bruto, String nomeDoNpc) {
         StringBuilder fala = new StringBuilder();
         for (String linha : bruto.split("\\R")) {
             String limpa = linha.replace("**", "").replace("`", "").replaceFirst("^\\s*#+\\s*", "").strip();

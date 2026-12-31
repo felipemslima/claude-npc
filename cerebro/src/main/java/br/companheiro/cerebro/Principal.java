@@ -1,5 +1,10 @@
 package br.companheiro.cerebro;
 
+import br.companheiro.cerebro.ia.McpServidor;
+import br.companheiro.cerebro.ia.SessaoClaude;
+import br.companheiro.cerebro.jogo.Conexao;
+import br.companheiro.cerebro.jogo.Jogo;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;

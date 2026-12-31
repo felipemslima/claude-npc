@@ -1,5 +1,7 @@
 package br.companheiro.cerebro;
 
+import br.companheiro.cerebro.seguranca.Permissoes;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,7 +37,7 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
         return de(p, arquivo.toAbsolutePath().getParent());
     }
 
-    static Config de(Properties p, Path base) throws IOException {
+    public static Config de(Properties p, Path base) throws IOException {
         String servidor = texto(p, "servidor", "");
         if (servidor.isEmpty()) throw new IOException("servidor=... (Minecraft server folder) is missing");
         Path pastaServidor = base.resolve(servidor).normalize();

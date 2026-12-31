@@ -1,7 +1,18 @@
 package br.companheiro.cerebro;
 
 import br.companheiro.cerebro.Pedido.Papel;
-import br.companheiro.cerebro.Permissoes.Capacidade;
+import br.companheiro.cerebro.seguranca.Permissoes.Capacidade;
+import br.companheiro.cerebro.automod.AutoMod;
+import br.companheiro.cerebro.ferramentas.Ferramentas;
+import br.companheiro.cerebro.ferramentas.Gatilho;
+import br.companheiro.cerebro.ia.Limite;
+import br.companheiro.cerebro.ia.McpServidor;
+import br.companheiro.cerebro.ia.Memoria;
+import br.companheiro.cerebro.ia.Pensador;
+import br.companheiro.cerebro.ia.Tarefas;
+import br.companheiro.cerebro.jogo.Jogo;
+import br.companheiro.cerebro.seguranca.Confirmacao;
+import br.companheiro.cerebro.seguranca.Permissoes;
 import com.google.gson.JsonArray;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -114,7 +125,7 @@ public final class Cerebro implements AutoCloseable {
     }
 
     /** "claude, mod: faz tal coisa" (com o "mod:" logo no comeco). */
-    static String pedidoDeFuncao(String texto) {
+    public static String pedidoDeFuncao(String texto) {
         var m = java.util.regex.Pattern.compile("(?is)^\\W*(?:[\\p{L}\\d_]+\\W+)?mod\\s*:\\s*(.+)$").matcher(texto);
         return m.matches() ? m.group(1).strip() : null;
     }

@@ -22,7 +22,7 @@ import java.util.List;
 
 /** Quem o NPC pode atacar e como bate. A escolha do alvo e sempre por estas regras. */
 public final class Combate {
-    static final double ALCANCE = 3;
+    public static final double ALCANCE = 3;
 
     private Combate() {}
 
@@ -31,7 +31,7 @@ public final class Combate {
      * criatura de outros mods (um Pokemon fica de fora por ai). Os neutros (enderman, piglin)
      * so contam quando ja estao atacando um jogador.
      */
-    static boolean hostil(LivingEntity e) {
+    public static boolean hostil(LivingEntity e) {
         if (!(e instanceof Enemy) || e instanceof Player || !e.isAlive() || e.hasCustomName()) return false;
         if (e instanceof OwnableEntity dono && dono.getOwnerUUID() != null) return false;
         ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType());
@@ -56,7 +56,7 @@ public final class Combate {
     }
 
     /** Bate se o golpe ja recarregou. */
-    static void bater(NpcJogador corpo, LivingEntity alvo) {
+    public static void bater(NpcJogador corpo, LivingEntity alvo) {
         if (corpo.getAttackStrengthScale(0.5f) < 1 || !corpo.hasLineOfSight(alvo)) return;
         // com espada, correr evita o golpe em area, que poderia acertar quem esta do lado.
         // Com machado nao: o empurrao extra jogaria o monstro para longe
@@ -68,7 +68,7 @@ public final class Combate {
     }
 
     /** Pega o machado (ou a espada) que tiver; no criativo, sem nenhum, usa um machado de ferro. */
-    static void armar(NpcJogador corpo) {
+    public static void armar(NpcJogador corpo) {
         Inventory inv = corpo.getInventory();
         int melhor = -1;
         for (int i = 0; i < inv.items.size(); i++) {

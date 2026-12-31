@@ -27,7 +27,7 @@ tasks.register('dist', Sync) {
     into 'dist'
     from(project(':mod').tasks.named('remapJar'))
     from(project(':cerebro').tasks.named('jar'))
-    from('cerebro/scripts')
+    from('cerebro/packaging')
     from('README.md', 'CHANGELOG.md', 'LICENSE')
     from('licenses') { into 'licenses' }
     from('docs') { into 'docs'; exclude 'RELATORIO.md' }
