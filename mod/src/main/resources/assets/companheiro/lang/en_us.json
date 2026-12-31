@@ -8,5 +8,8 @@
   "cmd.status.away": "not in the world",
   "cmd.connected": "connected",
   "cmd.disconnected": "disconnected",
-  "npc.stopped": "Stopped."
+  "npc.stopped": "Stopped.",
+  "pokemon.seen": "%s %s level %d near you: %d blocks, at %s",
+  "pokemon.shiny": "SHINY!",
+  "pokemon.rare": "Rare!"
 }

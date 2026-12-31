@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.9.0]
+
+### Adicionado
+- Integração opcional com o Cobblemon 1.8 (o mod continua funcionando sem ele): ver Pokémon por perto (espécie, nível, shiny, selvagem ou de alguém), ir até, seguir ou apontar um, aviso de shiny e raro no chat, resumo no status.
+- O NPC tem equipe própria: mostrar, mandar para fora, recolher, batalha amistosa com cópias das duas equipes e captura de selvagem comum (nunca shiny nem raro).
+- Trava de dano: o NPC só fere o que o combate pode escolher; um Pokémon dele fora de batalha não fere jogadores nem Pokémon.
+
 ## [0.8.0]
 
 ### Segurança

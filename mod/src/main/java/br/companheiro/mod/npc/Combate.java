@@ -21,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /** Quem o NPC pode atacar e como bate. A escolha do alvo e sempre por estas regras. */
-final class Combate {
+public final class Combate {
     static final double ALCANCE = 3;
 
     private Combate() {}
@@ -40,6 +40,11 @@ final class Combate {
             return e instanceof Mob m && m.getTarget() instanceof Player;
         }
         return true;
+    }
+
+    /** O NPC so causa dano em quem o combate pode escolher, mesmo sem querer. */
+    public static boolean podeFerir(LivingEntity e) {
+        return hostil(e) || (e instanceof Enemy && !e.isAlive());
     }
 
     /** Os hostis (do tipo pedido, ou qualquer um) a ate "raio" do centro. */

@@ -24,13 +24,14 @@ class CerebroTest {
         final List<String> acoes = new ArrayList<>();
         final List<String> ditos = new ArrayList<>();
         boolean online = true;
+        boolean cobblemon;
 
         public boolean conectado() {
             return true;
         }
 
         public Info info() {
-            return new Info("Claude", List.of("claude"), online, "pt_br");
+            return new Info("Claude", List.of("claude"), online, "pt_br", cobblemon);
         }
 
         public Retorno pedir(String acao, JsonObject a) {
@@ -113,6 +114,31 @@ class CerebroTest {
             m.addProperty("text", texto);
             cerebro.doJogo(m);
         }
+    }
+
+    @Test
+    void ferramentasDePokemonSoExistemComCobblemonERespeitamPapel(@TempDir Path pasta) throws Exception {
+        Cenario sem = new Cenario(pasta);
+        sem.chat("Ana", ANA, "claude, oi");
+        sem.cerebro.esperar();
+        assertTrue(sem.agentes.get(0).ferramentas.stream().noneMatch(f -> f.nome().startsWith("pokemon_")));
+
+        for (String tentativa : List.of("pokemon_catch {}", "pokemon_send {}", "pokemon_recall {}")) {
+            Cenario c = new Cenario(pasta);
+            c.jogo.cobblemon = true;
+            c.chamar = tentativa;
+            c.chat("Ana", ANA, "claude, captura");
+            c.cerebro.esperar();
+            assertTrue(c.jogo.acoes.isEmpty(), tentativa);
+        }
+
+        // quem pediu vem do programa: o modelo nao escolhe em nome de quem age
+        Cenario c = new Cenario(pasta);
+        c.jogo.cobblemon = true;
+        c.chamar = "pokemon_battle {\"by\":\"Dono\"}";
+        c.chat("Ana", ANA, "claude, batalha");
+        c.cerebro.esperar();
+        assertEquals(List.of("pokemon_battle {\"by\":\"Ana\"}"), c.jogo.acoes);
     }
 
     @Test
