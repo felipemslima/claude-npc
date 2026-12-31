@@ -1,92 +1,80 @@
-# Claude NPC (etapa 1)
+# Companheiro NPC (nome provisório)
 
-Um NPC chamado **Claude** no seu servidor Fabric 1.21.1. Ele aparece como um jogador falso do próprio mod, conversa no chat e vira a cabeça para quem fala. Os jogadores não instalam nada.
+Um NPC com IA para servidores Fabric 1.21.1. Ele aparece como um jogador, conversa no chat e executa pedidos. **Só o servidor instala**; os jogadores não precisam de nada.
 
-São dois programas, no mesmo PC:
+Projeto independente, sem vínculo com a Anthropic. Usa o [Claude Code](https://code.claude.com) como cérebro.
 
-| Arquivo | O que é | Onde vai |
-|---|---|---|
-| `claude-npc-mod-0.1.0.jar` | o corpo (mod, só no servidor) | pasta `mods` do servidor |
-| `claude-npc-cerebro.jar` + `iniciar-cerebro.bat` + `cerebro.properties.exemplo` | o cérebro (usa o seu login do Claude Code) | uma pasta separada, ex.: `C:\claude-npc` |
+| Peça | O que é |
+|---|---|
+| `companheiro-mod-<versão>.jar` | o corpo: mod do servidor |
+| `companheiro-cerebro.jar` | o cérebro: programa separado, no mesmo PC |
 
-Os dois conversam só dentro do PC (`127.0.0.1`), com uma senha gerada sozinha na primeira vez.
+Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execução ([protocolo](docs/PROTOCOL.md)).
 
-**Nesta etapa o Claude só conversa e pesquisa na web.** Ele não roda comandos, não lê nem grava arquivos, não anda nem constrói.
+## Requisitos
 
-## Antes de instalar: backup
+- Servidor Minecraft 1.21.1 com Fabric Loader 0.16+ e Fabric API.
+- Java 21 ou mais novo.
+- Claude Code instalado e atualizado (`claude update`) no mesmo PC.
+- Uma forma de acesso ao Claude:
+  - **chave de API** sua (padrão), pela variável `ANTHROPIC_API_KEY` ou por um arquivo; ou
+  - **o seu próprio login** já feito no Claude Code (`autenticacao=claude_code`), só para uso pessoal. A Anthropic não permite que produtos de terceiros ofereçam login ou limites do claude.ai ([termos](https://code.claude.com/docs/en/legal-and-compliance)).
 
-Com o servidor **desligado**, copie para um lugar seguro:
+## Instalar
 
-1. a pasta do mundo (`world`, e `world_nether` / `world_the_end` se existirem);
-2. as pastas `mods` e `config`;
-3. `agente-sessao.txt`, `agente-notas.md`, `agente-historico.txt` e `agente-chat.ps1`.
+1. Faça backup do mundo e das pastas `mods` e `config`.
+2. Copie o jar do mod para `mods` e ligue o servidor. Ele cria `config/companheiro/`.
+3. Crie uma pasta `companheiro` dentro da pasta do servidor e copie para ela o jar do cérebro, `start-brain.bat` e `companheiro.properties.example`.
+4. Dois cliques em `start-brain.bat`. Na primeira vez ele abre o `companheiro.properties`: ajuste `servidor=` e a forma de acesso.
+5. No jogo, como OP, `/companheiro spawn` onde quiser o NPC.
+6. Para ser dono: `/companheiro status` mostra o seu UUID; coloque em `dono=` e reinicie o cérebro.
 
-## O que o PC do servidor precisa
+Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs/FRASES.md).
 
-- Servidor Fabric 1.21.1 com **Fabric API**.
-- **Java 21 ou mais novo** (o mesmo do servidor serve).
-- **Claude Code** instalado e com login feito. Rode `claude update` antes: versões antigas não aceitam as opções de isolamento (foi testado na 2.1.358).
+Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
 
-## Instalação
+## Quem pode o quê
 
-1. **Desligue o agente antigo**: feche a janela do `agente-chat.ps1` e tire-o de qualquer início automático. Se os dois rodarem juntos, o Claude responde em dobro. Guarde o arquivo, caso queira voltar.
-2. Desligue o servidor.
-3. Copie `claude-npc-mod-0.1.0.jar` para `mods`. Ligue o servidor. Ele cria `config\claude-npc\`.
-4. Crie a pasta `C:\claude-npc` e copie para ela os três arquivos do cérebro.
-5. Dê **dois cliques em `iniciar-cerebro.bat`**. Na primeira vez ele abre o `cerebro.properties`: confira a linha `servidor=` (padrão `C:/caminho/do/servidor`, com barras `/`), salve e feche.
-6. Deve aparecer `Conectado ao servidor.`
-7. No jogo, com OP, fique onde quer o NPC e digite `/claudenpc aparecer`.
+| | Jogador | Amigo | Dono |
+|---|---|---|---|
+| Conversar, pedir para seguir ou proteger, "pare" | sim | sim | sim |
+| Ações que mudam o mundo em área | não | sim | sim |
+| Comandos do servidor, backup, reinício | não | não | sim |
+| Comandos no PC (`permitir_pc=true`) | não | não | sim, com "sim" |
 
-Se o `java` não for encontrado, defina a variável `JAVA_EXE` com o caminho do `java.exe` usado pelo servidor.
+- As regras são conferidas pelo programa a partir do UUID informado pelo servidor, nunca pelo modelo.
+- Comandos no PC, reinício e comandos fora de uma pequena lista inofensiva mostram o texto exato e só rodam com o **sim** do dono.
+- **Com `online-mode=false` o nome não prova identidade.** Nesse caso o dono no chat vale como jogador comum; use a janela do cérebro, ou, por sua conta e risco, `admin_sem_conta_original=true` (nunca libera o PC pelo chat).
+- A janela do cérebro fala como dono: digite o pedido e, quando pedido, `sim`.
 
-### Trazer a memória do agente antigo
+## Configuração
 
-Antes de ligar o cérebro, copie `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt` para `C:\claude-npc\estado\` (crie a pasta). No mesmo PC, a conversa antiga é retomada. Se ela não existir mais, o cérebro abre outra usando o histórico e as notas, e guarda o id antigo em `agente-sessao.txt.bak`.
+- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`.
+- `companheiro.properties` (cérebro): comentado no próprio arquivo de exemplo.
+- Reinício pelo jogo precisa de `iniciar_servidor=` apontando para o script que liga o servidor.
 
-A conversa retomada lembra que antes podia mandar comandos, mas agora não consegue mais: as ferramentas são limitadas a cada vez que o programa abre.
+## Memória
 
-## Uso
+Em `estado/`: `agente-sessao*.txt` (conversa), `agente-notas*.md` (anotações) e `agente-historico.txt` (chat). Os arquivos com `-dono` são da conversa do dono. Para esquecer, feche o cérebro e apague-os.
 
-- Chame pelo nome no chat: `claude` ou `claud` (palavra inteira).
-- `/claudenpc aparecer` coloca (ou traz) o NPC onde você está. `/claudenpc sumir` remove. `/claudenpc status` mostra onde ele está e se o cérebro está conectado. Só OP.
-- O NPC volta sozinho depois de reiniciar o servidor, até você usar `sumir`.
-- Para desligar o Claude, feche a janela do cérebro. O NPC fica parado e mudo. Depois de reiniciar o PC, abra o `.bat` de novo.
+## Privacidade e segurança
 
-## Como fazer ele esquecer
+- Todo o chat vai para o histórico local, e parte dele é enviada ao Claude quando alguém chama o NPC.
+- O agente não tem ferramentas de arquivo nem de terminal do Claude Code, nem conectores seus. A leitura de páginas recusa endereços da rede local.
+- Não compartilhe `config/companheiro/token.txt` nem a sua chave.
 
-Feche o cérebro e apague em `estado\`:
+## Compilar
 
-- `agente-sessao.txt`: a conversa;
-- `agente-notas.md`: as anotações sobre jogadores e servidor;
-- `agente-historico.txt`: as últimas 300 linhas do chat.
+```
+./gradlew build dist
+```
 
-Para esquecer tudo, apague os três (e o `agente-sessao.txt.bak`, se houver). As notas podem ser editadas à mão. Isso não apaga as conversas que o próprio Claude Code guarda em `%USERPROFILE%\.claude\projects`.
+No Windows, `gradlew.bat build dist`. Na primeira vez o `gradlew` baixa o Gradle e, se precisar, um JDK 21. O resultado fica em `dist/`. `testes/BotDeTeste.java` é um jogador mínimo para testar o chat sem cliente gráfico (servidor com `online-mode=false`).
 
-## Ajustes (`cerebro.properties`)
+## Licença
 
-`modelo` (padrão `sonnet`), `esforco` (`low`), `maximo_por_janela` (8), `janela_minutos` (5), `intervalo_segundos` (5), `claude` (caminho do `claude.exe`, só se não for achado). O gasto sai do limite da sua conta do Claude.
+Copyright (C) 2026 felipemslima.
 
-## Coisas a saber
+Software livre sob a [GNU General Public License](LICENSE), versão 3 ou (à sua escolha) qualquer versão posterior. Versões modificadas que forem distribuídas também precisam ter o código aberto sob a GPL. Sem garantia de qualquer tipo.
 
-- O NPC fica em **modo criativo** por padrão. Com `modo=sobrevivencia` em `config\claude-npc\config.properties`, ele toma dano, morre e renasce.
-- Não precisa do Carpet e convive com ele. O corpo foi escrito a partir das APIs do Minecraft, sem código do Carpet.
-- Para o jogo ele é um jogador: aparece na lista, ocupa uma vaga, mantém a área carregada (Pokémon podem surgir perto) e **conta para dormir**. Se a noite não passar, ajuste `/gamerule playersSleepingPercentage` ou use `/claudenpc sumir`.
-- Se existir uma conta original chamada "Claude" e o servidor estiver em `online-mode=true`, o NPC pode usar a skin dela.
-- Se o Carpet estiver instalado, quem usa `/player` pode mandar o NPC agir, mas não removê-lo.
-- Todo o chat vai para o `agente-historico.txt` e parte dele é enviada ao Claude quando alguém o chama.
-- Não compartilhe `config\claude-npc\token.txt`.
-- A porta padrão é 25590; para mudar, edite `config\claude-npc\config.properties` e reinicie servidor e cérebro.
-
-## Como o isolamento é garantido
-
-O cérebro abre o `claude` com `--restricted --safe-mode --tools WebSearch,WebFetch --strict-mcp-config --disallowedTools mcp__* --permission-mode dontAsk --permission-prompts none`. Além disso, ele confere a lista de ferramentas que o Claude Code informa ao iniciar e **recusa a resposta** se aparecer qualquer outra ou algum servidor MCP. Variáveis como `ANTHROPIC_API_KEY` são removidas, para usar só o login.
-
-## Voltar atrás
-
-Desligue tudo, tire `claude-npc-mod-0.1.0.jar` de `mods` e volte a abrir o `agente-chat.ps1`.
-
-## Desenvolvimento
-
-- `./g.sh build dist` compila, roda os testes e junta tudo em `dist/` (Git Bash). `g.sh` usa um JDK 21 e um Gradle 8.14 descompactados em `ferramentas/`.
-- `mod/`: o mod. `cerebro/`: o programa. `testes/BotDeTeste.java`: jogador mínimo para testar o chat sem cliente gráfico (só com `online-mode=false`).
-- `-Dclaude-npc.debug=true` no servidor liga `/claudenpc simular <jogador> <texto>`. Não use no servidor real.
+Componentes de terceiros, com licenças compatíveis, em [licenses/](licenses/THIRD-PARTY.md).

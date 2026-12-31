@@ -2,7 +2,7 @@ plugins {
     id 'fabric-loom' version '1.10.5'
 }
 
-base { archivesName = 'claude-npc-mod' }
+base { archivesName = "${nome_tecnico}-mod" }
 
 
 dependencies {
@@ -18,4 +18,15 @@ dependencies {
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand version: project.version }
+}
+
+tasks.withType(Test).configureEach {
+    // permite o teste mandar o cabecalho Origin, como um navegador
+    systemProperty 'jdk.httpclient.allowRestrictedHeaders', 'origin'
+}
+
+tasks.named('jar') {
+    into('META-INF/licenses') {
+        from rootProject.file('LICENSE'), rootProject.file('licenses')
+    }
 }

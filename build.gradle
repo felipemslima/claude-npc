@@ -1,11 +1,12 @@
 allprojects {
-    group = 'br.claudenpc'
+    group = 'br.companheiro'
     version = versao
 }
 
 subprojects {
     repositories { mavenCentral() }
     plugins.withId('java') {
+        java.toolchain.languageVersion = JavaLanguageVersion.of(21)
         tasks.withType(JavaCompile).configureEach {
             options.encoding = 'UTF-8'
             options.release = 21
@@ -27,6 +28,8 @@ tasks.register('dist', Sync) {
     from(project(':mod').tasks.named('remapJar'))
     from(project(':cerebro').tasks.named('jar'))
     from('cerebro/scripts')
-    from('README.md')
-    preserve { include 'cerebro.properties', 'estado/**' }
+    from('README.md', 'CHANGELOG.md', 'LICENSE')
+    from('licenses') { into 'licenses' }
+    from('docs') { into 'docs' }
+    preserve { include 'companheiro.properties', 'estado/**' }
 }

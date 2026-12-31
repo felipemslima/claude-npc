@@ -1,6 +1,6 @@
 plugins { id 'java' }
 
-base { archivesName = 'claude-npc-cerebro' }
+base { archivesName = "${nome_tecnico}-cerebro" }
 
 dependencies {
     implementation 'com.google.code.gson:gson:2.11.0'
@@ -9,7 +9,13 @@ dependencies {
 
 jar {
     archiveVersion = ''
-    manifest { attributes 'Main-Class': 'br.claudenpc.cerebro.Principal' }
+    manifest { attributes 'Main-Class': 'br.companheiro.cerebro.Principal' }
     from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('jar') {
+    into('META-INF/licenses') {
+        from rootProject.file('LICENSE'), rootProject.file('licenses')
+    }
 }

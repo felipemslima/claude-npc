@@ -8,4 +8,10 @@ build/
 # segredos e memoria
 token.txt
 estado/
+companheiro.properties
 agente-*
+# atalho local (usa ferramentas/ deste PC); o publico usa ./gradlew
+g.sh
+logs/
+# baixado pelo gradlew na primeira execucao
+gradle/wrapper/gradle-wrapper.jar

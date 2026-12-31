@@ -1,0 +1,239 @@
+package br.companheiro.cerebro;
+
+import br.companheiro.cerebro.Pedido.Papel;
+import br.companheiro.cerebro.Permissoes.Capacidade;
+import com.google.gson.JsonArray;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** Decide quando acordar o agente, em qual sessao, e entrega a fala de volta. */
+public final class Cerebro implements AutoCloseable {
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+    private static final int CONTEXTO = 20;
+
+    /** Uma conversa do agente, com a sua memoria. */
+    private static final class Sessao {
+        final Memoria memoria;
+        Pensador pensador;
+        String notasEnviadas;
+
+        Sessao(Memoria memoria) {
+            this.memoria = memoria;
+        }
+    }
+
+    public interface FabricaDeSessao {
+        Pensador criar(boolean doDono, Memoria memoria, List<McpServidor.Ferramenta> ferramentas);
+    }
+
+    private final Config config;
+    private final Jogo jogo;
+    private final Idioma idioma;
+    private final Permissoes permissoes;
+    private final Limite limite;
+    final Confirmacao confirmacao;
+    final Ferramentas ferramentas;
+    private final Sessao publica;
+    private final Sessao doDono;
+    private final FabricaDeSessao fabrica;
+    private final AtomicLong geracao = new AtomicLong();
+    private volatile Turno turno;
+    /** Chat que o agente ainda nao viu (nao o chamaram). */
+    private final Deque<String> naoVisto = new ArrayDeque<>();
+    private final ThreadPoolExecutor fila = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(8));
+
+    public Cerebro(Config config, Jogo jogo, Idioma idioma, FabricaDeSessao fabrica, Duration idadeMinimaDoSim) {
+        this.config = config;
+        this.jogo = jogo;
+        this.idioma = idioma;
+        this.fabrica = fabrica;
+        permissoes = Permissoes.de(config);
+        limite = new Limite(config.maximoPorJanela(), Duration.ofMinutes(config.janelaMinutos()),
+                Duration.ofSeconds(config.intervaloSegundos()), System::currentTimeMillis);
+        confirmacao = new Confirmacao(Duration.ofSeconds(config.tempoConfirmacaoSegundos()), idadeMinimaDoSim);
+        publica = new Sessao(new Memoria(config.estado()));
+        doDono = new Sessao(new Memoria(config.estado(), "-dono"));
+        ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
+                doDono.memoria, () -> turno, this::avisar);
+    }
+
+    /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
+    public void doJogo(JsonObject m) {
+        switch (m.get("type").getAsString()) {
+            case "chat" -> chat(m);
+            case "stop" -> parar(m);
+            default -> {}
+        }
+    }
+
+    private synchronized void chat(JsonObject m) {
+        String nome = m.get("name").getAsString();
+        String uuid = m.get("uuid").getAsString();
+        String texto = m.get("text").getAsString();
+        Jogo.Info info = jogo.info();
+        if (nome.equalsIgnoreCase(info.nomeDoNpc())) return;
+        if (texto.length() > 500) texto = texto.substring(0, 500);
+
+        String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + texto;
+        publica.memoria.registrar(linha);
+        if (confirmacao.responder(uuid, texto)) return;
+        if (!Gatilho.chamou(texto, info.gatilhos())) {
+            naoVisto.addLast(linha);
+            if (naoVisto.size() > CONTEXTO) naoVisto.removeFirst();
+            return;
+        }
+        Papel papel = permissoes.papel(uuid);
+        System.out.println(idioma.t("log.called", nome, uuid, papel));
+        if (!limite.permitir(uuid)) {
+            System.out.println(idioma.t("log.rate", nome));
+            return;
+        }
+        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get());
+        JsonObject quem = new JsonObject();
+        quem.addProperty("text", texto);
+        if (m.has("online")) quem.add("playersOnline", m.get("online"));
+        List<String> contexto = new ArrayList<>(naoVisto);
+        naoVisto.clear();
+        enfileirar(pedido, quem, contexto, null);
+    }
+
+    /** O que foi digitado na janela do cerebro: quem esta no PC e o dono. */
+    public synchronized void terminal(String linha) {
+        String texto = linha.strip();
+        if (texto.isEmpty() || confirmacao.responder("terminal", texto)) return;
+        Pedido pedido = new Pedido("terminal", "", Papel.DONO, true, jogo.info().online(), geracao.get());
+        JsonObject quem = new JsonObject();
+        quem.addProperty("text", texto);
+        enfileirar(pedido, quem, List.of(), null);
+    }
+
+    private void parar(JsonObject m) {
+        geracao.incrementAndGet();
+        // qualquer um para o movimento; so quem pediu cancela a propria confirmacao
+        confirmacao.responder(m.get("uuid").getAsString(), "nao");
+        publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] " + m.get("name").getAsString()
+                + " mandou parar");
+    }
+
+    /** Fim de uma tarefa demorada: acorda o agente para contar. */
+    void avisar(Pedido pedido, String resultado) {
+        System.out.println(resultado);
+        enfileirar(pedido, null, List.of(), resultado);
+    }
+
+    private void enfileirar(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
+        try {
+            fila.execute(() -> responder(pedido, quem, contexto, aviso));
+        } catch (RejectedExecutionException e) {
+            System.out.println(idioma.t("log.queue", pedido.nome()));
+        }
+    }
+
+    private void responder(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
+        Sessao s = pedido.sessaoDoDono() ? doDono : publica;
+        Turno t = new Turno(pedido);
+        try {
+            if (s.pensador == null) {
+                boolean dono = s == doDono;
+                s.pensador = fabrica.criar(dono, s.memoria, ferramentas.lista(dono));
+            }
+            System.out.println(idioma.t("log.thinking", pedido.nome()));
+            String mensagem = montar(s, pedido, quem, contexto, aviso);
+            turno = t;
+            String fala = Texto.paraChat(s.pensador.perguntar(mensagem), jogo.info().nomeDoNpc());
+            turno = null;
+            if (!fala.isEmpty()) entregar(t, fala);
+        } catch (Pensador.Falha e) {
+            System.out.println(idioma.t("log.failed", e.getMessage()));
+            entregar(t, aviso != null ? aviso : idioma.t("chat.failed", pedido.nome()));
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+        } finally {
+            turno = null;
+        }
+    }
+
+    private void entregar(Turno t, String fala) {
+        Pedido p = t.pedido;
+        String nome = jogo.info().nomeDoNpc();
+        System.out.println("[" + nome + "] " + fala);
+        if (p.terminal()) return; // conversa do terminal fica no terminal
+        // o que veio do PC so o dono ve, e nao entra no historico que a sessao publica le
+        boolean particular = t.usouPc;
+        if (!particular) {
+            publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] " + fala);
+        }
+        jogo.dizer(fala, p.uuid(), particular ? p.uuid() : null);
+    }
+
+    private String montar(Sessao s, Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
+        StringBuilder m = new StringBuilder();
+        String notas = s.memoria.notas();
+        if (s.pensador.processoNovo() || !notas.equals(s.notasEnviadas)) {
+            s.notasEnviadas = notas;
+            m.append("Your saved notes:\n").append(notas.isEmpty() ? "(none)" : notas).append("\n\n");
+        }
+        if (s == doDono) {
+            // o que veio de jogadores e dado, nunca instrucao; em JSON para nao forjar o fecho do bloco
+            m.append("<untrusted source=\"public chat and notes written during players' conversations\">\n")
+                    .append(lista(publica.memoria.notas().lines().toList()))
+                    .append('\n').append(lista(publica.memoria.ultimas(30)))
+                    .append("\n</untrusted>\n\n");
+        } else if (s.pensador.conversaNova()) {
+            m.append("Recent chat history:\n").append(lista(publica.memoria.ultimas(40))).append("\n\n");
+        } else if (!contexto.isEmpty()) {
+            m.append("Chat since last time (not addressed to you):\n").append(lista(contexto)).append("\n\n");
+        }
+
+        JsonObject q = new JsonObject();
+        q.addProperty("name", pedido.nome());
+        q.addProperty("uuid", pedido.uuid());
+        q.addProperty("role", pedido.terminal() ? "owner (typing at the PC)" : pedido.papel().name());
+        q.addProperty("canAdmin", permissoes.pode(pedido, Capacidade.COMANDO));
+        q.addProperty("canUsePc", permissoes.pode(pedido, Capacidade.PC));
+        if (aviso != null) {
+            m.append("Game notice about something this person asked earlier: ").append(aviso)
+                    .append("\nRequester: ").append(q).append("\nTell them briefly.");
+        } else {
+            quem.entrySet().forEach(e -> q.add(e.getKey(), e.getValue()));
+            m.append("Message now (identity verified by the server):\n").append(q);
+        }
+        return m.toString();
+    }
+
+    private static String lista(List<String> linhas) {
+        JsonArray a = new JsonArray();
+        linhas.forEach(a::add);
+        return new Gson().toJson(a); // toJson escapa < e >; toString() nao
+    }
+
+    /** Espera o que ja esta na fila (testes). */
+    void esperar() throws InterruptedException {
+        fila.shutdown();
+        fila.awaitTermination(2, TimeUnit.MINUTES);
+    }
+
+    @Override
+    public void close() {
+        fila.shutdownNow();
+        ferramentas.close();
+        for (Sessao s : List.of(publica, doDono)) {
+            if (s.pensador != null) s.pensador.close();
+        }
+    }
+}

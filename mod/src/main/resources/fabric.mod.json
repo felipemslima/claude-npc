@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
-  "id": "claude-npc",
+  "id": "companheiro",
   "version": "${version}",
-  "name": "Claude NPC",
-  "description": "NPC Claude no servidor (jogador falso proprio) ligado a um programa separado. So no servidor.",
+  "name": "Companheiro NPC",
+  "description": "Server-side AI companion NPC (own fake player) driven by a separate brain program. Players install nothing.",
+  "license": "GPL-3.0-or-later",
   "environment": "*",
-  "entrypoints": { "main": ["br.claudenpc.mod.ClaudeNpcMod"] },
+  "entrypoints": { "main": ["br.companheiro.mod.CompanheiroMod"] },
   "depends": {
     "minecraft": "1.21.1",
     "fabricloader": ">=0.16.0",
