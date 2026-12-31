@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.12.1]
+
+Correções de uma revisão independente da 0.12.0.
+
+### Segurança
+- A função nova é aprovada (`sim mod`, depois do diff) **antes** de compilar; os testes já não rodam código não aprovado.
+- O build é feito numa cópia limpa do commit aprovado; qualquer arquivo mudado fora do permitido, inclusive ignorado ou em `.git`, descarta tudo.
+- Rodar o roteiro de outra pessoa com permissão de construir pede "sim"; a saída só aparece para quem rodou ou para o dono; depois de ver o PC, o dono não grava nem roda texto livre; roteiros chegam ao modelo marcados como dados.
+
+### Corrigido
+- Instalação interrompida não sobrescreve o jar de backup, e uma falha antes da troca não remove o jar bom.
+- Um segundo pedido não toma o lugar do que espera o reinício (`mod: descartar` desiste dele).
+- Cada pessoa tem a própria confirmação pendente.
+- Roteiro para quando quem pediu sai do jogo, fala no máximo 30 vezes e só trata como dele o bloco que continua igual.
+
 ## [0.12.0]
 
 ### Adicionado

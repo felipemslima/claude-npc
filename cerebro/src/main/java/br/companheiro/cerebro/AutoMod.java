@@ -12,6 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,6 +63,8 @@ final class AutoMod {
     private final Jogo jogo;
     private final Path guardado;
     private volatile Thread trabalho;
+    /** Protege o clone: a troca de ramo do trabalho e a aprovacao do instalado nao se cruzam. */
+    private final Object repositorio = new Object();
 
     AutoMod(Config config, Confirmacao confirmacao, Idioma idioma, Jogo jogo) {
         this.config = config;
@@ -74,6 +84,10 @@ final class AutoMod {
         if (!config.autoMod()) recusa = "automod.off";
         else if (!pode(p)) recusa = "automod.denied";
         else if (trabalho != null && trabalho.isAlive()) recusa = "automod.busy";
+        else if (pendente() && texto.equalsIgnoreCase("descartar")) {
+            descartarPendente(p);
+            return;
+        } else if (pendente()) recusa = "automod.pending";
         else if (config.fonteDoMod() == null || !Files.isDirectory(config.fonteDoMod().resolve(".git"))
                 || config.reinicioAutomatico() || config.iniciarServidor() == null
                 || !Files.isRegularFile(config.iniciarServidor())) {
@@ -97,6 +111,12 @@ final class AutoMod {
         trabalho.start();
     }
 
+    /** Espera o trabalho em andamento (testes). */
+    void aguardar() throws InterruptedException {
+        Thread t = trabalho;
+        if (t != null) t.join(120_000);
+    }
+
     void cancelar() {
         Thread t = trabalho;
         if (t != null) t.interrupt();
@@ -114,81 +134,116 @@ final class AutoMod {
 
     /* ---------- fazer a mudanca ---------- */
 
+    private static final int DIFF_MAXIMO = 60_000;
+    private static final Duration PRAZO_PARA_LER = Duration.ofMinutes(10);
+    /** \\uXXXX no codigo Java vale antes dos comentarios: esconderia codigo numa linha que parece texto. */
+    private static final Pattern ESCAPE_UNICODE = Pattern.compile("\\\\u+[0-9a-fA-F]{4}");
+
     private void fazer(Pedido p, String texto) throws Exception {
         Path fonte = config.fonteDoMod();
-        if (!git("status", "--porcelain").isBlank()) {
-            throw new IOException("the source folder has uncommitted changes; commit or discard them first");
-        }
-        if (git("branch", "--list", "auto-mod").isBlank()) git("branch", "auto-mod");
-        git("checkout", "-q", "auto-mod");
         String ramo = "auto-mod-" + System.currentTimeMillis();
-        git("checkout", "-q", "-b", ramo);
-        boolean pronto = false;
-        try {
-            String gitAntes = estadoDoGit();
-            String ignoradosAntes = ignorados();
-            String resumo = editar(texto);
-            if (!gitAntes.equals(estadoDoGit())) throw new IOException("the session touched .git; discarded");
-            if (!ignoradosAntes.equals(ignorados())) {
-                throw new IOException("the session created files hidden from git; look at the source folder");
+        synchronized (repositorio) {
+            if (!git("status", "--porcelain").isBlank()) {
+                throw new IOException("the source folder has uncommitted changes; commit or discard them first");
             }
-            List<String> arquivos = mudados(fonte);
+            if (git("branch", "--list", "auto-mod").isBlank()) git("branch", "auto-mod");
+            git("checkout", "-q", "auto-mod");
+            git("checkout", "-q", "-b", ramo);
+        }
+        Path jar = null;
+        try {
+            // foto de tudo, inclusive .git e o que o git ignora: so conta o que a sessao mudou
+            Map<String, String> antes = foto(fonte);
+            String resumo = editar(texto);
+            List<String> arquivos = mudados(fonte, antes, foto(fonte));
             git("add", "-A");
-            String diff = git("diff", "--cached");
+            String diff = visivel(git("diff", "--cached", "--text", "--no-ext-diff", "--no-textconv", "--no-color")
+                    .lines().filter(l -> !l.startsWith("warning: ")).collect(Collectors.joining("\n")));
             Files.createDirectories(guardado);
             Files.writeString(guardado.resolve("ultima.diff"), diff);
-            System.out.println(diff.length() > 20_000 ? diff.substring(0, 20_000) + "\n[...]" : diff);
-            String numeros = git("diff", "--cached", "--shortstat").strip();
+            System.out.println(diff);
+            if (diff.length() > DIFF_MAXIMO) throw new IOException("the change is too big to review");
+            if (diff.lines().filter(l -> l.startsWith("+")).anyMatch(l -> ESCAPE_UNICODE.matcher(l).find())) {
+                throw new IOException("the new code uses \\u escapes, which can hide code; discarded");
+            }
             commit("auto-mod: " + curto(texto, 60));
-            dizer(p, idioma.t("automod.building"));
-            Path jar = compilar();
-            String alerta = diff.lines().filter(l -> l.startsWith("+")).anyMatch(l -> SENSIVEL.matcher(l).find())
-                    ? " " + idioma.t("automod.sensitive") : "";
-            String nomes = String.join(", ", arquivos.stream().map(a -> a.substring(a.lastIndexOf('/') + 1)).toList());
-            String pergunta = idioma.t("automod.confirm", curto(resumo, 300), curto(nomes, 200), numeros, alerta,
-                    config.tempoConfirmacaoSegundos());
-            if (!confirmacao.perguntar(p.chave(), () -> dizer(p, pergunta))) {
+            if (!aprovado(p, resumo, arquivos, diff)) {
                 dizer(p, idioma.t("automod.refused", ramo));
                 return;
             }
-            guardarPendente(jar, ramo);
-            pronto = true;
-            dizer(p, idioma.t("automod.ready"));
+            dizer(p, idioma.t("automod.building"));
+            jar = compilar(ramo);
         } finally {
             boolean interrompido = Thread.interrupted();
-            // o que sobrou fica no ramo de trabalho, para olhar depois; a pasta volta limpa
-            if (!git("status", "--porcelain").isBlank()) {
-                git("add", "-A");
-                commit("auto-mod: discarded attempt");
+            synchronized (repositorio) {
+                // o que sobrou fica no ramo de trabalho, para olhar depois; a pasta volta limpa
+                if (!git("status", "--porcelain").isBlank()) {
+                    git("add", "-A");
+                    commit("auto-mod: discarded attempt");
+                }
+                git("checkout", "-q", "auto-mod");
             }
-            git("checkout", "-q", "auto-mod");
-            if (!pronto) System.out.println(idioma.t("automod.kept", ramo));
+            if (jar == null) System.out.println(idioma.t("automod.kept", ramo));
             if (interrompido) Thread.currentThread().interrupt();
         }
+        guardarPendente(jar, ramo);
+        dizer(p, idioma.t("automod.ready"));
     }
 
-    private String estadoDoGit() throws IOException {
-        Path g = config.fonteDoMod().resolve(".git");
-        StringBuilder s = new StringBuilder(Files.readString(g.resolve("config")));
-        if (Files.isDirectory(g.resolve("hooks"))) {
-            try (var l = Files.list(g.resolve("hooks"))) {
-                l.sorted().forEach(f -> s.append(f.getFileName()).append(f.toFile().length()));
+    /** Mostra o diff inteiro e so entao pergunta: nada do codigo novo roda antes do "sim mod". */
+    private boolean aprovado(Pedido p, String resumo, List<String> arquivos, String diff) {
+        List<String> linhas = diff.lines().toList();
+        boolean cabe = linhas.size() <= 60 && diff.length() <= 4000 && linhas.stream().allMatch(l -> l.length() <= 230);
+        // diff que nao cabe no chat so se aprova no PC, onde ele aparece inteiro
+        boolean noTerminal = p.terminal() || !cabe;
+        String alerta = linhas.stream().filter(l -> l.startsWith("+")).anyMatch(l -> SENSIVEL.matcher(l).find())
+                ? " " + idioma.t("automod.sensitive") : "";
+        String nomes = String.join(", ", arquivos.stream().map(a -> a.substring(a.lastIndexOf('/') + 1)).toList());
+        long minutos = Math.max(PRAZO_PARA_LER.toSeconds(), config.tempoConfirmacaoSegundos()) / 60;
+        String pergunta = idioma.t(noTerminal && !p.terminal() ? "automod.confirm_pc" : "automod.confirm",
+                curto(resumo, 300), curto(nomes, 200), alerta, minutos);
+        return confirmacao.perguntar(Confirmacao.VAGA_DO_MOD + (noTerminal ? "terminal" : p.chave()), () -> {
+            if (!noTerminal) linhas.forEach(l -> jogo.dizer(l.isBlank() ? "." : l, p.uuid(), p.uuid()));
+            dizer(p, pergunta);
+        }, Duration.ofSeconds(minutos * 60));
+    }
+
+    /** Caracteres de controle e de direcao do texto apareceriam errados na revisao. */
+    static String visivel(String s) {
+        StringBuilder r = new StringBuilder(s.length());
+        s.codePoints().forEach(c -> {
+            int tipo = Character.getType(c);
+            if (c == '\n') r.append('\n');
+            else if (c == '\t') r.append("    ");
+            else if (c == '\r') return;
+            else if (tipo == Character.CONTROL || tipo == Character.FORMAT || c == '§') {
+                r.append(String.format("<U+%04X>", c));
+            } else r.appendCodePoint(c);
+        });
+        return r.toString();
+    }
+
+    private static Map<String, String> foto(Path raiz) throws IOException {
+        Map<String, String> m = new HashMap<>();
+        try (var tudo = Files.walk(raiz)) {
+            for (Path f : (Iterable<Path>) tudo::iterator) {
+                var a = Files.readAttributes(f, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (a.isDirectory()) continue;
+                m.put(raiz.relativize(f).toString().replace('\\', '/'),
+                        a.size() + " " + a.lastModifiedTime() + (a.isRegularFile() ? "" : " link"));
             }
         }
-        return s.toString();
+        return m;
     }
 
-    private String ignorados() throws Exception {
-        return git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory");
-    }
-
-    /** Tudo o que a sessao mudou tem de estar no lugar permitido; senao nada e compilado. */
-    private List<String> mudados(Path fonte) throws Exception {
-        String saida = git("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames");
+    /** Tudo o que a sessao mudou tem de estar no lugar permitido; senao nada vai adiante. */
+    private static List<String> mudados(Path fonte, Map<String, String> antes, Map<String, String> depois)
+            throws IOException {
+        Set<String> caminhos = new TreeSet<>(antes.keySet());
+        caminhos.addAll(depois.keySet());
         List<String> arquivos = new ArrayList<>();
-        for (String item : saida.split("\0")) {
-            if (item.length() < 4) continue;
-            String caminho = item.substring(3);
+        for (String caminho : caminhos) {
+            if (Objects.equals(antes.get(caminho), depois.get(caminho))) continue;
             if (!permitido(caminho) || Files.exists(fonte.resolve(caminho), LinkOption.NOFOLLOW_LINKS)
                     && !Files.isRegularFile(fonte.resolve(caminho), LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("the change touches a file it may not: " + caminho);
@@ -237,8 +292,11 @@ final class AutoMod {
         throw new IOException("claude gave no result: " + curto(saida, 300));
     }
 
-    private Path compilar() throws Exception {
-        Path fonte = config.fonteDoMod();
+    /** Numa copia limpa do ramo aprovado: so entra o que esta no commit que a pessoa viu. */
+    private Path compilar(String ramo) throws Exception {
+        Path fonte = guardado.resolve("compilar");
+        apagarPasta(fonte);
+        git("clone", "-q", "--no-hardlinks", "--branch", ramo, ".", fonte.toAbsolutePath().toString());
         List<String> comando = new ArrayList<>(Computador.windows()
                 ? List.of("cmd.exe", "/c", ".\\gradlew.bat") : List.of("sh", "gradlew"));
         comando.addAll(List.of(":mod:clean", ":mod:build", "--no-daemon", "--console=plain", "-q"));
@@ -251,8 +309,25 @@ final class AutoMod {
         });
         rodar(pb, "", config.tempoAutoModSegundos(), System.out::println);
         try (var arquivos = Files.list(fonte.resolve("mod/build/libs"))) {
-            return arquivos.filter(f -> f.getFileName().toString().matches("companheiro-mod-[0-9.]+\\.jar"))
+            Path jar = arquivos.filter(f -> f.getFileName().toString().matches("companheiro-mod-[0-9.]+\\.jar"))
                     .findFirst().orElseThrow(() -> new IOException("the build produced no jar"));
+            Path destino = guardado.resolve("pendente").resolve(jar.getFileName());
+            Files.createDirectories(destino.getParent());
+            return Files.copy(jar, destino, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            apagarPasta(fonte);
+        }
+    }
+
+    private static void apagarPasta(Path pasta) {
+        if (!Files.isDirectory(pasta, LinkOption.NOFOLLOW_LINKS)) return;
+        try (var tudo = Files.walk(pasta)) {
+            for (Path f : tudo.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                f.toFile().setWritable(true); // os objetos do git vem so para leitura
+                f.toFile().delete();
+            }
+        } catch (IOException e) {
+            System.out.println(e.getMessage());
         }
     }
 
@@ -319,13 +394,38 @@ final class AutoMod {
         return Files.isRegularFile(marcaDoPendente());
     }
 
-    private void guardarPendente(Path jar, String ramo) throws IOException {
-        Path destino = guardado.resolve("pendente").resolve(jar.getFileName());
-        Files.createDirectories(destino.getParent());
-        Files.copy(jar, destino, StandardCopyOption.REPLACE_EXISTING);
+    /** A troca de jar comecou e nao foi aprovada: antes de qualquer coisa, volta o anterior. */
+    boolean interrompido() {
+        try {
+            return pendente() && "instalando".equals(lerPendente().getProperty("estado"));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void descartarPendente(Pedido p) {
+        if (interrompido()) {
+            dizer(p, idioma.t("automod.pending"));
+            return;
+        }
+        try {
+            Files.delete(marcaDoPendente());
+            dizer(p, idioma.t("automod.discarded"));
+        } catch (IOException e) {
+            dizer(p, idioma.t("automod.failed", e.getMessage()));
+        }
+    }
+
+    void guardarPendente(Path jar, String ramo) throws IOException {
         Properties p = new Properties();
         p.setProperty("jar", jar.getFileName().toString());
         p.setProperty("ramo", ramo);
+        p.setProperty("estado", "pronto");
+        gravarPendente(p);
+    }
+
+    private void gravarPendente(Properties p) throws IOException {
+        Files.createDirectories(guardado);
         try (var s = Files.newBufferedWriter(marcaDoPendente())) {
             p.store(s, null);
         }
@@ -347,10 +447,10 @@ final class AutoMod {
     }
 
     /** O jar aberto por um servidor que ainda esta saindo demora a soltar. */
-    private static void mover(Path de, Path para) throws IOException, InterruptedException {
+    private static void apagar(Path arquivo) throws IOException, InterruptedException {
         for (int i = 0; ; i++) {
             try {
-                Files.move(de, para, StandardCopyOption.REPLACE_EXISTING);
+                Files.delete(arquivo);
                 return;
             } catch (IOException e) {
                 if (i >= 60) throw e;
@@ -359,24 +459,38 @@ final class AutoMod {
         }
     }
 
-    /** Com o servidor parado: guarda o jar atual e poe o novo. */
+    /** Com o servidor parado: guarda uma copia do jar atual e so entao poe o novo. */
     void instalar() throws IOException, InterruptedException {
         Properties p = lerPendente();
+        if ("instalando".equals(p.getProperty("estado"))) {
+            throw new IOException("the previous install did not finish"); // o backup bom nao se toca
+        }
         Path mods = config.servidor().resolve("mods");
+        Path novo = guardado.resolve("pendente").resolve(p.getProperty("jar"));
+        List<Path> atuais = jarsDoMod(mods);
+        if (atuais.isEmpty()) throw new IOException("the current mod jar was not found in the mods folder");
+        if (!Files.isRegularFile(novo)) throw new IOException("the new jar is gone");
         Path anterior = guardado.resolve("anterior");
         Files.createDirectories(anterior);
         for (Path velho : jarsDoMod(anterior)) Files.delete(velho);
-        List<Path> atuais = jarsDoMod(mods);
-        if (atuais.isEmpty()) throw new IOException("the current mod jar was not found in the mods folder");
-        for (Path atual : atuais) mover(atual, anterior.resolve(atual.getFileName()));
-        Files.copy(guardado.resolve("pendente").resolve(p.getProperty("jar")), mods.resolve(p.getProperty("jar")));
+        for (Path atual : atuais) Files.copy(atual, anterior.resolve(atual.getFileName()));
+        p.setProperty("estado", "instalando");
+        gravarPendente(p);
+        for (Path atual : atuais) apagar(atual);
+        Files.copy(novo, mods.resolve(p.getProperty("jar")));
     }
 
+    /** Desfaz uma troca. Se a troca nem comecou, a pasta mods nao e tocada. */
     void voltarAtras() throws IOException, InterruptedException {
-        Path mods = config.servidor().resolve("mods");
-        for (Path novo : jarsDoMod(mods)) mover(novo, guardado.resolve("falhou.jar"));
-        for (Path velho : jarsDoMod(guardado.resolve("anterior"))) {
-            Files.copy(velho, mods.resolve(velho.getFileName()));
+        if (interrompido()) {
+            Path mods = config.servidor().resolve("mods");
+            List<Path> velhos = jarsDoMod(guardado.resolve("anterior"));
+            if (velhos.isEmpty()) throw new IOException("the backup jar is missing; mods folder left as it is");
+            for (Path novo : jarsDoMod(mods)) {
+                Files.copy(novo, guardado.resolve("falhou.jar"), StandardCopyOption.REPLACE_EXISTING);
+                apagar(novo);
+            }
+            for (Path velho : velhos) Files.copy(velho, mods.resolve(velho.getFileName()));
         }
         Files.deleteIfExists(marcaDoPendente());
     }
@@ -386,7 +500,14 @@ final class AutoMod {
         try {
             String ramo = lerPendente().getProperty("ramo");
             Files.delete(marcaDoPendente());
-            git("merge", "-q", "--ff-only", ramo);
+            synchronized (repositorio) {
+                if (git("branch", "--show-current").strip().equals("auto-mod")) {
+                    git("merge", "-q", "--ff-only", ramo);
+                } else {
+                    git("merge-base", "--is-ancestor", "auto-mod", ramo);
+                    git("branch", "-f", "auto-mod", ramo);
+                }
+            }
         } catch (Exception e) {
             System.out.println(idioma.t("automod.failed", e.getMessage()));
         }

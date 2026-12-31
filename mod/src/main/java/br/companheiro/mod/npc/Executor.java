@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +63,9 @@ public final class Executor {
     private Movimento.Fim fimEsperado;
     private final StringBuilder saida = new StringBuilder();
     private final List<Construtor.Colocado> colocados = new ArrayList<>();
-    private final Set<BlockPos> meus = new HashSet<>();
+    /** O que este roteiro pos, e qual bloco: se trocaram, deixa de ser dele. */
+    private final Map<BlockPos, net.minecraft.world.level.block.Block> meus = new java.util.HashMap<>();
+    private int falas;
     private boolean ultimoOk = true;
     private String ultimaMensagem = "no script has run yet";
 
@@ -106,6 +107,7 @@ public final class Executor {
         fimEsperado = null;
         colocados.clear();
         meus.clear();
+        falas = 0;
         return tarefa = movimento.novoNumero();
     }
 
@@ -119,6 +121,9 @@ public final class Executor {
     public Movimento.Fim tick(MinecraftServer server, NpcJogador corpo, BiConsumer<String, ServerPlayer> dizer) {
         if (roteiro == null) return null;
         if (corpo == null || corpo.morreu() || corpo.serverLevel() != mundo) return encerrar(false, "gone");
+        if (!autor.equals("terminal") && server.getPlayerList().getPlayerByName(autor) == null) {
+            return falhar("the player who asked for this left the game", corpo);
+        }
         if (++duracao > DURACAO_MAXIMA) return falhar("time limit (10 minutes) reached", corpo);
         long comeco = System.nanoTime();
         try {
@@ -270,6 +275,7 @@ public final class Executor {
             case "say" -> {
                 exigir("move");
                 if (duracao - ultimaFala < 40) throw new IllegalStateException("say: wait 2 seconds between messages");
+                if (++falas > 30) throw new IllegalStateException("say: this script already spoke 30 times");
                 ultimaFala = duracao;
                 String t = texto(a, 0).replaceAll("[\\p{Cntrl}§]", " ");
                 dizer.accept(t.length() > 200 ? t.substring(0, 200) : t, null);
@@ -300,7 +306,7 @@ public final class Executor {
                 if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, p)) {
                     throw new IllegalStateException("this block is protected");
                 }
-                trabalhar(trabalho.quebrarEm(corpo, p, meus.contains(p)));
+                trabalhar(trabalho.quebrarEm(corpo, p, mundo.getBlockState(p).is(meus.get(p))));
                 return r();
             }
             case "gather" -> {
@@ -379,7 +385,7 @@ public final class Executor {
                     new Construtor.Peca(p, estado));
             if (c == null) return r(false, "no room there, or it is protected");
             colocados.add(c);
-            meus.add(p);
+            meus.put(p, estado.getBlock());
             return r(true);
         });
     }
