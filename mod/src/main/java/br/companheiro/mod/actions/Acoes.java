@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 
 /**
  * O que o cerebro pode pedir ao jogo. Tudo roda na thread do servidor. Quem decide se o
@@ -58,6 +59,9 @@ public final class Acoes {
     }
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build").contains(acao)) {
+            npc.trabalho.parar(npc.corpo(server));
+        }
         return switch (acao) {
             case "status" -> status(server);
             case "look" -> olhar(server, args);
@@ -71,6 +75,7 @@ public final class Acoes {
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
+            case "gather", "give_items", "chest" -> trabalhar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -277,6 +282,47 @@ public final class Acoes {
         JsonObject dados = new JsonObject();
         dados.addProperty("task", tarefa);
         return new Resultado(true, "moving (task " + tarefa + "); you will not be told unless it fails", dados);
+    }
+
+    /** gather, give_items e chest. "by" e quem pediu. */
+    private Resultado trabalhar(MinecraftServer server, String acao, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
+        String item = args.has("item") ? args.get("item").getAsString() : null;
+        int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
+        try {
+            npc.movimento.parar(corpo, "cancelled");
+            int tarefa;
+            if (acao.equals("gather")) {
+                String que = args.has("what") ? args.get("what").getAsString() : "looking";
+                UUID para = quem != null && args.has("give") && args.get("give").getAsBoolean()
+                        ? quem.getUUID() : null;
+                tarefa = switch (que) {
+                    case "tree" -> npc.trabalho.cortarArvore(corpo, quem, para);
+                    case "looking" -> npc.trabalho.quebrarOlhado(corpo, quem, para);
+                    case "items" -> npc.trabalho.recolherItens(corpo);
+                    default -> npc.trabalho.coletar(corpo, que, quantos, para);
+                };
+            } else if (acao.equals("give_items")) {
+                ServerPlayer alvo = jogador(server, args);
+                if (alvo == null) return Resultado.erro("player not found");
+                tarefa = npc.trabalho.entregarItens(corpo, alvo.getUUID(), item, quantos);
+            } else if (args.has("action") && args.get("action").getAsString().equals("store")) {
+                tarefa = npc.trabalho.guardar(corpo, quem, item, quantos);
+            } else {
+                UUID para = quem != null && args.has("give") && args.get("give").getAsBoolean()
+                        ? quem.getUUID() : null;
+                tarefa = npc.trabalho.pegarDoBau(corpo, quem, item, quantos, para);
+            }
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "working (task " + tarefa + "); the player is told when it ends", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
     }
 
     private Resultado status(MinecraftServer server) {

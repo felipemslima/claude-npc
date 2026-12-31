@@ -95,6 +95,17 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONSTRUIR, this::construir));
         f.add(criar("undo_build", "Remove the last thing you built (times: how many builds).", "times:number?",
                 Capacidade.CONSTRUIR, this::desfazer));
+        f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
+                + "looks at), items (dropped on the ground) or a natural block id such as dirt. give: hand the "
+                + "result to the requester.", "what:string count:number? give:boolean?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("gather", t, a)));
+        f.add(criar("give_items", "Walk to a player and hand over items you really have. item: minecraft id, "
+                + "omit for everything.", "player:string? item:string? count:number?",
+                Capacidade.CONSTRUIR, this::entregarItens));
+        f.add(criar("chest", "Use the chest the requester looks at, or the nearest one. action: store or "
+                + "take. give: hand what you took to the requester.",
+                "action:string item:string? count:number? give:boolean?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
@@ -187,6 +198,17 @@ public final class Ferramentas implements AutoCloseable {
         a.remove("by");
         if (!t.pedido.terminal() && t.pedido.papel() != Pedido.Papel.DONO) a.addProperty("by", t.pedido.nome());
         return pedir("undo_build", a);
+    }
+
+    private String trabalhar(String acao, Turno t, JsonObject a) throws Exception {
+        if (!t.pedido.terminal()) a.addProperty("by", t.pedido.nome());
+        else a.remove("by");
+        return mover(acao, t.pedido, a);
+    }
+
+    private String entregarItens(Turno t, JsonObject a) throws Exception {
+        escolherAlvo(t.pedido, a);
+        return mover("give_items", t.pedido, a);
     }
 
     private String pararDeAndar(Turno t, JsonObject a) throws Exception {
