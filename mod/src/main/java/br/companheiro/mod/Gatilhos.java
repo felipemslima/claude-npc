@@ -15,6 +15,14 @@ public final class Gatilhos {
                 + ")\\s*[.!]*\\s*$");
     }
 
+    // por voz o nome pode sair errado ou nem ser dito; parar a mais nao faz mal a ninguem
+    private static final Pattern PARAR_FALADO = Pattern.compile(
+            "(?iU)^\\W*(?:\\p{L}+\\W+)?(?:pare|parar|stop)(?:\\W+(?:agora|aí|claude))?\\W*$");
+
+    public boolean mandouPararPorVoz(String texto) {
+        return mandouParar(texto) || texto != null && PARAR_FALADO.matcher(texto).matches();
+    }
+
     public boolean mandouParar(String texto) {
         return texto != null && parar.matcher(texto).matches();
     }

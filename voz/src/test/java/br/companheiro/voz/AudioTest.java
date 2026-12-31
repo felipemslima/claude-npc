@@ -1,0 +1,51 @@
+package br.companheiro.voz;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class AudioTest {
+    @Test
+    void silencioECliqueNaoViramPedido() {
+        assertFalse(Audio.temFala(new byte[Audio.TAXA * 2]));
+        byte[] curto = new byte[1000];
+        Arrays.fill(curto, (byte) 60);
+        assertFalse(Audio.temFala(curto));
+        byte[] alto = new byte[Audio.TAXA * 2];
+        Arrays.fill(alto, (byte) 60);
+        assertTrue(Audio.temFala(alto));
+        assertEquals("", Audio.limpar(" [Música]  (risos) "));
+        assertEquals("", Audio.limpar("Obrigado por assistir!"));
+        assertEquals("obrigado pela ajuda", Audio.limpar("obrigado pela ajuda\n"));
+        assertEquals("me segue", Audio.limpar(" me\nsegue [BLANK_AUDIO] "));
+        assertEquals(FalaPayload.MAXIMO, Audio.limpar("a ".repeat(400)).length());
+    }
+
+    /** Ponta a ponta com o whisper de verdade, quando VOZ_PASTA e VOZ_WAVS estao definidas. */
+    @Test
+    void transcreveFalaSintetizada() throws Exception {
+        String pasta = System.getenv("VOZ_PASTA");
+        String wavs = System.getenv("VOZ_WAVS");
+        assumeTrue(pasta != null && wavs != null, "sem whisper instalado");
+        Transcritor t = new Transcritor(Path.of(pasta), "pt", 4, true, "Pare. Pare. Siga-me. Pikachu, Charizard.");
+        assertTrue(t.instalado());
+        for (String nome : new String[]{"a", "b", "c", "d", "e"}) {
+            byte[] arquivo = Files.readAllBytes(Path.of(wavs, nome + ".wav"));
+            int dados = 12;
+            while (!new String(arquivo, dados, 4).equals("data")) {
+                dados += 8 + (arquivo[dados + 4] & 0xff) + ((arquivo[dados + 5] & 0xff) << 8);
+            }
+            byte[] pcm = Arrays.copyOfRange(arquivo, dados + 8, arquivo.length);
+            assertTrue(Audio.temFala(pcm), nome);
+            long antes = System.currentTimeMillis();
+            String texto = t.transcrever(pcm);
+            System.out.println("VOZ " + nome + " " + (System.currentTimeMillis() - antes) + "ms: " + texto);
+            assertFalse(texto.isEmpty(), nome);
+        }
+    }
+}

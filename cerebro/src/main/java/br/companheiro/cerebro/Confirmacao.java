@@ -78,6 +78,10 @@ public final class Confirmacao {
         return false;
     }
 
+    public synchronized boolean esperando(String chave) {
+        return pendentes.containsKey(chave);
+    }
+
     public synchronized void cancelar() {
         pendentes.values().forEach(p -> p.resposta().complete(false));
     }

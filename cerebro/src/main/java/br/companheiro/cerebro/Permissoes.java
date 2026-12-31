@@ -63,7 +63,7 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
             });
             case COMANDO, BACKUP -> dono;
             case REINICIAR -> podeReiniciar(p);
-            case PC -> permitirPc && (p.terminal() || (dono && p.online()));
+            case PC -> permitirPc && !p.voz() && (p.terminal() || (dono && p.online()));
         };
     }
 }

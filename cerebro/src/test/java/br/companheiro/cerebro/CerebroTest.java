@@ -131,6 +131,15 @@ class CerebroTest {
             cerebro.doJogo(m);
         }
 
+        void voz(String nome, String uuid, String texto) {
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "voice");
+            m.addProperty("name", nome);
+            m.addProperty("uuid", uuid);
+            m.addProperty("text", texto);
+            cerebro.doJogo(m);
+        }
+
         void chat(String nome, String uuid, String texto) {
             JsonObject m = new JsonObject();
             m.addProperty("type", "chat");
@@ -423,6 +432,23 @@ class CerebroTest {
         c.cerebro.esperar();
         assertEquals(List.of("publica"), c.donos);
         assertTrue(c.jogo.acoes.isEmpty());
+    }
+
+    @Test
+    void porVozNaoPrecisaDoNomeEComandoSoRodaComSimDigitado(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("tempo_confirmacao_segundos", "10"));
+        c.chamar = "server_command {\"command\":\"time set day\"}";
+        c.voz("Dono", DONO, "faz ficar de dia");
+        ate(() -> c.jogo.ditos.stream().anyMatch(d -> d.contains("time set day")));
+        c.voz("Dono", DONO, "sim");
+        Thread.sleep(200);
+        assertTrue(c.jogo.acoes.isEmpty(), "sim por voz nao aprova");
+        c.chat("Dono", DONO, "sim");
+        c.cerebro.esperar();
+        assertEquals(List.of("command {\"command\":\"time set day\"}"), c.jogo.acoes);
+        assertEquals(1, c.donos.size(), "uma so sessao");
+        assertNotEquals("dono", c.donos.get(0), "voz nunca usa a sessao que tem o PC");
+        assertFalse(c.agentes.get(0).ferramentas.stream().anyMatch(f -> f.nome().startsWith("pc_")), "sem o PC");
     }
 
     @Test

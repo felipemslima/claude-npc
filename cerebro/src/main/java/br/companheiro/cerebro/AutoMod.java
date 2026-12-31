@@ -76,7 +76,7 @@ final class AutoMod {
 
     /** A mesma prova exigida para o PC: o terminal, ou o dono com conta conferida. */
     static boolean pode(Pedido p) {
-        return p.terminal() || (p.online() && p.papel() == Papel.DONO);
+        return !p.voz() && (p.terminal() || (p.online() && p.papel() == Papel.DONO));
     }
 
     synchronized void pedir(Pedido p, String texto) {

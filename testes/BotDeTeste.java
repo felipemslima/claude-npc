@@ -42,6 +42,8 @@ public class BotDeTeste {
                     if (l.equals("sair")) System.exit(0);
                     System.out.println("EU: " + l);
                     if (l.equals("!usar")) { enviar(0x39, d -> { varint(d, 0); varint(d, 1); d.writeFloat(0); d.writeFloat(0); }); continue; }
+                    // como o mod de voz: pacote companheiro:fala com o texto
+                    if (l.startsWith("!voz ")) { enviar(0x12, d -> { texto(d, "companheiro:fala"); texto(d, l.substring(5)); }); continue; }
                     if (l.equals("!renascer")) { enviar(0x09, d -> varint(d, 0)); continue; }
                     if (l.startsWith("/")) { enviar(0x04, d -> texto(d, l.substring(1))); continue; }
                     enviar(0x06, d -> { texto(d, l); d.writeLong(System.currentTimeMillis()); d.writeLong(0);

@@ -594,10 +594,12 @@ public final class Ferramentas implements AutoCloseable {
 
     private boolean confirmar(Pedido p, String mensagem) {
         // decisao do dono: o dono (no jogo, online, ou no terminal) manda e o NPC faz, sem pedir "sim"
-        if (p.terminal() || (p.online() && p.papel() == Pedido.Papel.DONO)) return true;
+        // por voz nem o dono escapa: a fala pode ter sido mal entendida
+        if (p.terminal() || (!p.voz() && p.online() && p.papel() == Pedido.Papel.DONO)) return true;
+        String pergunta = p.voz() ? mensagem + " " + idioma.t("voice.type_it") : mensagem;
         boolean sim = confirmacao.perguntar(p.chave(), () -> {
-            System.out.println(mensagem);
-            if (!p.terminal()) jogo.dizer(mensagem, p.uuid(), p.uuid());
+            System.out.println(pergunta);
+            if (!p.terminal()) jogo.dizer(pergunta, p.uuid(), p.uuid());
         });
         conferirParada(p); // "pare" durante a espera vence o "sim"
         return sim;
@@ -608,7 +610,8 @@ public final class Ferramentas implements AutoCloseable {
             return Comandos.simular(a.get("command").getAsString());   // nada vai ao jogo
         }
         String comando = Comandos.validar(a.get("command").getAsString());
-        if (Comandos.precisaConfirmar(comando, t.pedido.terminal() ? null : t.pedido.nome())
+        if ((Comandos.precisaConfirmar(comando, t.pedido.terminal() ? null : t.pedido.nome())
+                || t.pedido.voz() && !Comandos.soLeitura(comando))
                 && !confirmar(t.pedido, idioma.t("confirm.command", config.tempoConfirmacaoSegundos(), comando))) {
             throw new SecurityException("the owner did not confirm; nothing was run");
         }
@@ -630,6 +633,10 @@ public final class Ferramentas implements AutoCloseable {
 
     private String backup(Turno t, JsonObject a) throws Exception {
         if (!jogo.conectado()) throw new IOException("the Minecraft server is not connected");
+        if (t.pedido.voz() && !confirmar(t.pedido,
+                idioma.t("confirm.voice_backup", config.tempoConfirmacaoSegundos()))) {
+            throw new SecurityException("not confirmed; no backup was made");
+        }
         if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
         int n = numero.incrementAndGet();
         emSegundoPlano.execute(() -> {

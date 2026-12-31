@@ -94,7 +94,8 @@ public final class Cerebro implements AutoCloseable {
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
     public void doJogo(JsonObject m) {
         switch (m.get("type").getAsString()) {
-            case "chat" -> chat(m);
+            case "chat" -> chat(m, false);
+            case "voice" -> chat(m, true);
             case "stop" -> parar(m);
             case "task" -> fimDeTarefa(m);
             default -> {}
@@ -119,7 +120,8 @@ public final class Cerebro implements AutoCloseable {
         return m.matches() ? m.group(1).strip() : null;
     }
 
-    private synchronized void chat(JsonObject m) {
+    /** voz: veio do microfone do jogador. Nao precisa dizer o nome, nao confirma nada e nao chega ao PC. */
+    private synchronized void chat(JsonObject m, boolean voz) {
         String nome = m.get("name").getAsString();
         String uuid = m.get("uuid").getAsString();
         String texto = m.get("text").getAsString();
@@ -127,10 +129,17 @@ public final class Cerebro implements AutoCloseable {
         if (nome.equalsIgnoreCase(info.nomeDoNpc())) return;
         if (texto.length() > 500) texto = texto.substring(0, 500);
 
-        String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + texto;
+        String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + (voz ? "(voice) " : "")
+                + texto;
         publica.memoria.registrar(linha);
-        if (confirmacao.responder(uuid, texto)) return;
-        if (!Gatilho.chamou(texto, info.gatilhos())) {
+        if (voz && confirmacao.esperando(uuid)) {
+            // uma fala mal entendida pode cancelar, nunca aprovar
+            if (texto.matches("(?iU)\\s*(não|nao|no)\\s*[.!]*\\s*")) confirmacao.responder(uuid, "nao");
+            else jogo.dizer(idioma.t("voice.type_yes"), uuid, null);
+            return;
+        }
+        if (!voz && confirmacao.responder(uuid, texto)) return;
+        if (!voz && !Gatilho.chamou(texto, info.gatilhos())) {
             naoVisto.addLast(linha);
             if (naoVisto.size() > CONTEXTO) naoVisto.removeFirst();
             return;
@@ -140,16 +149,17 @@ public final class Cerebro implements AutoCloseable {
         String funcaoNova = pedidoDeFuncao(texto);
         if (funcaoNova != null) {
             // vai literal e direto: o agente do chat nunca escreve o que a outra sessao vai ler
-            autoMod.pedir(new Pedido(nome, uuid, papel, false, info.online(), geracao.get()), funcaoNova);
+            autoMod.pedir(new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz), funcaoNova);
             return;
         }
         if (!limite.permitir(uuid) || !limiteTotal.permitir("todos")) {
             System.out.println(idioma.t("log.rate", nome));
             return;
         }
-        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get());
+        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz);
         JsonObject quem = new JsonObject();
         quem.addProperty("text", texto);
+        if (voz) quem.addProperty("viaVoice", true);
         if (m.has("online")) quem.add("playersOnline", m.get("online"));
         List<String> contexto = new ArrayList<>(naoVisto);
         naoVisto.clear();

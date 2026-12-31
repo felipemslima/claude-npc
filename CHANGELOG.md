@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.15.0]
+
+Falar com o NPC por voz, de dentro do jogo. Testado com áudio sintetizado em português e com um cliente de teste que envia o pacote de voz; o mod de voz ainda não foi aberto num cliente gráfico nem testado com microfone de verdade.
+
+### Adicionado
+- Mod de cliente opcional `companheiro-voz`: segure **G** (configurável em Controles), fale e solte. A transcrição é feita no seu computador (whisper.cpp), o texto aparece na tela e vai ao servidor. Quem não tem o mod continua jogando normalmente.
+- `instalar-voz.bat`: baixa o whisper.cpp e o modelo para `%LOCALAPPDATA%\companheiro-voz`, conferindo o SHA-256.
+- Pedidos por voz não precisam dizer "Claude". Têm o papel de quem falou, mas nunca acesso ao PC nem alteração do mod; comando de servidor que muda algo e backup esperam um `sim` **digitado** no chat, inclusive para o dono.
+
 ## [0.14.0]
 
 Pacotes 2 e 3: criaturas e itens na mão; esperar, memória de obras e ensaio de comando. Compilado com testes; não testado em jogo.

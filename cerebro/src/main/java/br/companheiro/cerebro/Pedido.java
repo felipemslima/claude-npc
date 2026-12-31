@@ -4,12 +4,20 @@ package br.companheiro.cerebro;
  * Quem esta pedindo, na vez atual. Nome e uuid vem do mod (nunca do texto); "terminal" e quem
  * digitou na janela do cerebro; "online" diz se o servidor confere contas originais.
  */
-public record Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao) {
+public record Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao,
+        boolean voz) {
     public enum Papel { JOGADOR, AMIGO, DONO }
 
-    /** Sessao separada do dono: so pelo terminal, ou dono com conta conferida. */
+    public Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao) {
+        this(nome, uuid, papel, terminal, online, geracao, false);
+    }
+
+    /**
+     * Sessao separada do dono: so pelo terminal, ou dono com conta conferida. Voz nunca entra nela: e a
+     * sessao que tem o PC, e uma fala pode ter sido mal entendida.
+     */
     public boolean sessaoDoDono() {
-        return terminal || (papel == Papel.DONO && online);
+        return terminal || (papel == Papel.DONO && online && !voz);
     }
 
     /** Chave usada para casar o "sim" com quem pediu. */

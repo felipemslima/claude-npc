@@ -1,6 +1,6 @@
 # Companheiro NPC (nome provisório)
 
-Um NPC com IA para servidores Fabric 1.21.1. Ele aparece como um jogador, conversa no chat e executa pedidos. **Só o servidor instala**; os jogadores não precisam de nada.
+Um NPC com IA para servidores Fabric 1.21.1. Ele aparece como um jogador, conversa no chat e executa pedidos. **Basta instalar no servidor**; os jogadores não precisam de nada (há um mod de voz opcional).
 
 Projeto independente, sem vínculo com a Anthropic. Usa o [Claude Code](https://code.claude.com) como cérebro.
 
@@ -34,6 +34,22 @@ Os jars não são publicados prontos: baixe este repositório e [compile](#compi
 Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs/FRASES.md).
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
+
+## Falar por voz (opcional)
+
+Para falar com o NPC segurando uma tecla, cada jogador que quiser instala no **próprio** jogo (Fabric 1.21.1, com Fabric API):
+
+1. Copie `companheiro-voz-<versão>.jar` para a pasta `mods` do seu perfil.
+2. Rode `instalar-voz.bat` uma vez (Windows). Ele baixa o [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) e o modelo `small` do Whisper (MIT, cerca de 190 MB) para `%LOCALAPPDATA%\companheiro-voz`. Com placa NVIDIA, o pacote tem cerca de 700 MB e cada fala leva perto de 1 s; com `instalar-voz.bat -Cpu`, são 9 MB e cada fala leva alguns segundos.
+3. No jogo, **segure G**, fale e solte. A tecla muda em Opções > Controles > Companheiro NPC.
+
+O servidor precisa do mod do NPC 0.15.0 ou mais novo. Quem não tem o mod de voz não precisa fazer nada.
+
+- O microfone só fica aberto enquanto a tecla está apertada, com o aviso GRAVANDO na tela. O áudio fica na memória, vai para o whisper no seu computador e não é salvo em arquivo nem enviado a ninguém; ao servidor vai só o texto.
+- O texto aparece no chat para todos como `<você> [voz] ...`. Não precisa dizer "Claude"; "pare" sozinho para o NPC.
+- Quem fala é identificado pela conexão, e vale o papel dessa pessoa. Por voz não há acesso ao PC nem alteração do mod, para ninguém. Comando de servidor que muda algo, backup e reinício só acontecem depois de um `sim` **digitado** no chat (por voz só vale o "não").
+- Por voz, o pedido usa uma conversa à parte da sua conversa digitada de dono (a que enxerga o PC).
+- Ajustes em `config/companheiro-voz.properties`: microfone, uso da placa de vídeo e palavras que você usa muito (ajudam o reconhecimento).
 
 ## Reinício pedido por amigos
 

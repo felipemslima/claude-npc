@@ -1,5 +1,9 @@
 package br.companheiro.mod;
 
+import java.util.Map;
+import java.util.HashMap;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import br.companheiro.mod.actions.AcoesPokemon;
 import br.companheiro.mod.cobblemon.Pokemons;
 import br.companheiro.mod.npc.Combate;
@@ -78,10 +82,14 @@ public final class CompanheiroMod implements ModInitializer {
             acoes.tick(server);
             pokemon.tick(server, (jogador, texto) -> dizer(server, texto, jogador), idioma);
         });
+        // fala vinda do mod de voz do jogador (quem nao tem o mod simplesmente nunca manda)
+        PayloadTypeRegistry.playC2S().register(FalaPayload.TIPO, FalaPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(FalaPayload.TIPO,
+                (fala, contexto) -> falouPorVoz(contexto.player(), fala.texto()));
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
             // o proprio NPC nunca acorda o cerebro
             if (!(jogador instanceof NpcJogador)) {
-                falou(jogador.getServer(), jogador, mensagem.signedContent());
+                falou(jogador.getServer(), jogador, mensagem.signedContent(), false);
             }
         });
         if (DEBUG) {
@@ -176,10 +184,26 @@ public final class CompanheiroMod implements ModInitializer {
         return m;
     }
 
-    private void falou(MinecraftServer server, ServerPlayer jogador, String texto) {
+    private final Map<UUID, Long> ultimaFala = new HashMap<>();
+
+    private void falouPorVoz(ServerPlayer jogador, String bruto) {
+        MinecraftServer server = jogador.getServer();
+        String texto = bruto.replaceAll("[\\p{Cntrl}§]", " ").strip();
+        if (texto.isEmpty() || jogador instanceof NpcJogador || npc == null || ponte == null) return;
+        long agora = System.currentTimeMillis();
+        if (agora - ultimaFala.getOrDefault(jogador.getUUID(), 0L) < 1500) return;
+        ultimaFala.put(jogador.getUUID(), agora);
+        // aparece no chat para todos, como qualquer pedido; mensagem de sistema nao vira comando nem chat
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("<" + jogador.getGameProfile().getName() + "> [voz] " + texto), false);
+        falou(server, jogador, texto, true);
+    }
+
+    private void falou(MinecraftServer server, ServerPlayer jogador, String texto, boolean voz) {
         if (npc == null || ponte == null || acoes.executandoComando()) return;
         npc.olharPara(server, jogador);
-        if (gatilhos.mandouParar(texto)) {
+        // por voz nao precisa dizer o nome: "pare" sozinho ja para
+        if (voz ? gatilhos.mandouPararPorVoz(texto) : gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
             avisarFim(npc.roteiro.parar(npc.corpo(server)));
             avisarFim(npc.trabalho.parar(npc.corpo(server)));
@@ -193,7 +217,7 @@ public final class CompanheiroMod implements ModInitializer {
             dizer(server, idioma.t("npc.stopped"), null);
             return;
         }
-        JsonObject m = mensagem("chat");
+        JsonObject m = mensagem(voz ? "voice" : "chat"); // um cerebro antigo ignora "voice"
         m.addProperty("name", jogador.getGameProfile().getName());
         m.addProperty("uuid", jogador.getUUID().toString());
         m.addProperty("text", texto);
@@ -301,7 +325,7 @@ public final class CompanheiroMod implements ModInitializer {
                                     ServerPlayer p = c.getSource().getServer().getPlayerList()
                                             .getPlayerByName(StringArgumentType.getString(c, "jogador"));
                                     if (p == null) return 0;
-                                    falou(c.getSource().getServer(), p, StringArgumentType.getString(c, "texto"));
+                                    falou(c.getSource().getServer(), p, StringArgumentType.getString(c, "texto"), false);
                                     return 1;
                                 }))));
             }
