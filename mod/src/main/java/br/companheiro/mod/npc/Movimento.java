@@ -1,5 +1,6 @@
 package br.companheiro.mod.npc;
 
+import net.minecraft.world.entity.Entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -82,6 +83,11 @@ public final class Movimento {
         return comecar("follow", null, jogador, DISTANCIA_SEGUINDO);
     }
 
+    /** Seguir uma criatura, parando um pouco antes. */
+    public int acompanhar(UUID criatura, double distancia) {
+        return comecar("follow", null, criatura, distancia);
+    }
+
     public int proteger(UUID jogador) {
         return comecar("protect", null, jogador, DISTANCIA_SEGUINDO);
     }
@@ -148,8 +154,9 @@ public final class Movimento {
 
         Vec3 ponto = destino;
         if (alvo != null) {
-            ServerPlayer p = server.getPlayerList().getPlayer(alvo);
-            if (p == null) return fim(corpo, false, "target_left");
+            Entity p = server.getPlayerList().getPlayer(alvo);
+            if (p == null) p = corpo.serverLevel().getEntity(alvo); // um bicho, nao um jogador
+            if (p == null || !p.isAlive()) return fim(corpo, false, "target_left");
             if (p.level() != corpo.level()) return fim(corpo, false, "other_dimension");
             ponto = p.position();
         }

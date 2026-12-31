@@ -18,7 +18,7 @@ A change that breaks compatibility increments `protocol`.
 
 | type | fields | meaning |
 |---|---|---|
-| `hello` | `protocol`, `npcName`, `triggers[]`, `onlineMode`, `language` | answer to a valid `auth` |
+| `hello` | `protocol`, `npcName`, `triggers[]`, `onlineMode`, `language`, `cobblemon` | answer to a valid `auth` |
 | `chat` | `name`, `uuid`, `text`, `online[]` | a real player spoke. Identity comes from the server |
 | `stop` | `name`, `uuid` | a player told the NPC to stop; the mod already obeyed |
 | `response` | `id`, `ok`, `text`, `data?` | result of a `request` |
@@ -46,6 +46,12 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `build` | `shape` (wall, platform, tower, house, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space; task reasons `built`, `built_partly`, `no_room` |
 | `undo_build` | `by?`, `times?` | |
 | `eat` | | error if not hungry or no food |
+| `pokemon_nearby` | `filter?`, `by?` | Cobblemon only; species, level, shiny, rare, owner, position |
+| `pokemon_go` | `target`, `mode?` (go, follow, point), `by?` | walk to, follow or look at |
+| `pokemon_watch` | `enabled?`, `by` | chat warnings for shiny and rare, no model call |
+| `pokemon_team`, `pokemon_send`, `pokemon_recall` | `species?` | the NPC's own party |
+| `pokemon_battle` | `by` | friendly battle with copies of both teams |
+| `pokemon_catch` | `target?`, `by?` | throws a ball; refuses owned, shiny and rare |
 | `gather` | `what` (tree, looking, items or a natural block id), `count?`, `give?`, `store?`, `by?` | task reasons `done`, `nothing`, `blocked`, `no_tool` |
 | `give_items` | `player`, `item?`, `count?` | only items the NPC has |
 | `chest` | `action` (store, take), `item?`, `count?`, `give?`, `by?` | |

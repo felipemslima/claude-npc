@@ -53,7 +53,10 @@ public final class Acoes {
     /** True enquanto um comando pedido pelo agente esta rodando. */
     private boolean executandoComando;
 
-    public Acoes(Npc npc) {
+    private final AcoesPokemon pokemon;
+
+    public Acoes(Npc npc, AcoesPokemon pokemon) {
+        this.pokemon = pokemon;
         this.npc = npc;
     }
 
@@ -62,7 +65,8 @@ public final class Acoes {
     }
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build").contains(acao)) {
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
+                "pokemon_catch").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
         }
         return switch (acao) {
@@ -80,6 +84,8 @@ public final class Acoes {
             case "undo_build" -> desfazer(server, args);
             case "gather", "give_items", "chest" -> trabalhar(server, acao, args);
             case "eat" -> comer(server);
+            case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
+                    "pokemon_recall", "pokemon_battle", "pokemon_catch" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -385,6 +391,7 @@ public final class Acoes {
             s.add("players", jogadores);
             s.addProperty("timeOfDay", server.overworld().getDayTime() % 24000);
             s.addProperty("maxPlayers", server.getMaxPlayers());
+            pokemon.noStatus(server, s);
             s.addProperty("worldSpawn", posicao(Vec3.atBottomCenterOf(server.overworld().getSharedSpawnPos())));
             if (corpo == null) {
                 s.addProperty("npc", "not in the world");

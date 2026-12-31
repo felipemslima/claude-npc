@@ -49,6 +49,23 @@ Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `
 - **Com `online-mode=false` o nome não prova identidade.** Dono e amigos no chat contam como jogadores comuns. Se o seu servidor é assim e você quer mesmo confiar nos nomes, use `admin_sem_conta_original=true`: qualquer um que entrar com o seu nome ganha os seus poderes (o PC nunca é liberado pelo chat).
 - A janela do cérebro fala como dono: digite o pedido e, quando pedido, `sim`.
 
+## Cobblemon (opcional)
+
+Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem ele, nada muda.
+
+| Pedido | Quem pode |
+|---|---|
+| Que Pokémon há por perto, tem shiny, avise quando aparecer shiny ou raro | qualquer jogador |
+| Ir até, seguir ou apontar um Pokémon | qualquer jogador |
+| Qual é a sua equipe; batalha amistosa contra ela | qualquer jogador |
+| Mandar para fora, recolher, capturar | amigos e dono |
+
+- A batalha usa cópias curadas das duas equipes: ninguém ganha nem perde nada. Quem pediu escolhe os golpes na própria tela.
+- A captura é só um arremesso de bola (no criativo, uma Poké Bola comum de graça). Shiny, lendários, míticos, ultrabestas e paradoxos ficam para os jogadores.
+- Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.
+- Não faz: lutar contra selvagens (derrubaria o Pokémon), trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
+- Outros mods podem mudar o comportamento. No modpack Cobbleverse, por exemplo, os mobs comuns do Minecraft são removidos, então o combate do NPC quase não tem alvo lá.
+
 ## Configuração
 
 - `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`.

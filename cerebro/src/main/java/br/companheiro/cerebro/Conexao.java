@@ -115,7 +115,8 @@ public final class Conexao implements Jogo {
                 List<String> gatilhos = new ArrayList<>();
                 m.getAsJsonArray("triggers").forEach(g -> gatilhos.add(g.getAsString()));
                 info = new Info(m.get("npcName").getAsString(), gatilhos, m.get("onlineMode").getAsBoolean(),
-                        m.get("language").getAsString());
+                        m.get("language").getAsString(),
+                        m.has("cobblemon") && m.get("cobblemon").getAsBoolean());
                 idioma.usar(info.idioma());
                 pronto = true;
                 ultimoAviso = "";

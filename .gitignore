@@ -17,3 +17,5 @@ logs/
 gradle/wrapper/gradle-wrapper.jar
 # arquivo local, usa caminhos deste PC
 LIGAR-TESTE.bat
+servidor-cobble/
+LIGAR-COBBLEVERSE.bat

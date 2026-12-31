@@ -1,5 +1,11 @@
 package br.companheiro.mod;
 
+import br.companheiro.mod.actions.AcoesPokemon;
+import br.companheiro.mod.cobblemon.Pokemons;
+import br.companheiro.mod.npc.Combate;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import br.companheiro.mod.actions.Acoes;
 import br.companheiro.mod.bridge.Ponte;
 import br.companheiro.mod.bridge.Protocolo;
@@ -40,6 +46,8 @@ public final class CompanheiroMod implements ModInitializer {
     private Gatilhos gatilhos;
     private Npc npc;
     private Acoes acoes;
+    private final Pokemons pokemons = Pokemons.carregar();
+    private AcoesPokemon pokemon;
     private Ponte ponte;
 
     @Override
@@ -54,6 +62,7 @@ public final class CompanheiroMod implements ModInitializer {
             npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
             avisarFim(npc.construtor.tick(npc.corpo(server)));
             acoes.tick(server);
+            pokemon.tick(server, (jogador, texto) -> dizer(server, texto, jogador), idioma);
         });
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
             // o proprio NPC nunca acorda o cerebro
@@ -67,6 +76,16 @@ public final class CompanheiroMod implements ModInitializer {
             ServerPlayConnectionEvents.DISCONNECT.register((h, s) ->
                     LOG.info("Fabric DISCONNECT event: {}", h.getPlayer().getGameProfile().getName()));
         }
+        // vale para qualquer dano, inclusive o que acerta sem querer
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((vitima, fonte, quanto) -> {
+            Entity autor = fonte.getEntity();
+            if (autor instanceof NpcJogador) return Combate.podeFerir(vitima);
+            NpcJogador corpo = npc == null || autor == null ? null : npc.corpo(autor.getServer());
+            if (corpo != null && pokemons != null && pokemons.ehDe(autor, corpo.getUUID())) {
+                return !(vitima instanceof Player || pokemons.ehPokemon(vitima));
+            }
+            return true;
+        });
         registrarComandos();
     }
 
@@ -75,7 +94,8 @@ public final class CompanheiroMod implements ModInitializer {
         idioma = new Idioma(arquivos.idioma);
         gatilhos = new Gatilhos(arquivos.gatilhos);
         npc = new Npc(arquivos);
-        acoes = new Acoes(npc);
+        pokemon = new AcoesPokemon(npc, pokemons);
+        acoes = new Acoes(npc, pokemon);
         if (FINGIR_ONLINE) LOG.warn("TEST MODE: reporting online-mode=true to the brain");
         ponte = new Ponte(arquivos.porta, arquivos.token, () -> saudacao(server),
                 m -> server.execute(() -> doCerebro(server, m)),
@@ -107,6 +127,7 @@ public final class CompanheiroMod implements ModInitializer {
         m.add("triggers", palavras);
         m.addProperty("onlineMode", server.usesAuthentication() || FINGIR_ONLINE);
         m.addProperty("language", idioma.codigo);
+        m.addProperty("cobblemon", pokemons != null);
         return m;
     }
 

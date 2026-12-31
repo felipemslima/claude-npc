@@ -114,6 +114,7 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
         f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
                 Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
+        if (jogo.info().cobblemon()) pokemon(f);
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
@@ -131,6 +132,37 @@ public final class Ferramentas implements AutoCloseable {
                     "command:string", Capacidade.PC, this::rodarNoPc));
         }
         return f;
+    }
+
+    private void pokemon(List<McpServidor.Ferramenta> f) {
+        f.add(criar("pokemon_nearby", "Pokemon around the requester: species, level, shiny, rare, owner or wild. "
+                + "filter: species name, shiny or rare.", "filter:string?", Capacidade.CONVERSAR,
+                (t, a) -> pedir("pokemon_nearby", comQuemPediu(t.pedido, a))));
+        f.add(criar("pokemon_go", "Go to, follow or point at the nearest matching Pokemon. target: species, "
+                + "shiny or rare. mode: go, follow or point.", "target:string mode:string?", Capacidade.MOVER,
+                (t, a) -> mover("pokemon_go", t.pedido, comQuemPediu(t.pedido, a))));
+        f.add(criar("pokemon_watch", "Warn the requester when a shiny or rare wild Pokemon shows up near them.",
+                "enabled:boolean?", Capacidade.CONVERSAR,
+                (t, a) -> pedir("pokemon_watch", comQuemPediu(t.pedido, a))));
+        f.add(criar("pokemon_team", "Your own Pokemon team.", "", Capacidade.CONVERSAR,
+                (t, a) -> pedir("pokemon_team", new JsonObject())));
+        f.add(criar("pokemon_send", "Send out one of your Pokemon.", "species:string?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("pokemon_send", a)));
+        f.add(criar("pokemon_recall", "Call your Pokemon back.", "", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("pokemon_recall", new JsonObject())));
+        f.add(criar("pokemon_battle", "Friendly battle between your team and the requester's team (copies).",
+                "", Capacidade.CONVERSAR,
+                (t, a) -> mover("pokemon_battle", t.pedido, comQuemPediu(t.pedido, new JsonObject()))));
+        f.add(criar("pokemon_catch", "Throw a Poke Ball at a common wild Pokemon nearby (never shiny or rare).",
+                "target:string?", Capacidade.CONSTRUIR,
+                (t, a) -> mover("pokemon_catch", t.pedido, comQuemPediu(t.pedido, a))));
+    }
+
+    /** "by" vem do programa, nunca do modelo. */
+    private static JsonObject comQuemPediu(Pedido p, JsonObject a) {
+        if (p.terminal()) a.remove("by");
+        else a.addProperty("by", p.nome());
+        return a;
     }
 
     private McpServidor.Ferramenta criar(String nome, String descricao, String parametros, Capacidade capacidade,
