@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.7.0]
+
+### Adicionado
+- No modo sobrevivência o NPC come quando tem fome, foge de monstros com pouca vida e, depois de morrer, volta ao lugar para pegar o que caiu.
+
 ## [0.6.0]
 
 ### Adicionado

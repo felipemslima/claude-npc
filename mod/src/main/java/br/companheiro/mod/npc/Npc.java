@@ -22,6 +22,7 @@ public final class Npc {
     public final Movimento movimento = new Movimento();
     public final Construtor construtor = new Construtor();
     public final Trabalho trabalho = new Trabalho(movimento);
+    public final Sobrevivencia sobrevivencia = new Sobrevivencia();
     private int esperando;
 
     public Npc(Arquivos arquivos) {
@@ -85,6 +86,7 @@ public final class Npc {
         NpcJogador atual = corpo(server);
         if (atual != null) {
             if (atual.morreu()) {
+                sobrevivencia.morreu(atual);
                 atual.sair("morreu");
                 corpo = null;
                 esperando = ESPERA_RENASCER_TICKS;
