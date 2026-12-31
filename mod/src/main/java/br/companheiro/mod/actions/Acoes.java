@@ -62,6 +62,8 @@ public final class Acoes {
                 npc.movimento.parar(npc.corpo(server), "cancelled");
                 yield Resultado.ok("stopped");
             }
+            case "protect" -> proteger(server, args);
+            case "clear_area" -> limpar(server, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -146,92 +148,112 @@ public final class Acoes {
         return Resultado.ok("done");
     }
 
-private Resultado irAte(MinecraftServer server, JsonObject args) {
-    if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
-    if (args.has("player")) {
+    private Resultado irAte(MinecraftServer server, JsonObject args) {
+        if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
+        if (args.has("player")) {
+            ServerPlayer alvo = jogador(server, args);
+            if (alvo == null) return Resultado.erro("player not found");
+            return comecou(npc.movimento.irAte(alvo.getUUID()));
+        }
+        if (!args.has("x") || !args.has("y") || !args.has("z")) {
+            return Resultado.erro("give a player, or x y z");
+        }
+        Vec3 ponto = new Vec3(Math.floor(args.get("x").getAsDouble()) + 0.5, args.get("y").getAsDouble(),
+                Math.floor(args.get("z").getAsDouble()) + 0.5);
+        return comecou(npc.movimento.irAte(ponto, 0.8));
+    }
+
+    private Resultado seguir(MinecraftServer server, JsonObject args) {
+        if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
         ServerPlayer alvo = jogador(server, args);
         if (alvo == null) return Resultado.erro("player not found");
-        return comecou(npc.movimento.irAte(alvo.getUUID()));
+        return comecou(npc.movimento.seguir(alvo.getUUID()));
     }
-    if (!args.has("x") || !args.has("y") || !args.has("z")) {
-        return Resultado.erro("give a player, or x y z");
+
+    private Resultado proteger(MinecraftServer server, JsonObject args) {
+        if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer alvo = jogador(server, args);
+        if (alvo == null) return Resultado.erro("player not found");
+        return comecou(npc.movimento.proteger(alvo.getUUID()));
     }
-    Vec3 ponto = new Vec3(Math.floor(args.get("x").getAsDouble()) + 0.5, args.get("y").getAsDouble(),
-            Math.floor(args.get("z").getAsDouble()) + 0.5);
-    return comecou(npc.movimento.irAte(ponto, 0.8));
-}
 
-private Resultado seguir(MinecraftServer server, JsonObject args) {
-    if (npc.corpo(server) == null) return Resultado.erro("NPC is not in the world");
-    ServerPlayer alvo = jogador(server, args);
-    if (alvo == null) return Resultado.erro("player not found");
-    return comecou(npc.movimento.seguir(alvo.getUUID()));
-}
-
-private ServerPlayer jogador(MinecraftServer server, JsonObject args) {
-    if (!args.has("player")) return null;
-    ServerPlayer alvo = server.getPlayerList().getPlayerByName(args.get("player").getAsString());
-    return alvo == npc.corpo(server) ? null : alvo;
-}
-
-private static Resultado comecou(int tarefa) {
-    JsonObject dados = new JsonObject();
-    dados.addProperty("task", tarefa);
-    return new Resultado(true, "moving (task " + tarefa + "); you will not be told unless it fails", dados);
-}
-
-private Resultado status(MinecraftServer server) {
-        JsonObject s = new JsonObject();
-        JsonArray jogadores = new JsonArray();
+    /** Em volta de quem pediu (args "near"), ou do proprio NPC. */
+    private Resultado limpar(MinecraftServer server, JsonObject args) {
         NpcJogador corpo = npc.corpo(server);
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (p == corpo) continue;
-            JsonObject j = new JsonObject();
-            j.addProperty("name", p.getGameProfile().getName());
-            j.addProperty("position", posicao(p.position()));
-            j.addProperty("dimension", p.level().dimension().location().toString());
-            j.addProperty("health", Math.round(p.getHealth()));
-            jogadores.add(j);
-        }
-        s.add("players", jogadores);
-        s.addProperty("timeOfDay", server.overworld().getDayTime() % 24000);
-        s.addProperty("maxPlayers", server.getMaxPlayers());
-        s.addProperty("worldSpawn", posicao(Vec3.atBottomCenterOf(server.overworld().getSharedSpawnPos())));
-        if (corpo == null) {
-            s.addProperty("npc", "not in the world");
-        } else {
-            JsonObject n = new JsonObject();
-            n.addProperty("position", posicao(corpo.position()));
-            n.addProperty("dimension", corpo.level().dimension().location().toString());
-            n.addProperty("health", Math.round(corpo.getHealth()));
-            // 0 = sul (+z), 90 = oeste (-x), 180 = norte (-z), 270 = leste (+x)
-            n.addProperty("facingYaw", Math.floorMod(Math.round(corpo.getYRot()), 360));
-            n.addProperty("moving", npc.movimento.descricao());
-            n.addProperty("gameMode", corpo.gameMode.getGameModeForPlayer().getName());
-            n.addProperty("blockBelow", BuiltInRegistries.BLOCK
-                    .getKey(corpo.level().getBlockState(corpo.blockPosition().below()).getBlock()).toString());
-            JsonArray inventario = new JsonArray();
-            for (int i = 0; i < corpo.getInventory().getContainerSize(); i++) {
-                ItemStack item = corpo.getInventory().getItem(i);
-                if (!item.isEmpty()) {
-                    inventario.add(item.getCount() + "x " + BuiltInRegistries.ITEM.getKey(item.getItem()));
-                }
-            }
-            n.add("inventory", inventario);
-            Map<String, Integer> perto = new TreeMap<>();
-            for (LivingEntity e : corpo.level().getEntitiesOfClass(LivingEntity.class,
-                    corpo.getBoundingBox().inflate(24), e -> !(e instanceof ServerPlayer) && e.isAlive())) {
-                perto.merge(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(), 1, Integer::sum);
-            }
-            JsonObject mobs = new JsonObject();
-            perto.forEach(mobs::addProperty);
-            n.add("mobsWithin24", mobs);
-            s.add("npc", n);
-        }
-        return Resultado.ok(s.toString());
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer perto = args.has("near")
+                ? server.getPlayerList().getPlayerByName(args.get("near").getAsString()) : null;
+        Vec3 centro = perto != null && perto.level() == corpo.level() ? perto.position() : corpo.position();
+        double raio = args.has("radius") ? Math.clamp(args.get("radius").getAsDouble(), 2, 24) : 16;
+        String tipo = args.has("type") ? args.get("type").getAsString().replace("minecraft:", "") : null;
+        boolean um = args.has("one") && args.get("one").getAsBoolean();
+        return comecou(npc.movimento.limpar(centro, raio, tipo, um));
     }
 
-    private static String posicao(Vec3 v) {
-        return Math.round(v.x) + " " + Math.round(v.y) + " " + Math.round(v.z);
+    private ServerPlayer jogador(MinecraftServer server, JsonObject args) {
+        if (!args.has("player")) return null;
+        ServerPlayer alvo = server.getPlayerList().getPlayerByName(args.get("player").getAsString());
+        return alvo == npc.corpo(server) ? null : alvo;
     }
-}
+
+    private static Resultado comecou(int tarefa) {
+        JsonObject dados = new JsonObject();
+        dados.addProperty("task", tarefa);
+        return new Resultado(true, "moving (task " + tarefa + "); you will not be told unless it fails", dados);
+    }
+
+    private Resultado status(MinecraftServer server) {
+            JsonObject s = new JsonObject();
+            JsonArray jogadores = new JsonArray();
+            NpcJogador corpo = npc.corpo(server);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (p == corpo) continue;
+                JsonObject j = new JsonObject();
+                j.addProperty("name", p.getGameProfile().getName());
+                j.addProperty("position", posicao(p.position()));
+                j.addProperty("dimension", p.level().dimension().location().toString());
+                j.addProperty("health", Math.round(p.getHealth()));
+                jogadores.add(j);
+            }
+            s.add("players", jogadores);
+            s.addProperty("timeOfDay", server.overworld().getDayTime() % 24000);
+            s.addProperty("maxPlayers", server.getMaxPlayers());
+            s.addProperty("worldSpawn", posicao(Vec3.atBottomCenterOf(server.overworld().getSharedSpawnPos())));
+            if (corpo == null) {
+                s.addProperty("npc", "not in the world");
+            } else {
+                JsonObject n = new JsonObject();
+                n.addProperty("position", posicao(corpo.position()));
+                n.addProperty("dimension", corpo.level().dimension().location().toString());
+                n.addProperty("health", Math.round(corpo.getHealth()));
+                // 0 = sul (+z), 90 = oeste (-x), 180 = norte (-z), 270 = leste (+x)
+                n.addProperty("facingYaw", Math.floorMod(Math.round(corpo.getYRot()), 360));
+                n.addProperty("moving", npc.movimento.descricao());
+                n.addProperty("gameMode", corpo.gameMode.getGameModeForPlayer().getName());
+                n.addProperty("blockBelow", BuiltInRegistries.BLOCK
+                        .getKey(corpo.level().getBlockState(corpo.blockPosition().below()).getBlock()).toString());
+                JsonArray inventario = new JsonArray();
+                for (int i = 0; i < corpo.getInventory().getContainerSize(); i++) {
+                    ItemStack item = corpo.getInventory().getItem(i);
+                    if (!item.isEmpty()) {
+                        inventario.add(item.getCount() + "x " + BuiltInRegistries.ITEM.getKey(item.getItem()));
+                    }
+                }
+                n.add("inventory", inventario);
+                Map<String, Integer> perto = new TreeMap<>();
+                for (LivingEntity e : corpo.level().getEntitiesOfClass(LivingEntity.class,
+                        corpo.getBoundingBox().inflate(24), e -> !(e instanceof ServerPlayer) && e.isAlive())) {
+                    perto.merge(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(), 1, Integer::sum);
+                }
+                JsonObject mobs = new JsonObject();
+                perto.forEach(mobs::addProperty);
+                n.add("mobsWithin24", mobs);
+                s.add("npc", n);
+            }
+            return Resultado.ok(s.toString());
+        }
+
+        private static String posicao(Vec3 v) {
+            return Math.round(v.x) + " " + Math.round(v.y) + " " + Math.round(v.z);
+        }
+    }

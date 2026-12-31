@@ -2,6 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.4.0]
+
+### Adicionado
+- Proteger um jogador e limpar uma área de monstros. Só ataca mobs hostis do Minecraft; nunca jogadores, animais, bichos domesticados ou nomeados, nem criaturas de outros mods (Pokémon).
+- Limpar área é de amigo e dono; proteger a si mesmo qualquer jogador pode pedir.
+
 ## [0.3.0]
 
 ### Adicionado
