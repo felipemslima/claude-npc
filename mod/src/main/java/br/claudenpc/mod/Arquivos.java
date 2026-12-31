@@ -3,6 +3,7 @@ package br.claudenpc.mod;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.world.level.GameType;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,13 +28,17 @@ final class Arquivos {
     private final Path pasta = FabricLoader.getInstance().getConfigDir().resolve("claude-npc");
 
     final int porta;
+    final GameType modo;
     final String token;
     final Estado estado;
 
     Arquivos() {
         try {
             Files.createDirectories(pasta);
-            porta = lerPorta();
+            Properties opcoes = lerOpcoes();
+            porta = Integer.parseInt(opcoes.getProperty("porta", "25590").strip());
+            modo = opcoes.getProperty("modo", "criativo").strip().equalsIgnoreCase("sobrevivencia")
+                    ? GameType.SURVIVAL : GameType.CREATIVE;
             token = lerOuCriarToken();
             estado = lerEstado();
         } catch (IOException e) {
@@ -41,16 +46,17 @@ final class Arquivos {
         }
     }
 
-    private int lerPorta() throws IOException {
+    private Properties lerOpcoes() throws IOException {
         Path arquivo = pasta.resolve("config.properties");
         if (!Files.exists(arquivo)) {
-            Files.writeString(arquivo, "# porta local (127.0.0.1) usada pelo programa do Claude\nporta=25590\n");
+            Files.writeString(arquivo, "# porta local (127.0.0.1) usada pelo programa do Claude\nporta=25590\n"
+                    + "# modo do NPC: criativo (nao morre) ou sobrevivencia\nmodo=criativo\n");
         }
         Properties p = new Properties();
         try (var leitor = Files.newBufferedReader(arquivo)) {
             p.load(leitor);
         }
-        return Integer.parseInt(p.getProperty("porta", "25590").strip());
+        return p;
     }
 
     private String lerOuCriarToken() throws IOException {

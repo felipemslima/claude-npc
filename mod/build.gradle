@@ -4,19 +4,12 @@ plugins {
 
 base { archivesName = 'claude-npc-mod' }
 
-repositories {
-    exclusiveContent {
-        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
-        filter { includeGroup 'maven.modrinth' }
-    }
-}
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-    modImplementation "maven.modrinth:carpet:${carpet_version}"
     // embutido no jar do mod: ninguem precisa instalar a mais
     implementation 'org.java-websocket:Java-WebSocket:1.6.0'
     include 'org.java-websocket:Java-WebSocket:1.6.0'

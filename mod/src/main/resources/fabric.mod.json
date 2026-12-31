@@ -3,14 +3,13 @@
   "id": "claude-npc",
   "version": "${version}",
   "name": "Claude NPC",
-  "description": "NPC Claude no servidor (jogador falso do Carpet) ligado a um programa separado. So no servidor.",
+  "description": "NPC Claude no servidor (jogador falso proprio) ligado a um programa separado. So no servidor.",
   "environment": "*",
   "entrypoints": { "main": ["br.claudenpc.mod.ClaudeNpcMod"] },
   "depends": {
     "minecraft": "1.21.1",
     "fabricloader": ">=0.16.0",
     "fabric-api": "*",
-    "carpet": ">=1.4.147",
     "java": ">=21"
   }
 }

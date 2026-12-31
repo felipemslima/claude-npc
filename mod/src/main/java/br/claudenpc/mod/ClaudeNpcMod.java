@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -18,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.util.UUID;
 
-import carpet.patches.EntityPlayerMPFake;
 
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
@@ -37,15 +37,21 @@ public final class ClaudeNpcMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(this::ligar);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::desligar);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (npc != null && server.getTickCount() % 20 == 0) npc.conferir(server);
+            if (npc != null) npc.conferir(server);
         });
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
-            // jogadores falsos (inclusive o proprio Claude) nunca acordam o cerebro
-            if (!(jogador instanceof EntityPlayerMPFake)) {
+            // o proprio Claude nunca acorda o cerebro
+            if (!(jogador instanceof NpcJogador)) {
                 falou(jogador.getServer(), jogador, mensagem.signedContent());
             }
         });
         registrarComandos();
+        if (DEBUG) {
+            ServerPlayConnectionEvents.JOIN.register((h, envio, s) ->
+                    LOG.info("evento Fabric JOIN: {}", h.getPlayer().getGameProfile().getName()));
+            ServerPlayConnectionEvents.DISCONNECT.register((h, s) ->
+                    LOG.info("evento Fabric DISCONNECT: {}", h.getPlayer().getGameProfile().getName()));
+        }
     }
 
     private void ligar(MinecraftServer server) {
@@ -57,7 +63,7 @@ public final class ClaudeNpcMod implements ModInitializer {
     }
 
     private void desligar(MinecraftServer server) {
-        if (npc != null) npc.guardarPosicao(server);
+        if (npc != null) npc.desligar(server);
         npc = null;
         if (ponte != null) {
             try {
@@ -123,7 +129,7 @@ public final class ClaudeNpcMod implements ModInitializer {
         var rot = fonte.getRotation();
         boolean ok = npc.aparecer(fonte.getServer(), fonte.getPosition(), rot.y, rot.x,
                 fonte.getLevel().dimension());
-        responder(fonte, ok ? "Claude a caminho." : "Nao deu: veja o log do servidor (ha um jogador real com esse nome?).");
+        responder(fonte, ok ? "Claude a caminho." : "Nao deu: ja ha outro jogador chamado Claude.");
         return ok ? 1 : 0;
     }
 

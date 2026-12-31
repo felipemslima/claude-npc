@@ -85,6 +85,7 @@ public class BotDeTeste {
                     if (bruto.contains("[Claude]")) System.out.println("RECEBI: " + bruto.substring(bruto.indexOf("[Claude]"), bruto.length() - 1));
                     else if (bruto.contains("command.")) System.out.println("COMANDO RECUSADO: " + bruto.replaceAll("\\p{Cntrl}", " "));
                 }
+                if (id == 0x3E && new String(resto, StandardCharsets.UTF_8).contains("Claude")) System.out.println("LISTA DE JOGADORES: Claude presente");
                 if (id == 0x1D) System.out.println("expulso: " + new String(resto, StandardCharsets.UTF_8));
             }
         }

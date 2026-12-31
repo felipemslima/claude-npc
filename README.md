@@ -1,6 +1,6 @@
 # Claude NPC (etapa 1)
 
-Um NPC chamado **Claude** no seu servidor Fabric 1.21.1. Ele aparece como jogador falso (Carpet), conversa no chat e vira a cabeça para quem fala. Os jogadores não instalam nada.
+Um NPC chamado **Claude** no seu servidor Fabric 1.21.1. Ele aparece como um jogador falso do próprio mod, conversa no chat e vira a cabeça para quem fala. Os jogadores não instalam nada.
 
 São dois programas, no mesmo PC:
 
@@ -24,7 +24,6 @@ Com o servidor **desligado**, copie para um lugar seguro:
 ## O que o PC do servidor precisa
 
 - Servidor Fabric 1.21.1 com **Fabric API**.
-- **Carpet 1.4.147** para 1.21/1.21.1 ([Modrinth](https://modrinth.com/mod/carpet/version/1.4.147)). Se já houver um Carpet em `mods`, não deixe dois.
 - **Java 21 ou mais novo** (o mesmo do servidor serve).
 - **Claude Code** instalado e com login feito. Rode `claude update` antes: versões antigas não aceitam as opções de isolamento (foi testado na 2.1.358).
 
@@ -32,7 +31,7 @@ Com o servidor **desligado**, copie para um lugar seguro:
 
 1. **Desligue o agente antigo**: feche a janela do `agente-chat.ps1` e tire-o de qualquer início automático. Se os dois rodarem juntos, o Claude responde em dobro. Guarde o arquivo, caso queira voltar.
 2. Desligue o servidor.
-3. Copie `claude-npc-mod-0.1.0.jar` (e o Carpet, se faltar) para `mods`. Ligue o servidor. Ele cria `config\claude-npc\`.
+3. Copie `claude-npc-mod-0.1.0.jar` para `mods`. Ligue o servidor. Ele cria `config\claude-npc\`.
 4. Crie a pasta `C:\claude-npc` e copie para ela os três arquivos do cérebro.
 5. Dê **dois cliques em `iniciar-cerebro.bat`**. Na primeira vez ele abre o `cerebro.properties`: confira a linha `servidor=` (padrão `C:/caminho/do/servidor`, com barras `/`), salve e feche.
 6. Deve aparecer `Conectado ao servidor.`
@@ -69,10 +68,11 @@ Para esquecer tudo, apague os três (e o `agente-sessao.txt.bak`, se houver). As
 
 ## Coisas a saber
 
-- O NPC fica em **modo criativo** (não morre nem passa fome).
+- O NPC fica em **modo criativo** por padrão. Com `modo=sobrevivencia` em `config\claude-npc\config.properties`, ele toma dano, morre e renasce.
+- Não precisa do Carpet e convive com ele. O corpo foi escrito a partir das APIs do Minecraft, sem código do Carpet.
 - Para o jogo ele é um jogador: aparece na lista, ocupa uma vaga, mantém a área carregada (Pokémon podem surgir perto) e **conta para dormir**. Se a noite não passar, ajuste `/gamerule playersSleepingPercentage` ou use `/claudenpc sumir`.
 - Se existir uma conta original chamada "Claude" e o servidor estiver em `online-mode=true`, o NPC pode usar a skin dela.
-- Quem pode usar o `/player` do Carpet (regra `commandPlayer`) também pode mexer no NPC.
+- Se o Carpet estiver instalado, quem usa `/player` pode mandar o NPC agir, mas não removê-lo.
 - Todo o chat vai para o `agente-historico.txt` e parte dele é enviada ao Claude quando alguém o chama.
 - Não compartilhe `config\claude-npc\token.txt`.
 - A porta padrão é 25590; para mudar, edite `config\claude-npc\config.properties` e reinicie servidor e cérebro.
