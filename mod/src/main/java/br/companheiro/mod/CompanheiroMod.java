@@ -1,0 +1,235 @@
+package br.companheiro.mod;
+
+import br.companheiro.mod.actions.Acoes;
+import br.companheiro.mod.bridge.Ponte;
+import br.companheiro.mod.bridge.Protocolo;
+import br.companheiro.mod.config.Arquivos;
+import br.companheiro.mod.npc.Npc;
+import br.companheiro.mod.npc.NpcJogador;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.UUID;
+
+import static net.minecraft.commands.Commands.argument;
+import static net.minecraft.commands.Commands.literal;
+
+public final class CompanheiroMod implements ModInitializer {
+    static final Logger LOG = LoggerFactory.getLogger("companheiro");
+    /** So para testes: liga o comando "simulate" e o registro dos eventos do Fabric. */
+    private static final boolean DEBUG = Boolean.getBoolean("companheiro.debug");
+    /** So para testes, junto com debug: diz ao cerebro que o servidor confere contas. */
+    private static final boolean FINGIR_ONLINE = DEBUG && Boolean.getBoolean("companheiro.fingirOnline");
+
+    private Arquivos arquivos;
+    private Idioma idioma;
+    private Gatilhos gatilhos;
+    private Npc npc;
+    private Acoes acoes;
+    private Ponte ponte;
+
+    @Override
+    public void onInitialize() {
+        ServerLifecycleEvents.SERVER_STARTED.register(this::ligar);
+        ServerLifecycleEvents.SERVER_STOPPING.register(this::desligar);
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (npc == null) return;
+            npc.conferir(server);
+            acoes.tick(server);
+        });
+        ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
+            // o proprio NPC nunca acorda o cerebro
+            if (!(jogador instanceof NpcJogador)) {
+                falou(jogador.getServer(), jogador, mensagem.signedContent());
+            }
+        });
+        if (DEBUG) {
+            ServerPlayConnectionEvents.JOIN.register((h, envio, s) ->
+                    LOG.info("Fabric JOIN event: {}", h.getPlayer().getGameProfile().getName()));
+            ServerPlayConnectionEvents.DISCONNECT.register((h, s) ->
+                    LOG.info("Fabric DISCONNECT event: {}", h.getPlayer().getGameProfile().getName()));
+        }
+        registrarComandos();
+    }
+
+    private void ligar(MinecraftServer server) {
+        arquivos = new Arquivos();
+        idioma = new Idioma(arquivos.idioma);
+        gatilhos = new Gatilhos(arquivos.gatilhos);
+        npc = new Npc(arquivos);
+        acoes = new Acoes(npc);
+        if (FINGIR_ONLINE) LOG.warn("TEST MODE: reporting online-mode=true to the brain");
+        ponte = new Ponte(arquivos.porta, arquivos.token, () -> saudacao(server),
+                m -> server.execute(() -> doCerebro(server, m)),
+                () -> server.execute(() -> {
+                    if (acoes != null) acoes.cerebroSaiu(server);
+                }));
+        ponte.start();
+    }
+
+    private void desligar(MinecraftServer server) {
+        if (npc != null) npc.desligar(server);
+        npc = null;
+        if (ponte != null) {
+            try {
+                ponte.stop(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            ponte = null;
+        }
+    }
+
+    private JsonObject saudacao(MinecraftServer server) {
+        JsonObject m = mensagem("hello");
+        m.addProperty("protocol", Protocolo.VERSAO);
+        m.addProperty("npcName", arquivos.nome);
+        JsonArray palavras = new JsonArray();
+        arquivos.gatilhos.forEach(palavras::add);
+        m.add("triggers", palavras);
+        m.addProperty("onlineMode", server.usesAuthentication() || FINGIR_ONLINE);
+        m.addProperty("language", idioma.codigo);
+        return m;
+    }
+
+    private static JsonObject mensagem(String tipo) {
+        JsonObject m = new JsonObject();
+        m.addProperty("type", tipo);
+        return m;
+    }
+
+    private void falou(MinecraftServer server, ServerPlayer jogador, String texto) {
+        if (npc == null || ponte == null || acoes.executandoComando()) return;
+        npc.olharPara(server, jogador);
+        if (gatilhos.mandouParar(texto)) {
+            // obedece aqui mesmo; o cerebro so e avisado
+            JsonObject m = mensagem("stop");
+            m.addProperty("name", jogador.getGameProfile().getName());
+            m.addProperty("uuid", jogador.getUUID().toString());
+            ponte.enviar(m);
+            dizer(server, idioma.t("npc.stopped"), null);
+            return;
+        }
+        JsonObject m = mensagem("chat");
+        m.addProperty("name", jogador.getGameProfile().getName());
+        m.addProperty("uuid", jogador.getUUID().toString());
+        m.addProperty("text", texto);
+        JsonArray online = new JsonArray();
+        server.getPlayerList().getPlayers().forEach(p -> online.add(p.getGameProfile().getName()));
+        m.add("online", online);
+        ponte.enviar(m);
+    }
+
+    private void doCerebro(MinecraftServer server, JsonObject m) {
+        if (npc == null) return;
+        try {
+            switch (m.get("type").getAsString()) {
+                case "say" -> {
+                    if (m.has("look")) {
+                        npc.olharPara(server, server.getPlayerList()
+                                .getPlayer(UUID.fromString(m.get("look").getAsString())));
+                    }
+                    ServerPlayer somente = null;
+                    if (m.has("only")) {
+                        somente = server.getPlayerList().getPlayer(UUID.fromString(m.get("only").getAsString()));
+                        if (somente == null) return; // era particular: nunca vira mensagem publica
+                    }
+                    dizer(server, m.get("text").getAsString(), somente);
+                }
+                case "request" -> {
+                    JsonObject r = mensagem("response");
+                    r.add("id", m.get("id"));
+                    Acoes.Resultado resultado;
+                    try {
+                        resultado = acoes.executar(server, m.get("action").getAsString(),
+                                m.getAsJsonObject("args"));
+                    } catch (RuntimeException e) {
+                        LOG.warn("Action failed", e);
+                        resultado = new Acoes.Resultado(false, "action failed: " + e.getMessage(), null);
+                    }
+                    r.addProperty("ok", resultado.ok());
+                    r.addProperty("text", resultado.texto());
+                    if (resultado.dados() != null) r.add("data", resultado.dados());
+                    ponte.enviar(r);
+                }
+                default -> LOG.warn("Unknown message type from brain");
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Bad message from brain", e);
+        }
+    }
+
+    /** Mensagem de sistema: nunca e interpretada como comando e nao dispara o evento de chat. */
+    private void dizer(MinecraftServer server, String texto, ServerPlayer somente) {
+        for (String linha : Texto.linhasParaChat(texto, 240, 8)) {
+            Component c = Component.literal("[" + arquivos.nome + "] " + linha);
+            if (somente != null) {
+                somente.sendSystemMessage(c);
+            } else {
+                server.getPlayerList().broadcastSystemMessage(c, false);
+            }
+        }
+    }
+
+    private void registrarComandos() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registro, ambiente) -> {
+            var raiz = literal("companheiro").requires(s -> s.hasPermission(2))
+                    .then(literal("spawn").executes(c -> aparecer(c.getSource())))
+                    .then(literal("remove").executes(c -> sumir(c.getSource())))
+                    .then(literal("status").executes(c -> status(c.getSource())));
+            if (DEBUG) {
+                raiz = raiz.then(literal("simulate")
+                        .then(argument("jogador", StringArgumentType.word())
+                                .then(argument("texto", StringArgumentType.greedyString()).executes(c -> {
+                                    ServerPlayer p = c.getSource().getServer().getPlayerList()
+                                            .getPlayerByName(StringArgumentType.getString(c, "jogador"));
+                                    if (p == null) return 0;
+                                    falou(c.getSource().getServer(), p, StringArgumentType.getString(c, "texto"));
+                                    return 1;
+                                }))));
+            }
+            dispatcher.register(raiz);
+        });
+    }
+
+    private int aparecer(CommandSourceStack fonte) {
+        var rot = fonte.getRotation();
+        boolean ok = npc.aparecer(fonte.getServer(), fonte.getPosition(), rot.y, rot.x,
+                fonte.getLevel().dimension());
+        responder(fonte, idioma.t(ok ? "cmd.spawned" : "cmd.name_taken", arquivos.nome));
+        return ok ? 1 : 0;
+    }
+
+    private int sumir(CommandSourceStack fonte) {
+        boolean ok = npc.sumir(fonte.getServer());
+        responder(fonte, idioma.t(ok ? "cmd.removed" : "cmd.not_there", arquivos.nome));
+        return 1;
+    }
+
+    private int status(CommandSourceStack fonte) {
+        ServerPlayer c = npc.corpo(fonte.getServer());
+        String onde = c == null ? idioma.t("cmd.status.away") : idioma.t("cmd.status.at",
+                Math.round(c.getX()), Math.round(c.getY()), Math.round(c.getZ()), c.level().dimension().location());
+        String uuid = fonte.getPlayer() == null ? "-" : fonte.getPlayer().getUUID().toString();
+        responder(fonte, idioma.t("cmd.status", onde,
+                idioma.t(ponte.conectado() ? "cmd.connected" : "cmd.disconnected"), uuid));
+        return 1;
+    }
+
+    private static void responder(CommandSourceStack fonte, String texto) {
+        fonte.sendSuccess(() -> Component.literal(texto), false);
+    }
+}

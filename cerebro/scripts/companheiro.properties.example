@@ -1,0 +1,37 @@
+# Copy to companheiro.properties. Copie para companheiro.properties. Use / in paths.
+
+# Minecraft server folder (the one with mods/ and config/)
+servidor=..
+# State: conversation, notes, chat history
+estado=estado
+
+# How to reach Claude:
+#   api_key     - your own Anthropic API key (ANTHROPIC_API_KEY or chave_api_arquivo). Default.
+#   claude_code - the login you already made in Claude Code on this PC (personal use only).
+autenticacao=api_key
+chave_api_arquivo=
+modelo=sonnet
+esforco=low
+# only if "claude" is not found automatically
+claude=
+
+# --- Powers. Everything is off until you fill it in. / Tudo vem desligado. ---
+# Owner: player UUID (shown by /companheiro status, and in this window when someone calls it)
+dono=
+# Friends (comma separated UUIDs): may also use area actions
+amigos=
+# Admin tools from the chat on a server with online-mode=false. Anyone can fake a name there!
+admin_sem_conta_original=false
+# Shell on this PC, always with your "sim". / Comandos no PC, sempre com o seu "sim".
+permitir_pc=false
+
+# Restart: script (relative to the server folder) that starts the server
+iniciar_servidor=
+# true if your start script already restarts the server by itself
+reinicio_automatico=false
+pasta_backups=backups-companheiro
+
+# Limits
+maximo_por_janela=8
+janela_minutos=5
+intervalo_segundos=5

@@ -1,0 +1,37 @@
+# Mod <-> brain protocol, version 1
+
+WebSocket on `ws://127.0.0.1:<port>` (mod is the server). One JSON object per text frame, at most 16 KiB from the brain. Port and token are in `config/companheiro/`.
+
+The mod refuses handshakes carrying an `Origin` header (browsers) and closes the connection (1008) unless the first message is a valid `auth`. Only one brain at a time; a newer one replaces the older.
+
+A change that breaks compatibility increments `protocol`.
+
+## Brain to mod
+
+| type | fields | meaning |
+|---|---|---|
+| `auth` | `protocol` (1), `token` | must be first |
+| `say` | `text`, `look?` (uuid), `only?` (uuid) | chat message; `look` turns the NPC; `only` sends it to that player alone and is dropped if they are offline |
+| `request` | `id`, `action`, `args` | run an action on the server thread |
+
+## Mod to brain
+
+| type | fields | meaning |
+|---|---|---|
+| `hello` | `protocol`, `npcName`, `triggers[]`, `onlineMode`, `language` | answer to a valid `auth` |
+| `chat` | `name`, `uuid`, `text`, `online[]` | a real player spoke. Identity comes from the server |
+| `stop` | `name`, `uuid` | a player told the NPC to stop; the mod already obeyed |
+| `response` | `id`, `ok`, `text`, `data?` | result of a `request` |
+
+## Actions
+
+| action | args | notes |
+|---|---|---|
+| `status` | | position, players, mobs nearby, inventory, time |
+| `look` | `player` or `x`,`y`,`z` | |
+| `command` | `command` | runs with permission level 4; returns the output |
+| `backup_begin` | | saves, flushes and pauses autosave; `data.worldDir`. Autosave resumes after 15 minutes or if the brain disconnects |
+| `backup_end` | | resumes autosave |
+| `server_stop` | | stops the server |
+
+The mod trusts the authenticated brain: **who may ask for what is enforced by the brain**, from the uuid the mod reports.

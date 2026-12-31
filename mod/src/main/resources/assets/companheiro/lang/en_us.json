@@ -1,0 +1,12 @@
+{
+  "cmd.spawned": "%s is on the way.",
+  "cmd.name_taken": "Could not do it: another player called %s is already online.",
+  "cmd.removed": "%s removed.",
+  "cmd.not_there": "%s was not in the world.",
+  "cmd.status": "NPC %s; brain %s. Your UUID: %s",
+  "cmd.status.at": "at %s %s %s (%s)",
+  "cmd.status.away": "not in the world",
+  "cmd.connected": "connected",
+  "cmd.disconnected": "disconnected",
+  "npc.stopped": "Stopped."
+}
