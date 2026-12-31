@@ -1,7 +1,12 @@
 package br.companheiro.mod.actions;
 
 import br.companheiro.mod.npc.Npc;
+import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
+import br.companheiro.mod.npc.Planta;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.commands.CommandSource;
@@ -64,6 +69,8 @@ public final class Acoes {
             }
             case "protect" -> proteger(server, args);
             case "clear_area" -> limpar(server, args);
+            case "build" -> construir(server, args);
+            case "undo_build" -> desfazer(server, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -188,6 +195,76 @@ public final class Acoes {
         String tipo = args.has("type") ? args.get("type").getAsString().replace("minecraft:", "") : null;
         boolean um = args.has("one") && args.get("one").getAsBoolean();
         return comecou(npc.movimento.limpar(centro, raio, tipo, um));
+    }
+
+    /** Na frente de quem pediu (args "by"), ou do proprio NPC se o pedido veio do terminal. */
+    private Resultado construir(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        String autor = args.has("by") ? args.get("by").getAsString() : "terminal";
+        ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
+        ServerPlayer base = pedinte != null && pedinte.level() == corpo.level() ? pedinte : corpo;
+        Direction frente = base.getDirection();
+        Direction direita = frente.getClockWise();
+        BlockPos origem = base.blockPosition().relative(frente, 2);
+        String forma = args.has("shape") ? args.get("shape").getAsString() : "blocks";
+        String nome = args.has("block") ? args.get("block").getAsString() : "stone";
+        try {
+            List<Construtor.Peca> pecas = new ArrayList<>();
+            if (forma.equals("blocks")) {
+                // "lado alto frente bloco; ..."
+                for (String item : args.get("blocks").getAsString().split(";")) {
+                    if (item.isBlank()) continue;
+                    String[] c = item.strip().split("\\s+");
+                    if (c.length < 3) return Resultado.erro("each block is: right up forward [block]");
+                    int lado = Integer.parseInt(c[0]);
+                    int alto = Integer.parseInt(c[1]);
+                    int adiante = Integer.parseInt(c[2]);
+                    if (Math.abs(lado) > 24 || Math.abs(alto) > 32 || Math.abs(adiante) > 24) {
+                        return Resultado.erro("offsets too far");
+                    }
+                    pecas.add(new Construtor.Peca(origem.relative(direita, lado).relative(frente, adiante).above(alto),
+                            Construtor.bloco(c.length > 3 ? c[3] : nome)));
+                }
+                if (pecas.size() > Planta.MAXIMO_DE_BLOCOS) return Resultado.erro("too many blocks");
+            } else {
+                BlockState estado = Construtor.bloco(nome);
+                for (Planta.Ponto p : Planta.de(forma, inteiro(args, "width"), inteiro(args, "height"),
+                        inteiro(args, "length"), args.has("roof") && args.get("roof").getAsBoolean())) {
+                    pecas.add(new Construtor.Peca(
+                            origem.relative(direita, p.lado()).relative(frente, p.frente()).above(p.alto()), estado));
+                }
+            }
+            if (pecas.isEmpty()) return Resultado.erro("nothing to build");
+            npc.movimento.parar(corpo, "cancelled");
+            int tarefa = npc.construtor.comecar(npc.movimento.novoNumero(), autor, pedinte, corpo, pecas);
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "building " + pecas.size() + " blocks (task " + tarefa
+                    + "); the player is told when it ends", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    private static int inteiro(JsonObject args, String nome) {
+        return args.has(nome) ? args.get(nome).getAsInt() : 0;
+    }
+
+    /** args "by": so as obras dessa pessoa; sem ele, a ultima de qualquer um. */
+    private Resultado desfazer(MinecraftServer server, JsonObject args) {
+        if (npc.construtor.ocupado()) return Resultado.erro("still building; stop first");
+        String autor = args.has("by") ? args.get("by").getAsString() : null;
+        int vezes = args.has("times") ? Math.clamp(args.get("times").getAsInt(), 1, 10) : 1;
+        int blocos = 0;
+        int obras = 0;
+        for (; obras < vezes; obras++) {
+            int n = npc.construtor.desfazer(autor, npc.corpo(server));
+            if (n < 0) break;
+            blocos += n;
+        }
+        return obras == 0 ? Resultado.erro("there is nothing to undo")
+                : Resultado.ok("undid " + obras + " build(s), " + blocos + " blocks removed");
     }
 
     private ServerPlayer jogador(MinecraftServer server, JsonObject args) {

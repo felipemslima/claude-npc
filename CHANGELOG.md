@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.5.0]
+
+### Adicionado
+- Construir muro, plataforma, torre, casa simples ou uma lista de blocos, na frente de quem pediu, e desfazer.
+- Só ocupa espaço vazio; limite de 400 blocos; blocos perigosos recusados. Construir é de amigo e dono.
+- O histórico de desfazer se perde quando o servidor reinicia.
+
 ## [0.4.0]
 
 ### Adicionado

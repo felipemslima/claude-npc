@@ -1,4 +1,7 @@
 {
+  "task.built": "%s, construção pronta.",
+  "task.built_partly": "%s, pronto, mas pulei os lugares que já estavam ocupados.",
+  "task.no_room": "%s, não tem espaço livre aí; não coloquei nada.",
   "task.cleared": "%s, pronto: área limpa.",
   "task.unreachable": "%s, sobrou monstro que não consigo alcançar.",
   "task.timeout": "%s, parei: estava demorando demais para limpar.",

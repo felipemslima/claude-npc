@@ -1,4 +1,7 @@
 {
+  "task.built": "%s, built.",
+  "task.built_partly": "%s, done, but I skipped the spots that were already taken.",
+  "task.no_room": "%s, there is no free room there; I placed nothing.",
   "task.cleared": "%s, done: the area is clear.",
   "task.unreachable": "%s, some monsters are out of my reach.",
   "task.timeout": "%s, I stopped: clearing was taking too long.",

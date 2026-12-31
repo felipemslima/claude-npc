@@ -6,7 +6,7 @@ import java.util.Set;
 
 /** A regra de quem pode o que. Conferida em codigo a cada ferramenta, nunca pelo modelo. */
 public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc) {
-    public enum Capacidade { CONVERSAR, MOVER, LIMPAR_AREA, COMANDO, BACKUP, REINICIAR, PC }
+    public enum Capacidade { CONVERSAR, MOVER, LIMPAR_AREA, CONSTRUIR, COMANDO, BACKUP, REINICIAR, PC }
 
     public static Permissoes de(Config c) {
         return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc());
@@ -21,7 +21,7 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
         boolean dono = p.terminal() || p.papel() == Papel.DONO;
         return switch (c) {
             case CONVERSAR, MOVER -> true;
-            case LIMPAR_AREA -> dono || p.papel() == Papel.AMIGO;
+            case LIMPAR_AREA, CONSTRUIR -> dono || p.papel() == Papel.AMIGO;
             // sem conta conferida qualquer um pode usar o nome do dono
             case COMANDO, BACKUP, REINICIAR -> p.terminal() || (dono && (p.online() || adminSemContaOriginal));
             case PC -> permitirPc && (p.terminal() || (dono && p.online()));

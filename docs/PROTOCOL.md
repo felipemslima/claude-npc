@@ -43,6 +43,8 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `go_to` | `player`, or `x`,`y`,`z` | walks there once; `data.task` |
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
+| `build` | `shape` (wall, platform, tower, house, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space; task reasons `built`, `built_partly`, `no_room` |
+| `undo_build` | `by?`, `times?` | |
 | `protect` | `player` | follows and attacks hostiles near that player |
 | `clear_area` | `near?` (player), `radius?` (2-24), `type?`, `one?` | ends with `cleared`, `unreachable` or `timeout` |
 

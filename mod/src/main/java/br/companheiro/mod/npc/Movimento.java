@@ -96,6 +96,11 @@ public final class Movimento {
         return n;
     }
 
+    /** Numeracao unica de todas as tarefas, inclusive as de construcao. */
+    public int novoNumero() {
+        return ++numero;
+    }
+
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
         tipo = novoTipo;
         destino = ponto;
@@ -111,7 +116,7 @@ public final class Movimento {
         marcados = null;
         duracao = 0;
         semAlvo = 0;
-        return tarefa = ++numero;
+        return tarefa = novoNumero();
     }
 
     /** Para na hora. Devolve o fim da tarefa que havia, ou null. */

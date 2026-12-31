@@ -88,6 +88,13 @@ public final class Ferramentas implements AutoCloseable {
                 "player:string?", Capacidade.MOVER, this::proteger));
         f.add(criar("clear_area", "Kill hostile mobs around the requester. type: e.g. zombie; one: only one.",
                 "radius:number? type:string? one:boolean?", Capacidade.LIMPAR_AREA, this::limpar));
+        f.add(criar("build", "Build in front of the requester. shape: wall, platform, tower, house (with "
+                + "doorway; roof optional) or blocks. block: minecraft id, e.g. oak_planks. 0 or omitted size = "
+                + "default. For shape blocks, give blocks as 'right up forward [id]; ...'.",
+                "shape:string block:string? width:number? height:number? length:number? roof:boolean? blocks:string?",
+                Capacidade.CONSTRUIR, this::construir));
+        f.add(criar("undo_build", "Remove the last thing you built (times: how many builds).", "times:number?",
+                Capacidade.CONSTRUIR, this::desfazer));
         f.add(criar("note", "Save a short lasting note about a player or the server.", "text:string",
                 Capacidade.CONVERSAR, this::anotar));
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
@@ -167,6 +174,19 @@ public final class Ferramentas implements AutoCloseable {
         if (!t.pedido.terminal()) a.addProperty("near", t.pedido.nome());
         else a.remove("near");
         return mover("clear_area", t.pedido, a);
+    }
+
+    private String construir(Turno t, JsonObject a) throws Exception {
+        if (!t.pedido.terminal()) a.addProperty("by", t.pedido.nome());
+        else a.remove("by");
+        return mover("build", t.pedido, a);
+    }
+
+    /** O dono desfaz a ultima obra de qualquer um; um amigo, so as proprias. */
+    private String desfazer(Turno t, JsonObject a) throws Exception {
+        a.remove("by");
+        if (!t.pedido.terminal() && t.pedido.papel() != Pedido.Papel.DONO) a.addProperty("by", t.pedido.nome());
+        return pedir("undo_build", a);
     }
 
     private String pararDeAndar(Turno t, JsonObject a) throws Exception {
