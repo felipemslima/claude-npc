@@ -104,6 +104,7 @@ public final class Cerebro implements AutoCloseable {
         Pedido p = tarefas.terminou(m.get("task").getAsInt());
         String motivo = m.get("reason").getAsString();
         boolean sucesso = m.get("ok").getAsBoolean();
+        if (m.has("kind") && m.get("kind").getAsString().equals("script") && ferramentas.aguardandoRoteiro()) return;
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
         String texto = idioma.t("task." + motivo, p.nome());
         System.out.println(texto);
@@ -287,6 +288,11 @@ public final class Cerebro implements AutoCloseable {
     }
 
     /** Espera o que ja esta na fila (testes). */
+    /** Espera o que ja esta na fila, sem encerrar (para os testes). */
+    void aguardar() throws Exception {
+        fila.submit(() -> {}).get(2, TimeUnit.MINUTES);
+    }
+
     void esperar() throws InterruptedException {
         fila.shutdown();
         fila.awaitTermination(2, TimeUnit.MINUTES);

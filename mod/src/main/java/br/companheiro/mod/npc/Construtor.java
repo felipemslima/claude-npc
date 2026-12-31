@@ -37,7 +37,7 @@ public final class Construtor {
 
     public record Peca(BlockPos pos, BlockState estado) {}
 
-    private record Colocado(BlockPos pos, BlockState antes, BlockState depois) {}
+    record Colocado(BlockPos pos, BlockState antes, BlockState depois) {}
 
     private record Obra(String autor, ServerLevel mundo, List<Colocado> blocos) {}
 
@@ -104,29 +104,38 @@ public final class Construtor {
     }
 
     private void colocar(NpcJogador corpo, Peca p) {
-        ServerLevel mundo = atual.mundo();
+        Colocado c = por(atual.mundo(), corpo, pedinte != null ? pedinte : corpo, p);
+        if (c == null) pulados++;
+        else atual.blocos().add(c);
+    }
+
+    /** As regras de por um bloco, iguais para obra e roteiro. Devolve null se ali nao pode. */
+    static Colocado por(ServerLevel mundo, NpcJogador corpo, ServerPlayer quem, Peca p) {
         BlockState antes = mundo.getBlockState(p.pos());
-        ServerPlayer quem = pedinte != null ? pedinte : corpo;
         if (mundo.isOutsideBuildHeight(p.pos()) || !antes.canBeReplaced() || !antes.getFluidState().isEmpty()
                 && !antes.getFluidState().isSource()
-                || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()), e -> !e.isSpectator()).isEmpty()
+                || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()),
+                        e -> !e.isSpectator() && (e != corpo || !p.estado().getCollisionShape(mundo, p.pos()).isEmpty()))
+                        .isEmpty()
                 || !Terreno.podeUsar(mundo, quem, corpo, p.pos())) {
-            pulados++;
-            return;
+            return null;
         }
         if (!corpo.isCreative()) {
             int slot = corpo.getInventory().findSlotMatchingItem(new ItemStack(p.estado().getBlock()));
-            if (slot < 0) {
-                pulados++;
-                return;
-            }
+            if (slot < 0) return null;
             corpo.getInventory().removeItem(slot, 1);
         }
-        if (mundo.setBlock(p.pos(), p.estado(), Block.UPDATE_ALL)) {
-            atual.blocos().add(new Colocado(p.pos(), antes, p.estado()));
-            corpo.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, p.pos().getCenter());
-            corpo.swing(InteractionHand.MAIN_HAND, true);
-        }
+        if (!mundo.setBlock(p.pos(), p.estado(), Block.UPDATE_ALL)) return null;
+        corpo.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, p.pos().getCenter());
+        corpo.swing(InteractionHand.MAIN_HAND, true);
+        return new Colocado(p.pos(), antes, p.estado());
+    }
+
+    /** O que um roteiro pos entra no historico como uma obra so, para poder desfazer. */
+    void registrar(String autor, ServerLevel mundo, List<Colocado> blocos) {
+        if (blocos.isEmpty()) return;
+        historico.push(new Obra(autor, mundo, new ArrayList<>(blocos)));
+        while (historico.size() > HISTORICO) historico.removeLast();
     }
 
     private Movimento.Fim encerrar(boolean ok, String motivo) {

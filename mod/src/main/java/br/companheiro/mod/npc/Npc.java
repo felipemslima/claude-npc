@@ -30,6 +30,7 @@ public final class Npc {
     public final Construtor construtor = new Construtor();
     public final Trabalho trabalho = new Trabalho(movimento);
     public final Sobrevivencia sobrevivencia = new Sobrevivencia();
+    public final Executor roteiro = new Executor(movimento, trabalho, construtor);
     private int esperando;
 
     public Npc(Arquivos arquivos) {

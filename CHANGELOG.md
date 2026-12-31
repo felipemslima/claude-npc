@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.11.0]
+
+### Adicionado
+- Roteiros Lua em sandbox para tarefas repetitivas, executados pelo mod em fatias por tick, com limites de instruções, memória, tempo, ações e distância.
+- Biblioteca de roteiros salvos (um arquivo por nome, recarregado a cada uso) e a opção `quem_cria_roteiros`.
+- Permissões conferidas a cada chamada com o papel de quem mandou rodar; trocar ou apagar roteiro pede o "sim" do autor ou do dono.
+
 ## [0.10.0]
 
 ### Adicionado

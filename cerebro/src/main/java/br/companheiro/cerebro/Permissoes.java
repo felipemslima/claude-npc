@@ -6,18 +6,19 @@ import java.util.Set;
 
 /** A regra de quem pode o que. Conferida em codigo a cada ferramenta, nunca pelo modelo. */
 public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc,
-        Reinicio quemReinicia) {
-    public enum Capacidade { CONVERSAR, MOVER, LIMPAR_AREA, CONSTRUIR, COMANDO, BACKUP, REINICIAR, PC }
+        Quem quemReinicia, Quem quemCriaRoteiros) {
+    public enum Capacidade { CONVERSAR, MOVER, LIMPAR_AREA, CONSTRUIR, GRAVAR_ROTEIRO, COMANDO, BACKUP, REINICIAR, PC }
 
-    /** Quem pode pedir o reinicio pelo chat. Vale so para o reinicio. */
-    public enum Reinicio { DONO, AMIGOS, TODOS }
+    /** A quem uma opcao configuravel libera alguma coisa. */
+    public enum Quem { DONO, AMIGOS, TODOS }
 
     public Permissoes(String dono, Set<String> amigos, boolean adminSemContaOriginal, boolean permitirPc) {
-        this(dono, amigos, adminSemContaOriginal, permitirPc, Reinicio.DONO);
+        this(dono, amigos, adminSemContaOriginal, permitirPc, Quem.DONO, Quem.AMIGOS);
     }
 
     public static Permissoes de(Config c) {
-        return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc(), c.quemReinicia());
+        return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc(), c.quemReinicia(),
+                c.quemCriaRoteiros());
     }
 
     /** O terminal, ou o dono com identidade que se possa confiar. */
@@ -55,6 +56,11 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
         return switch (c) {
             case CONVERSAR, MOVER -> true;
             case LIMPAR_AREA, CONSTRUIR -> dono || (confiavel && p.papel() == Papel.AMIGO);
+            case GRAVAR_ROTEIRO -> dono || (confiavel && switch (quemCriaRoteiros) {
+                case DONO -> false;
+                case AMIGOS -> p.papel() == Papel.AMIGO;
+                case TODOS -> true;
+            });
             case COMANDO, BACKUP -> dono;
             case REINICIAR -> podeReiniciar(p);
             case PC -> permitirPc && (p.terminal() || (dono && p.online()));

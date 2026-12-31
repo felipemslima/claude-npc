@@ -141,6 +141,24 @@ public final class Trabalho {
         return comecar(corpo);
     }
 
+    /** Quebra um bloco escolhido por um roteiro: so o que a coleta tambem pegaria, plantas, e o que ele mesmo pos. */
+    public int quebrarEm(NpcJogador corpo, BlockPos p, boolean foiOProprioRoteiro) {
+        novo();
+        ServerLevel mundo = corpo.serverLevel();
+        BlockState estado = mundo.getBlockState(p);
+        if (estado.isAir()) throw new IllegalStateException("there is nothing there");
+        conferirQuebravel(mundo, p, estado);
+        String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
+        boolean planta = estado.canBeReplaced() || estado.is(BlockTags.CROPS);
+        boolean natural = (NATURAIS.contains(id) || id.endsWith("_ore")) && !encostaEmConstrucao(mundo, p);
+        if (!foiOProprioRoteiro && !planta && !natural) {
+            throw new IllegalStateException("I only break natural blocks away from buildings, and plants");
+        }
+        passos.add(quebrar(p, p, false));
+        passos.add(recolher(p));
+        return comecar(corpo);
+    }
+
     /** Junta "quantos" blocos naturais de um tipo. */
     public int coletar(NpcJogador corpo, String nome, int quantos, UUID entregarA) {
         novo();
