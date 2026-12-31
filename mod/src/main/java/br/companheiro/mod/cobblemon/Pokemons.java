@@ -5,9 +5,12 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,6 +42,9 @@ public interface Pokemons {
     /** Arremessa uma pokebola num selvagem comum. */
     String capturar(NpcJogador npc, Visto alvo);
 
+    /** True se o item nao pode ser usado agora porque o jogador esta numa batalha amistosa. */
+    boolean itemBloqueado(ServerPlayer jogador, ItemStack item);
+
     boolean ehPokemon(Entity e);
 
     /** O Pokemon pertence a esse jogador. */
@@ -57,12 +63,49 @@ public interface Pokemons {
         return nome.toLowerCase(java.util.Locale.ROOT).replace("cobblemon:", "").replaceAll("[^a-z0-9]", "");
     }
 
+    /** As unicas bolas que o NPC arremessa, da mais barata para a mais cara. Nunca a Master Ball. */
+    List<String> BOLAS = List.of("poke_ball", "premier_ball", "great_ball", "ultra_ball");
+
+    /** A posicao, em "nomes", da bola mais barata que pode ser usada; -1 se nenhuma. */
+    static int bolaMaisBarata(List<String> nomes) {
+        for (String bola : BOLAS) {
+            int i = nomes.indexOf(bola);
+            if (i >= 0) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Embrulha a implementacao: se outra versao do Cobblemon nao tiver algo que usamos (LinkageError),
+     * a integracao se desliga em vez de derrubar o servidor.
+     */
+    static Pokemons protegido(Pokemons real) {
+        var desligado = new java.util.concurrent.atomic.AtomicBoolean();
+        return (Pokemons) Proxy.newProxyInstance(Pokemons.class.getClassLoader(), new Class<?>[]{Pokemons.class},
+                (proxy, metodo, args) -> {
+                    if (metodo.getDeclaringClass() == Object.class) return metodo.invoke(real, args);
+                    if (!desligado.get()) {
+                        try {
+                            return metodo.invoke(real, args);
+                        } catch (InvocationTargetException e) {
+                            if (!(e.getCause() instanceof LinkageError erro)) throw e.getCause();
+                            desligado.set(true);
+                            LoggerFactory.getLogger("companheiro")
+                                    .error("Cobblemon support disabled, this version is incompatible", erro);
+                        }
+                    }
+                    if (metodo.getReturnType() == boolean.class) return false;
+                    if (metodo.getReturnType() == List.class) return List.of();
+                    throw new IllegalStateException("Cobblemon support is disabled: incompatible version");
+                });
+    }
+
     /** A implementacao, ou null se o Cobblemon nao esta instalado (ou mudou demais). */
     static Pokemons carregar() {
         if (!FabricLoader.getInstance().isModLoaded("cobblemon")) return null;
         try {
-            return (Pokemons) Class.forName("br.companheiro.mod.cobblemon.CobblemonPokemons")
-                    .getDeclaredConstructor().newInstance();
+            return protegido((Pokemons) Class.forName("br.companheiro.mod.cobblemon.CobblemonPokemons")
+                    .getDeclaredConstructor().newInstance());
         } catch (ReflectiveOperationException | LinkageError e) {
             LoggerFactory.getLogger("companheiro").warn("Cobblemon support disabled: {}", e.toString());
             return null;

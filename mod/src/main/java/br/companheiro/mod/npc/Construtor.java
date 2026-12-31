@@ -108,8 +108,9 @@ public final class Construtor {
         BlockState antes = mundo.getBlockState(p.pos());
         ServerPlayer quem = pedinte != null ? pedinte : corpo;
         if (mundo.isOutsideBuildHeight(p.pos()) || !antes.canBeReplaced() || !antes.getFluidState().isEmpty()
-                && !antes.getFluidState().isSource() || !mundo.mayInteract(quem, p.pos())
-                || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()), e -> !e.isSpectator()).isEmpty()) {
+                && !antes.getFluidState().isSource()
+                || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()), e -> !e.isSpectator()).isEmpty()
+                || !Terreno.podeUsar(mundo, quem, corpo, p.pos())) {
             pulados++;
             return;
         }
@@ -150,11 +151,15 @@ public final class Construtor {
                 .findFirst().orElse(null);
         if (obra == null) return -1;
         historico.remove(obra);
+        ServerPlayer quem = corpo == null || autor == null ? null
+                : corpo.getServer().getPlayerList().getPlayerByName(autor);
         int n = 0;
         for (int i = obra.blocos().size() - 1; i >= 0; i--) {
             Colocado c = obra.blocos().get(i);
             // so o que continua como foi posto: se alguem mexeu, fica
             if (!obra.mundo().getBlockState(c.pos()).is(c.depois().getBlock())) continue;
+            // o terreno pode ter sido protegido depois da obra
+            if (corpo != null && !Terreno.podeUsar(obra.mundo(), quem, corpo, c.pos())) continue;
             obra.mundo().setBlock(c.pos(), c.antes().isAir() ? Blocks.AIR.defaultBlockState() : c.antes(),
                     Block.UPDATE_ALL);
             if (corpo != null && !corpo.isCreative()) {

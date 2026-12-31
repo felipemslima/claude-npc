@@ -171,7 +171,7 @@ public final class Trabalho {
     /** Acrescenta ao trabalho atual: guardar no bau o que ele juntar. */
     public void guardarNoFim(NpcJogador corpo, ServerPlayer quem) {
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, (c, corpo2) -> {
+        passos.add(noBau(bau, quem, (c, corpo2) -> {
             int[] n = {0};
             inventario(corpo2).forEach((item, agora) -> {
                 int novos = agora - antes.getOrDefault(item, 0);
@@ -205,7 +205,7 @@ public final class Trabalho {
         Predicate<Item> qual = filtro(item);
         if (contar(corpo, qual) == 0) throw new IllegalStateException(semItem(item));
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, (c, corpo2) -> mover(corpo2.getInventory(), c, qual, quantos)));
+        passos.add(noBau(bau, quem, (c, corpo2) -> mover(corpo2.getInventory(), c, qual, quantos)));
         return comecar(corpo);
     }
 
@@ -213,7 +213,7 @@ public final class Trabalho {
         novo();
         Predicate<Item> qual = filtro(item);
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, (c, corpo2) -> mover(c, corpo2.getInventory(), qual, quantos)));
+        passos.add(noBau(bau, quem, (c, corpo2) -> mover(c, corpo2.getInventory(), qual, quantos)));
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
     }
@@ -342,7 +342,7 @@ public final class Trabalho {
         int fazer(Container bau, NpcJogador corpo);
     }
 
-    private Passo noBau(BlockPos pos, NoBau acao) {
+    private Passo noBau(BlockPos pos, ServerPlayer quem, NoBau acao) {
         return new Passo() {
             public Vec3 onde() {
                 return Vec3.atBottomCenterOf(pos);
@@ -351,7 +351,9 @@ public final class Trabalho {
             public boolean agir(NpcJogador corpo) {
                 Container c = container(corpo.serverLevel(), pos);
                 if (c == null) throw new IllegalStateException("the chest is gone");
-                if (!corpo.serverLevel().mayInteract(corpo, pos)) throw new IllegalStateException("protected chest");
+                if (!Terreno.podeUsar(corpo.serverLevel(), quem, corpo, pos)) {
+                    throw new IllegalStateException("protected chest");
+                }
                 corpo.lookAt(EntityAnchorArgument.Anchor.EYES, pos.getCenter());
                 corpo.swing(InteractionHand.MAIN_HAND, true);
                 int n = acao.fazer(c, corpo);

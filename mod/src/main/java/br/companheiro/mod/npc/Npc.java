@@ -2,7 +2,14 @@ package br.companheiro.mod.npc;
 
 import br.companheiro.mod.config.Arquivos;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.storage.LevelResource;
+import org.slf4j.LoggerFactory;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -60,7 +67,43 @@ public final class Npc {
         return true;
     }
 
+    /** Arquivo no mundo que diz: os dados de jogador com este nome foram criados pelo mod. */
+    public Path marcador(MinecraftServer server) {
+        return server.getWorldPath(LevelResource.ROOT)
+                .resolve("companheiro-npc-" + UUIDUtil.createOfflinePlayerUUID(nome) + ".txt").normalize();
+    }
+
+    /**
+     * Ha dados de jogador com este nome que o mod nao criou (alguem de verdade ja jogou com ele)? O NPC
+     * herdaria e gravaria por cima do inventario e dos Pokemon dessa pessoa.
+     */
+    public boolean dadosAlheios(MinecraftServer server) {
+        Arquivos.Estado e = arquivos.estado;
+        Path dados = server.getWorldPath(LevelResource.PLAYER_DATA_DIR)
+                .resolve(UUIDUtil.createOfflinePlayerUUID(nome) + ".dat");
+        // quem vinha de uma versao anterior com o NPC no mundo: os dados sao dele
+        return Files.exists(dados) && !Files.exists(marcador(server)) && !(e.ativo && !e.marcado);
+    }
+
+    private void marcar(MinecraftServer server) {
+        try {
+            Files.writeString(marcador(server), "dados do jogador " + nome + " criados pelo mod companheiro\n");
+            arquivos.estado.marcado = true;
+            arquivos.salvarEstado();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private void criar(MinecraftServer server) {
+        if (dadosAlheios(server)) {
+            arquivos.estado.ativo = false;
+            arquivos.salvarEstado();
+            LoggerFactory.getLogger("companheiro").warn("Not spawning: player data for '{}' was not created "
+                    + "by this mod. Change 'nome' in the mod config.", nome);
+            return;
+        }
+        marcar(server);
         Arquivos.Estado e = arquivos.estado;
         ResourceKey<Level> dimensao = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(e.dimensao));
         ServerLevel mundo = server.getLevel(dimensao);
@@ -85,6 +128,9 @@ public final class Npc {
     public void conferir(MinecraftServer server) {
         NpcJogador atual = corpo(server);
         if (atual != null) {
+            // aqui, e nao no tick dele: depois de um teleporte para longe o corpo so volta a ter
+            // tick quando os chunks do destino sao pedidos
+            if (server.getTickCount() % 10 == 0) atual.serverLevel().getChunkSource().move(atual);
             if (atual.morreu()) {
                 sobrevivencia.morreu(atual);
                 atual.sair("morreu");

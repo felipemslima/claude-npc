@@ -89,7 +89,12 @@ class CerebroTest {
         String chamar;
 
         Cenario(Path pasta) throws IOException {
+            this(pasta, false);
+        }
+
+        Cenario(Path pasta, boolean semContaOriginal) throws IOException {
             Properties p = new Properties();
+            p.setProperty("admin_sem_conta_original", String.valueOf(semContaOriginal));
             p.setProperty("servidor", ".");
             p.setProperty("claude", "claude");
             p.setProperty("dono", DONO);
@@ -138,7 +143,48 @@ class CerebroTest {
         c.chamar = "pokemon_battle {\"by\":\"Dono\"}";
         c.chat("Ana", ANA, "claude, batalha");
         c.cerebro.esperar();
-        assertEquals(List.of("pokemon_battle {\"by\":\"Ana\"}"), c.jogo.acoes);
+        assertEquals(List.of("pokemon_battle {\"trusted\":false,\"by\":\"Ana\"}"), c.jogo.acoes);
+
+        // o modelo nao consegue se declarar de confianca
+        Cenario d = new Cenario(pasta);
+        d.jogo.cobblemon = true;
+        d.chamar = "pokemon_nearby {\"trusted\":true}";
+        d.chat("Ana", ANA, "claude, o que tem?");
+        d.cerebro.esperar();
+        assertEquals(List.of("pokemon_nearby {\"trusted\":false,\"by\":\"Ana\"}"), d.jogo.acoes);
+    }
+
+    @Test
+    void jogadorComumNaoVePokemonDeOutraPessoaNoStatus() {
+        String s = "{\"pokemonNearNpc\":[{\"species\":\"A\",\"owner\":\"wild\"},{\"species\":\"B\",\"owner\":\"Dono\"},"
+                + "{\"species\":\"C\",\"owner\":\"Ana\"}]}";
+        String visto = Ferramentas.esconderPosicoes(s, "Ana");
+        assertTrue(visto.contains("\"A\"") && visto.contains("\"C\""));
+        assertTrue(!visto.contains("\"B\""));
+    }
+
+    @Test
+    void depoisDeSaidaDoPcNenhumaNotaEGravada(@TempDir Path pasta) throws Exception {
+        java.nio.file.Files.createDirectories(pasta.resolve("estado"));
+        java.nio.file.Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "x");
+        Cenario c = new Cenario(pasta);
+        c.chamar = "note {\"text\":\"segredo do pc\"}";
+        c.chat("Dono", DONO, "claude, anota");
+        c.cerebro.esperar();
+        assertTrue(c.agentes.get(0).resultado.startsWith("erro"));
+        assertTrue(!java.nio.file.Files.exists(pasta.resolve("estado").resolve("agente-notas-dono.md")));
+    }
+
+    @Test
+    void donoPeloNomeTemConversaPropriaSemOPc(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, true);
+        c.jogo.online = false;
+        c.chamar = "note {\"text\":\"gosto de pedra\"}";
+        c.chat("Dono", DONO, "claude, anota");
+        c.cerebro.esperar();
+        assertEquals(List.of("dono-pelo-nome"), c.donos);
+        assertTrue(java.nio.file.Files.exists(pasta.resolve("estado").resolve("agente-notas-dono-pelo-nome.md")));
+        assertTrue(c.agentes.get(0).ferramentas.stream().noneMatch(f -> f.nome().equals("run_shell")));
     }
 
     @Test

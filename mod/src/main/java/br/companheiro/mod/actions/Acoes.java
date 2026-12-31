@@ -66,7 +66,7 @@ public final class Acoes {
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch").contains(acao)) {
+                "pokemon_catch", "pokemon_battle").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
         }
         return switch (acao) {

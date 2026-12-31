@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.9.1]
+
+### Segurança
+- A bola do NPC só captura o alvo pedido; shiny, raros e outros no caminho não são capturados. Nunca arremessa Master Ball.
+- Itens de batalha ficam bloqueados na batalha amistosa (eram gastos de verdade).
+- Jogador comum não vê nem segue Pokémon de outras pessoas.
+- Colocar blocos, desfazer e mexer em baú passam pelo `UseBlockCallback`, respeitando mods de terreno.
+- O NPC não nasce sobre dados de um jogador real com o mesmo nome.
+- Depois de saída do PC nenhuma anotação é gravada; o dono reconhecido só pelo nome tem conversa própria.
+- Versão incompatível do Cobblemon desliga a integração em vez de derrubar o servidor.
+
+### Corrigido
+- O NPC não congela mais depois de um teleporte para longe.
+- Pedir batalha interrompe a coleta em andamento.
+
 ## [0.9.0]
 
 ### Adicionado

@@ -6,6 +6,16 @@ import br.companheiro.mod.npc.Combate;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.item.ItemStack;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import java.util.HashSet;
+import java.util.Set;
 import br.companheiro.mod.actions.Acoes;
 import br.companheiro.mod.bridge.Ponte;
 import br.companheiro.mod.bridge.Protocolo;
@@ -46,6 +56,7 @@ public final class CompanheiroMod implements ModInitializer {
     private Gatilhos gatilhos;
     private Npc npc;
     private Acoes acoes;
+    private final Set<BlockPos> protegidos = new HashSet<>();
     private final Pokemons pokemons = Pokemons.carregar();
     private AcoesPokemon pokemon;
     private Ponte ponte;
@@ -86,7 +97,27 @@ public final class CompanheiroMod implements ModInitializer {
             }
             return true;
         });
+        if (DEBUG) {
+            UseBlockCallback.EVENT.register((jogador, mundo, mao, hit) ->
+                    protegidos.contains(hit.getBlockPos()) ? InteractionResult.FAIL : InteractionResult.PASS);
+        }
+        // itens de batalha seriam gastos de verdade numa batalha amistosa (que usa copias)
+        UseItemCallback.EVENT.register((jogador, mundo, mao) -> {
+            ItemStack item = jogador.getItemInHand(mao);
+            return itemBloqueado(jogador, item) ? InteractionResultHolder.fail(item)
+                    : InteractionResultHolder.pass(item);
+        });
+        UseEntityCallback.EVENT.register((jogador, mundo, mao, alvo, hit) ->
+                itemBloqueado(jogador, jogador.getItemInHand(mao)) ? InteractionResult.FAIL : InteractionResult.PASS);
         registrarComandos();
+    }
+
+    private boolean itemBloqueado(Player jogador, ItemStack item) {
+        if (pokemons == null || !(jogador instanceof ServerPlayer p) || !pokemons.itemBloqueado(p, item)) {
+            return false;
+        }
+        dizer(p.getServer(), idioma.t("pokemon.nobag"), p);
+        return true;
     }
 
     private void ligar(MinecraftServer server) {
@@ -236,6 +267,11 @@ public final class CompanheiroMod implements ModInitializer {
                     LOG.info("players needed to sleep: {}", conta.sleepersNeeded(100));
                     return 1;
                 }));
+                // so para testes: faz de conta que um mod de terreno protege este bloco
+                raiz = raiz.then(literal("protect").then(argument("pos", BlockPosArgument.blockPos()).executes(c -> {
+                    protegidos.add(BlockPosArgument.getBlockPos(c, "pos"));
+                    return 1;
+                })));
                 raiz = raiz.then(literal("simulate")
                         .then(argument("jogador", StringArgumentType.word())
                                 .then(argument("texto", StringArgumentType.greedyString()).executes(c -> {
@@ -252,6 +288,10 @@ public final class CompanheiroMod implements ModInitializer {
 
     private int aparecer(CommandSourceStack fonte) {
         var rot = fonte.getRotation();
+        if (npc.corpo(fonte.getServer()) == null && npc.dadosAlheios(fonte.getServer())) {
+            responder(fonte, idioma.t("cmd.data_exists", arquivos.nome, npc.marcador(fonte.getServer())));
+            return 0;
+        }
         boolean ok = npc.aparecer(fonte.getServer(), fonte.getPosition(), rot.y, rot.x,
                 fonte.getLevel().dimension());
         responder(fonte, idioma.t(ok ? "cmd.spawned" : "cmd.name_taken", arquivos.nome));

@@ -11,5 +11,7 @@
   "npc.stopped": "Stopped.",
   "pokemon.seen": "%s %s level %d near you: %d blocks, at %s",
   "pokemon.shiny": "SHINY!",
-  "pokemon.rare": "Rare!"
+  "pokemon.rare": "Rare!",
+  "pokemon.nobag": "Battle items are blocked in this friendly battle.",
+  "cmd.data_exists": "Not spawned: this world already has data for a player called %s that the NPC did not create. Change nome in config/companheiro/config.properties. If it really is the NPC (older version), create the file %s"
 }
