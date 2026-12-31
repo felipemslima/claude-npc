@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.13.0]
+
+Funções pedidas pelo dono do servidor, juntadas à 0.12.1. Compilado com os testes; ainda não testado em jogo.
+
+### Adicionado
+- `find_blocks`: lista os blocos em volta (x y z e distância) por tipo, ou resume o entorno; só em chunks já carregados.
+- `chest` e `gather` com guardar aceitam `x y z`: o NPC anda até aquele baú ou barril.
+- `pot_cook` e `pot_take`: pote do Cobblemon (põe os ingredientes da receita, espera cozinhar, pega o resultado; receitas sem formato).
+- `craft`: receitas de bancada com o inventário do NPC (mesa de trabalho a até 6 blocos para receitas maiores que 2x2).
+- `use_block x y z`: o NPC anda até o bloco e clica com o botão direito (banco, alavanca, porta, pote, baú).
+- `pokemon_hunt`: modo caçada que continua até mandarem parar; `pokemon_catch` enfraquece o alvo e escolhe a melhor bola.
+- `capturar_raros_dono` (padrão `false`): o dono pode mandar capturar shiny e raros que já existem no mundo.
+
+### Alterado
+- O dono nunca é perguntado "sim" para comandos do Minecraft nem para as ferramentas; respostas sempre públicas; cores do chat (prefixo dourado, texto lilás).
 ## [0.12.1]
 
 Correções de uma revisão independente da 0.12.0.
