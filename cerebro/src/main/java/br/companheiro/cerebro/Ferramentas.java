@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -49,13 +50,17 @@ public final class Ferramentas implements AutoCloseable {
         t.setDaemon(true);
         return t;
     });
-    /** A conversa do dono ja viu saida do PC: abrir paginas passa a pedir "sim". */
-    private volatile boolean pcNaConversa;
+    /** Muda a cada "pare": pedidos de antes nao executam mais nada. */
+    private final LongSupplier geracao;
+    /** Arquivo que marca que a conversa do dono viu saida do PC (vale depois de reiniciar). */
+    private final Path marcaDoPc;
 
     Ferramentas(Config config, Permissoes permissoes, Jogo jogo, Confirmacao confirmacao, Idioma idioma,
             Memoria publica, Memoria doDono, Supplier<Turno> turno, BiConsumer<Pedido, String> aviso,
-            Tarefas tarefas) {
+            Tarefas tarefas, LongSupplier geracao, Path marcaDoPc) {
         this.tarefas = tarefas;
+        this.geracao = geracao;
+        this.marcaDoPc = marcaDoPc;
         this.config = config;
         this.permissoes = permissoes;
         this.jogo = jogo;
@@ -75,7 +80,7 @@ public final class Ferramentas implements AutoCloseable {
     public List<McpServidor.Ferramenta> lista(boolean sessaoDoDono) {
         List<McpServidor.Ferramenta> f = new ArrayList<>();
         f.add(criar("status", "Where you are, who is online, mobs around, inventory, time of day.", "",
-                Capacidade.CONVERSAR, (t, a) -> pedir("status", new JsonObject())));
+                Capacidade.CONVERSAR, this::status));
         f.add(criar("look", "Turn to look at a player, or at x y z.", "player:string? x:number? y:number? z:number?",
                 Capacidade.CONVERSAR, (t, a) -> pedir("look", a)));
         f.add(criar("go_to", "Walk to a player, or to block x y z. Returns at once; you keep walking.",
@@ -97,7 +102,8 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONSTRUIR, this::desfazer));
         f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
                 + "looks at), items (dropped on the ground) or a natural block id such as dirt. give: hand the "
-                + "result to the requester.", "what:string count:number? give:boolean?",
+                + "result to the requester. store: put it in the nearest chest.",
+                "what:string count:number? give:boolean? store:boolean?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("gather", t, a)));
         f.add(criar("give_items", "Walk to a player and hand over items you really have. item: minecraft id, "
                 + "omit for everything.", "player:string? item:string? count:number?",
@@ -136,6 +142,7 @@ public final class Ferramentas implements AutoCloseable {
                 throw new SecurityException("the player who asked does not have permission for this. "
                         + "Tell them it is not allowed.");
             }
+            conferirParada(t.pedido);
             if (++t.chamadas > MAXIMO_POR_VEZ) throw new IllegalStateException("too many tool calls; answer now");
             System.out.println("  > " + nome + " " + argumentos);
             return execucao.executar(t, argumentos);
@@ -159,6 +166,33 @@ public final class Ferramentas implements AutoCloseable {
         e.add("properties", propriedades);
         e.add("required", obrigatorios);
         return e;
+    }
+
+    private void conferirParada(Pedido p) {
+        if (p.geracao() != geracao.getAsLong()) {
+            throw new IllegalStateException("the player told you to stop; do nothing else and answer briefly");
+        }
+    }
+
+    /** Onde cada um esta so interessa a amigos e ao dono; os outros veem a propria posicao. */
+    static String esconderPosicoes(String status, String quemPediu) {
+        JsonObject s = JsonParser.parseString(status).getAsJsonObject();
+        if (s.has("players")) {
+            for (var e : s.getAsJsonArray("players")) {
+                JsonObject j = e.getAsJsonObject();
+                if (j.get("name").getAsString().equalsIgnoreCase(quemPediu)) continue;
+                j.remove("position");
+                j.remove("dimension");
+                j.remove("health");
+                j.remove("lookingAt");
+            }
+        }
+        return s.toString();
+    }
+
+    private String status(Turno t, JsonObject a) throws Exception {
+        String s = pedir("status", new JsonObject());
+        return permissoes.pode(t.pedido, Capacidade.LIMPAR_AREA) ? s : esconderPosicoes(s, t.pedido.nome());
     }
 
     private String pedir(String acao, JsonObject argumentos) throws Exception {
@@ -239,160 +273,163 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private String anotar(Turno t, JsonObject a) {
-            String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
-            if (texto.length() > 300) texto = texto.substring(0, 300);
-            Memoria m = t.pedido.sessaoDoDono() ? doDono : publica;
-            m.anotar("- (" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
-                    + ", " + t.pedido.nome() + ") " + texto);
-            return "saved";
-        }
+        String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
+        if (texto.length() > 300) texto = texto.substring(0, 300);
+        Memoria m = t.pedido.sessaoDoDono() ? doDono : publica;
+        m.anotar("- (" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
+                + ", " + t.pedido.nome() + ") " + texto);
+        return "saved";
+    }
 
-        private String abrirPagina(Turno t, JsonObject a) throws Exception {
-            String url = Comandos.textoVisivel(a.get("url").getAsString(), 500);
-            if (t.pedido.sessaoDoDono() && pcNaConversa
-                    && !confirmar(t.pedido, idioma.t("confirm.pc", config.tempoConfirmacaoSegundos(), "GET " + url))) {
-                throw new SecurityException("the owner did not confirm");
-            }
-            return paginas.abrir(url);
+    private String abrirPagina(Turno t, JsonObject a) throws Exception {
+        String url = Comandos.textoVisivel(a.get("url").getAsString(), 500);
+        if (t.pedido.sessaoDoDono() && Files.exists(marcaDoPc)
+                && !confirmar(t.pedido, idioma.t("confirm.pc", config.tempoConfirmacaoSegundos(), "GET " + url))) {
+            throw new SecurityException("the owner did not confirm");
         }
+        return paginas.abrir(url);
+    }
 
-        private boolean confirmar(Pedido p, String mensagem) {
-            return confirmacao.perguntar(p.chave(), () -> {
-                System.out.println(mensagem);
-                if (!p.terminal()) jogo.dizer(mensagem, p.uuid(), p.uuid());
-            });
+    private boolean confirmar(Pedido p, String mensagem) {
+        boolean sim = confirmacao.perguntar(p.chave(), () -> {
+            System.out.println(mensagem);
+            if (!p.terminal()) jogo.dizer(mensagem, p.uuid(), p.uuid());
+        });
+        conferirParada(p); // "pare" durante a espera vence o "sim"
+        return sim;
+    }
+
+    private String comando(Turno t, JsonObject a) throws Exception {
+        String comando = Comandos.validar(a.get("command").getAsString());
+        if (Comandos.precisaConfirmar(comando, t.pedido.terminal() ? null : t.pedido.nome())
+                && !confirmar(t.pedido, idioma.t("confirm.command", config.tempoConfirmacaoSegundos(), comando))) {
+            throw new SecurityException("the owner did not confirm; nothing was run");
         }
+        JsonObject args = new JsonObject();
+        args.addProperty("command", comando);
+        return pedir("command", args);
+    }
 
-        private String comando(Turno t, JsonObject a) throws Exception {
-            String comando = Comandos.validar(a.get("command").getAsString());
-            if (Comandos.precisaConfirmar(comando)
-                    && !confirmar(t.pedido, idioma.t("confirm.command", config.tempoConfirmacaoSegundos(), comando))) {
-                throw new SecurityException("the owner did not confirm; nothing was run");
-            }
-            JsonObject args = new JsonObject();
-            args.addProperty("command", comando);
-            return pedir("command", args);
+    private String rodarNoPc(Turno t, JsonObject a) throws Exception {
+        String comando = Comandos.textoVisivel(a.get("command").getAsString(), 500);
+        if (!confirmar(t.pedido, idioma.t("confirm.pc", config.tempoConfirmacaoSegundos(), comando))) {
+            throw new SecurityException("the owner did not confirm; nothing was run");
         }
+        t.usouPc = true;
+        Files.createDirectories(marcaDoPc.getParent());
+        Files.writeString(marcaDoPc, "a conversa do dono viu saida do PC; apague com /nova\n");
+        return computador.rodar(comando, config.servidor());
+    }
 
-        private String rodarNoPc(Turno t, JsonObject a) throws Exception {
-            String comando = Comandos.textoVisivel(a.get("command").getAsString(), 500);
-            if (!confirmar(t.pedido, idioma.t("confirm.pc", config.tempoConfirmacaoSegundos(), comando))) {
-                throw new SecurityException("the owner did not confirm; nothing was run");
-            }
-            t.usouPc = true;
-            pcNaConversa = true;
-            return computador.rodar(comando, config.servidor());
-        }
-
-        private String backup(Turno t, JsonObject a) throws Exception {
-            if (!jogo.conectado()) throw new IOException("the Minecraft server is not connected");
-            if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
-            int n = numero.incrementAndGet();
-            emSegundoPlano.execute(() -> {
-                String resultado;
+    private String backup(Turno t, JsonObject a) throws Exception {
+        if (!jogo.conectado()) throw new IOException("the Minecraft server is not connected");
+        if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
+        int n = numero.incrementAndGet();
+        emSegundoPlano.execute(() -> {
+            String resultado;
+            try {
+                Jogo.Retorno inicio = jogo.pedir("backup_begin", new JsonObject());
+                if (!inicio.ok()) throw new IOException(inicio.texto());
                 try {
-                    Jogo.Retorno inicio = jogo.pedir("backup_begin", new JsonObject());
-                    if (!inicio.ok()) throw new IOException(inicio.texto());
-                    try {
-                        Path zip = Backup.zipar(Path.of(inicio.dados().get("worldDir").getAsString()),
-                                config.pastaBackups());
-                        resultado = idioma.t("backup.done", n, zip, String.format(Locale.ROOT, "%.1f",
-                                Files.size(zip) / 1048576.0));
-                    } finally {
-                        jogo.pedir("backup_end", new JsonObject());
-                    }
-                } catch (Exception e) {
-                    resultado = idioma.t("backup.failed", n, e.getMessage());
+                    Path zip = Backup.zipar(Path.of(inicio.dados().get("worldDir").getAsString()),
+                            config.pastaBackups());
+                    resultado = idioma.t("backup.done", n, zip.getFileName(), String.format(Locale.ROOT, "%.1f",
+                            Files.size(zip) / 1048576.0));
                 } finally {
-                    ocupado.set(false);
+                    jogo.pedir("backup_end", new JsonObject());
                 }
-                aviso.accept(t.pedido, resultado);
-            });
-            return "backup #" + n + " started; you will be told when it finishes";
-        }
-
-        private String reiniciar(Turno t, JsonObject a) throws Exception {
-            if (!jogo.conectado()) throw new IOException("the Minecraft server is not connected");
-            Path script = config.iniciarServidor();
-            // conferir antes de desligar: sem como religar, nao para o servidor
-            if (!config.reinicioAutomatico() && (script == null || !Files.isRegularFile(script))) {
-                throw new IOException("no start script configured (iniciar_servidor); the server was not stopped");
+            } catch (Exception e) {
+                resultado = idioma.t("backup.failed", n, e.getMessage());
+            } finally {
+                ocupado.set(false);
             }
-            if (!confirmar(t.pedido, idioma.t("confirm.restart", config.tempoConfirmacaoSegundos()))) {
-                throw new SecurityException("the owner did not confirm; the server keeps running");
-            }
-            if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
-            jogo.dizer(idioma.t("restart.starting"), null, null);
-            emSegundoPlano.execute(() -> {
-                try {
-                    jogo.pedir("server_stop", new JsonObject());
-                } catch (Exception ignorado) {
-                    // o servidor pode cair antes de responder
-                }
-                try {
-                    esperar(() -> !jogo.conectado(), 120, "the server did not stop");
-                    Path trava = pastaDoMundo(config.servidor()).resolve("session.lock");
-                    esperar(() -> livre(trava), 180, "the server process did not exit");
-                    if (!config.reinicioAutomatico()) iniciar(script);
-                    esperar(jogo::conectado, 600, "the server did not come back in 10 minutes");
-                    jogo.dizer(idioma.t("restart.back"), null, null);
-                    System.out.println(idioma.t("restart.back"));
-                } catch (Exception e) {
-                    System.out.println(idioma.t("restart.failed", e.getMessage()));
-                    jogo.dizer(idioma.t("restart.failed", e.getMessage()), null, null);
-                } finally {
-                    ocupado.set(false);
-                }
-            });
-            return "restart started";
-        }
+            aviso.accept(t.pedido, resultado);
+        });
+        return "backup #" + n + " started; you will be told when it finishes";
+    }
 
-        private static Path pastaDoMundo(Path servidor) throws IOException {
-            Properties p = new Properties();
-            Path arquivo = servidor.resolve("server.properties");
-            if (Files.exists(arquivo)) {
-                try (var leitor = Files.newInputStream(arquivo)) {
-                    p.load(leitor);
-                }
-            }
-            return servidor.resolve(p.getProperty("level-name", "world").strip());
+    private String reiniciar(Turno t, JsonObject a) throws Exception {
+        if (!jogo.conectado()) throw new IOException("the Minecraft server is not connected");
+        Path script = config.iniciarServidor();
+        // conferir antes de desligar: sem como religar, nao para o servidor
+        if (!config.reinicioAutomatico() && (script == null || !Files.isRegularFile(script))) {
+            throw new IOException("no start script configured (iniciar_servidor); the server was not stopped");
         }
+        if (!confirmar(t.pedido, idioma.t("confirm.restart", config.tempoConfirmacaoSegundos()))) {
+            throw new SecurityException("the owner did not confirm; the server keeps running");
+        }
+        if (!ocupado.compareAndSet(false, true)) throw new IllegalStateException("a backup or restart is running");
+        jogo.dizer(idioma.t("restart.starting"), null, null);
+        emSegundoPlano.execute(() -> {
+            try {
+                jogo.pedir("server_stop", new JsonObject());
+            } catch (Exception ignorado) {
+                // o servidor pode cair antes de responder
+            }
+            try {
+                esperar(() -> !jogo.conectado(), 120, "the server did not stop");
+                Path trava = pastaDoMundo(config.servidor()).resolve("session.lock");
+                esperar(() -> livre(trava), 180, "the server process did not exit");
+                if (!config.reinicioAutomatico()) iniciar(script);
+                esperar(jogo::conectado, 600, "the server did not come back in 10 minutes");
+                jogo.dizer(idioma.t("restart.back"), null, null);
+                System.out.println(idioma.t("restart.back"));
+            } catch (Exception e) {
+                System.out.println(idioma.t("restart.failed", e.getMessage()));
+                jogo.dizer(idioma.t("restart.failed", e.getMessage()), null, null);
+            } finally {
+                ocupado.set(false);
+            }
+        });
+        return "restart started";
+    }
 
-        private static boolean livre(Path trava) {
-            if (!Files.exists(trava)) return true;
-            try (FileChannel canal = FileChannel.open(trava, StandardOpenOption.WRITE)) {
-                var lock = canal.tryLock();
-                if (lock == null) return false;
-                lock.release();
-                return true;
-            } catch (IOException e) {
-                return false;
+    private static Path pastaDoMundo(Path servidor) throws IOException {
+        Properties p = new Properties();
+        Path arquivo = servidor.resolve("server.properties");
+        if (Files.exists(arquivo)) {
+            try (var leitor = Files.newInputStream(arquivo)) {
+                p.load(leitor);
             }
         }
+        return servidor.resolve(p.getProperty("level-name", "world").strip());
+    }
 
-        private static void esperar(java.util.function.BooleanSupplier condicao, int segundos, String erro)
-                throws Exception {
-            long limite = System.currentTimeMillis() + segundos * 1000L;
-            while (!condicao.getAsBoolean()) {
-                if (System.currentTimeMillis() > limite) throw new IOException(erro);
-                Thread.sleep(500);
-            }
-        }
-
-        private static void iniciar(Path script) throws IOException {
-            ProcessBuilder pb = Computador.windows()
-                    ? new ProcessBuilder("cmd.exe", "/c", "start", "/min", "cmd.exe", "/c",
-                            // ".\" porque o cmd pode nao procurar na pasta atual (NoDefaultCurrentDirectoryInExePath)
-                            ".\\" + script.getFileName())
-                    : new ProcessBuilder("sh", "-c", "nohup sh \"$0\" >/dev/null 2>&1 &", script.toString());
-            pb.directory(script.getParent().toFile());
-            pb.environment().keySet().removeIf(n -> n.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC"));
-            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
-            pb.start();
-        }
-
-        @Override
-        public void close() {
-            emSegundoPlano.shutdownNow();
+    private static boolean livre(Path trava) {
+        if (!Files.exists(trava)) return true;
+        try (FileChannel canal = FileChannel.open(trava, StandardOpenOption.WRITE)) {
+            var lock = canal.tryLock();
+            if (lock == null) return false;
+            lock.release();
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
+
+    private static void esperar(java.util.function.BooleanSupplier condicao, int segundos, String erro)
+            throws Exception {
+        long limite = System.currentTimeMillis() + segundos * 1000L;
+        while (!condicao.getAsBoolean()) {
+            if (System.currentTimeMillis() > limite) throw new IOException(erro);
+            Thread.sleep(500);
+        }
+    }
+
+    private static void iniciar(Path script) throws IOException {
+        ProcessBuilder pb = Computador.windows()
+                ? new ProcessBuilder("cmd.exe", "/c", "start", "/min", "cmd.exe", "/c",
+                        // ".\" porque o cmd pode nao procurar na pasta atual (NoDefaultCurrentDirectoryInExePath)
+                        ".\\" + script.getFileName())
+                : new ProcessBuilder("sh", "-c", "nohup sh \"$0\" >/dev/null 2>&1 &", script.toString());
+        pb.directory(script.getParent().toFile());
+        pb.environment().keySet().removeIf(n -> n.toUpperCase(Locale.ROOT).startsWith("ANTHROPIC"));
+        pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
+        pb.start();
+    }
+
+    @Override
+    public void close() {
+        emSegundoPlano.shutdownNow();
+    }
+}

@@ -5,7 +5,6 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,8 +25,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -46,7 +47,7 @@ public final class Trabalho {
 
     /** Blocos que dizem "isto foi feito por alguem": nao se coleta encostado neles. */
     private static final Pattern DE_CONSTRUCAO = Pattern.compile(
-            ".*(planks|glass|door|stairs|slab|fence|wall|wool|carpet|bricks|torch|lantern|chest|barrel|rail|bed|"
+            ".*(planks|glass|door|stairs|slab|fence|wall|wool|carpet|bricks|torch|lantern|chest|barrel|rail|_bed|stripped|"
                     + "sign|ladder|furnace|crafting_table|concrete|terracotta|polished|smooth|chiseled|cut_).*");
     private static final Set<String> NATURAIS = Set.of("dirt", "grass_block", "coarse_dirt", "sand", "red_sand",
             "gravel", "clay", "stone", "andesite", "diorite", "granite", "deepslate", "tuff", "snow_block",
@@ -94,7 +95,12 @@ public final class Trabalho {
         falha = null;
     }
 
-    private int comecar() {
+    /** O que ja tinha no inventario antes: so o que entrar depois e entregue. */
+    private final Map<Item, Integer> antes = new HashMap<>();
+
+    private int comecar(NpcJogador corpo) {
+        antes.clear();
+        antes.putAll(inventario(corpo));
         ativo = true;
         return tarefa = movimento.novoNumero();
     }
@@ -117,9 +123,8 @@ public final class Trabalho {
         arvore.stream().sorted(Comparator.comparingInt(BlockPos::getY))
                 .forEach(p -> passos.add(quebrar(base, p, true)));
         passos.add(recolher(base));
-        if (entregarA != null) passos.add(entregar(entregarA, i -> i.builtInRegistryHolder().is(
-                net.minecraft.tags.ItemTags.LOGS), 0));
-        return comecar();
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
     }
 
     /** O bloco para o qual a pessoa esta olhando. */
@@ -132,8 +137,8 @@ public final class Trabalho {
         conferirQuebravel(mundo, p, estado);
         passos.add(quebrar(p, p, false));
         passos.add(recolher(p));
-        if (entregarA != null) passos.add(entregar(entregarA, i -> i != net.minecraft.world.item.Items.AIR, 0));
-        return comecar();
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
     }
 
     /** Junta "quantos" blocos naturais de um tipo. */
@@ -159,12 +164,21 @@ public final class Trabalho {
             passos.add(quebrar(p, p, false));
             passos.add(recolher(p));
         }
-        // o que cai: pedra vira pedregulho, grama vira terra
-        Item item = BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(
-                id.equals("stone") ? "cobblestone" : id.equals("grass_block") ? "dirt"
-                        : id.equals("deepslate") ? "cobbled_deepslate" : id));
-        if (entregarA != null) passos.add(entregar(entregarA, i -> i == item, n));
-        return comecar();
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
+    }
+
+    /** Acrescenta ao trabalho atual: guardar no bau o que ele juntar. */
+    public void guardarNoFim(NpcJogador corpo, ServerPlayer quem) {
+        BlockPos bau = bau(corpo, quem);
+        passos.add(noBau(bau, (c, corpo2) -> {
+            int[] n = {0};
+            inventario(corpo2).forEach((item, agora) -> {
+                int novos = agora - antes.getOrDefault(item, 0);
+                if (novos > 0) n[0] += mover(corpo2.getInventory(), c, i -> i == item, novos);
+            });
+            return n[0];
+        }));
     }
 
     public int recolherItens(NpcJogador corpo) {
@@ -174,7 +188,7 @@ public final class Trabalho {
         if (itens.isEmpty()) throw new IllegalStateException("no items on the ground nearby");
         itens.stream().sorted(Comparator.comparingDouble(corpo::distanceToSqr)).limit(16)
                 .forEach(i -> passos.add(irPegar(i)));
-        return comecar();
+        return comecar(corpo);
     }
 
     /** item null = tudo; quantos 0 = todos. */
@@ -183,7 +197,7 @@ public final class Trabalho {
         Predicate<Item> qual = filtro(item);
         if (contar(corpo, qual) == 0) throw new IllegalStateException(semItem(item));
         passos.add(entregar(para, qual, quantos));
-        return comecar();
+        return comecar(corpo);
     }
 
     public int guardar(NpcJogador corpo, ServerPlayer quem, String item, int quantos) {
@@ -192,7 +206,7 @@ public final class Trabalho {
         if (contar(corpo, qual) == 0) throw new IllegalStateException(semItem(item));
         BlockPos bau = bau(corpo, quem);
         passos.add(noBau(bau, (c, corpo2) -> mover(corpo2.getInventory(), c, qual, quantos)));
-        return comecar();
+        return comecar(corpo);
     }
 
     public int pegarDoBau(NpcJogador corpo, ServerPlayer quem, String item, int quantos, UUID entregarA) {
@@ -200,8 +214,8 @@ public final class Trabalho {
         Predicate<Item> qual = filtro(item);
         BlockPos bau = bau(corpo, quem);
         passos.add(noBau(bau, (c, corpo2) -> mover(c, corpo2.getInventory(), qual, quantos)));
-        if (entregarA != null) passos.add(entregar(entregarA, qual, quantos));
-        return comecar();
+        if (entregarA != null) passos.add(entregarNovos(entregarA));
+        return comecar(corpo);
     }
 
     /* ---------- passos ---------- */
@@ -291,6 +305,37 @@ public final class Trabalho {
                 return true;
             }
         };
+    }
+
+    /** Entrega so o que este trabalho juntou, nao o resto do inventario. */
+    private Passo entregarNovos(UUID para) {
+        return new Passo() {
+            public Vec3 onde() {
+                ServerPlayer p = servidor.getPlayerList().getPlayer(para);
+                return p == null ? null : p.position();
+            }
+
+            public boolean agir(NpcJogador corpo) {
+                ServerPlayer p = servidor.getPlayerList().getPlayer(para);
+                if (p == null || p.level() != corpo.level()) throw new IllegalStateException("the player is gone");
+                corpo.lookAt(EntityAnchorArgument.Anchor.EYES, p.getEyePosition());
+                inventario(corpo).forEach((item, agora) -> {
+                    int novos = agora - antes.getOrDefault(item, 0);
+                    if (novos > 0) feitos += mover(corpo.getInventory(), p.getInventory(), i -> i == item, novos);
+                });
+                p.containerMenu.broadcastChanges();
+                return true;
+            }
+        };
+    }
+
+    private static Map<Item, Integer> inventario(NpcJogador corpo) {
+        Map<Item, Integer> r = new HashMap<>();
+        for (int i = 0; i < corpo.getInventory().getContainerSize(); i++) {
+            ItemStack s = corpo.getInventory().getItem(i);
+            if (!s.isEmpty() && !emprestado(s)) r.merge(s.getItem(), s.getCount(), Integer::sum);
+        }
+        return r;
     }
 
     private interface NoBau {
@@ -404,7 +449,7 @@ public final class Trabalho {
                 else if (e.getBlock() instanceof LeavesBlock && !e.getValue(LeavesBlock.PERSISTENT)) folhas = true;
             }
         }
-        return folhas ? troncos : null;
+        return folhas && troncos.stream().noneMatch(p -> encostaEmConstrucao(mundo, p)) ? troncos : null;
     }
 
     private static BlockPos olhado(ServerPlayer quem) {

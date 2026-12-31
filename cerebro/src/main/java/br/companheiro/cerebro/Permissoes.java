@@ -12,18 +12,23 @@ public record Permissoes(String dono, Set<String> amigos, boolean adminSemContaO
         return new Permissoes(c.dono(), c.amigos(), c.adminSemContaOriginal(), c.permitirPc());
     }
 
-    public Papel papel(String uuid) {
+    /**
+     * Sem conta original (online=false) o nome nao prova quem e: todos sao jogadores comuns, a nao ser
+     * que o dono do servidor tenha pedido o contrario (admin_sem_conta_original).
+     */
+    public Papel papel(String uuid, boolean online) {
+        if (!online && !adminSemContaOriginal) return Papel.JOGADOR;
         if (!dono.isEmpty() && dono.equalsIgnoreCase(uuid)) return Papel.DONO;
         return amigos.stream().anyMatch(a -> a.equalsIgnoreCase(uuid)) ? Papel.AMIGO : Papel.JOGADOR;
     }
 
     public boolean pode(Pedido p, Capacidade c) {
-        boolean dono = p.terminal() || p.papel() == Papel.DONO;
+        boolean confiavel = p.terminal() || p.online() || adminSemContaOriginal;
+        boolean dono = p.terminal() || (confiavel && p.papel() == Papel.DONO);
         return switch (c) {
             case CONVERSAR, MOVER -> true;
-            case LIMPAR_AREA, CONSTRUIR -> dono || p.papel() == Papel.AMIGO;
-            // sem conta conferida qualquer um pode usar o nome do dono
-            case COMANDO, BACKUP, REINICIAR -> p.terminal() || (dono && (p.online() || adminSemContaOriginal));
+            case LIMPAR_AREA, CONSTRUIR -> dono || (confiavel && p.papel() == Papel.AMIGO);
+            case COMANDO, BACKUP, REINICIAR -> dono;
             case PC -> permitirPc && (p.terminal() || (dono && p.online()));
         };
     }

@@ -43,9 +43,9 @@ public final class Principal {
 
         Conexao conexao = new Conexao(config.servidor(), idioma);
         McpServidor mcp = new McpServidor();
-        Cerebro.FabricaDeSessao claude = (dono, memoria, ferramentas) ->
-                new SessaoClaude(config, memoria, dono ? "dono" : "publica", mcp.configuracao(ferramentas),
-                        ferramentas, () -> instrucoes(conexao.info(), dono), idioma);
+        Cerebro.FabricaDeSessao claude = (rotulo, memoria, ferramentas) ->
+                new SessaoClaude(config, memoria, rotulo, mcp.configuracao(ferramentas),
+                        ferramentas, () -> instrucoes(conexao.info(), rotulo.equals("dono")), idioma);
         Cerebro cerebro = new Cerebro(config, conexao, idioma, substituto != null ? substituto : claude,
                 Duration.ofSeconds(1));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

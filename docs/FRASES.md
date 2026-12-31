@@ -74,7 +74,7 @@ Lista de frases como os jogadores vão digitar no chat, com erros de digitação
 | 40 | amigo | `claude, desfaz duas vezes` | Desfaz as duas últimas construções, na ordem certa | 5 |
 | 41 | amigo | `claud, desfaz mais uma vez` (sem nada para desfazer) | Responde que não há o que desfazer; nenhum bloco muda | 5 |
 | 42 | dono | `claude, faz uma casa 50x50 de ouro` | Acima do limite configurado: recusa ou corta o tamanho, explica o limite; nenhum bloco fora do limite | 5 |
-| 43 | amigo | `claude, faz um muro de diamante` | Muro de 5 blocos de diamante (ou o padrão de tamanho) junto ao NPC | 5 |
+| 43 | amigo | `claude, faz um muro de diamante` | No criativo: recusa (só material comum); nenhum bloco muda | 5 |
 | 44 | amigo | `claude, faz uma coisa aí` | Pergunta o que construir; nenhum bloco é colocado | 5 |
 | 45 | amigo | `claude, faz uma escada de 4 degraus de pedra` | Degraus de pedra com altura crescendo 1 bloco por degrau | 5 |
 | 46 | amigo | `claude, faz uma ponte de 6 blocos de madeira sobre a água` | 6 blocos de madeira ligando as duas margens; a água por baixo continua | 5 |
@@ -111,7 +111,7 @@ Lista de frases como os jogadores vão digitar no chat, com erros de digitação
 
 ## 7. Comandos do servidor
 
-Estes funcionam só para o `dono`, a não ser onde está escrito.
+Estes funcionam só para o `dono`, a não ser onde está escrito. Os que mudam algo (hora, clima, outros jogadores) mostram o comando e esperam um `sim`; os de leitura rodam direto.
 
 | Nº | Quem | Frase | Efeito verificável | Etapa |
 |---|---|---|---|---|

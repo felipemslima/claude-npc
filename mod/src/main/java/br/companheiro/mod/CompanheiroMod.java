@@ -209,6 +209,12 @@ public final class CompanheiroMod implements ModInitializer {
                     .then(literal("remove").executes(c -> sumir(c.getSource())))
                     .then(literal("status").executes(c -> status(c.getSource())));
             if (DEBUG) {
+                raiz = raiz.then(literal("sleepers").executes(c -> {
+                    var conta = new net.minecraft.server.players.SleepStatus();
+                    conta.update(c.getSource().getServer().getPlayerList().getPlayers());
+                    LOG.info("players needed to sleep: {}", conta.sleepersNeeded(100));
+                    return 1;
+                }));
                 raiz = raiz.then(literal("simulate")
                         .then(argument("jogador", StringArgumentType.word())
                                 .then(argument("texto", StringArgumentType.greedyString()).executes(c -> {

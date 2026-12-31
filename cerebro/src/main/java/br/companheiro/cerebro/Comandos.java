@@ -5,10 +5,10 @@ import java.util.Set;
 
 /** Quais comandos de servidor rodam direto e quais pedem o "sim" do dono. */
 public final class Comandos {
-    // lista do que e inofensivo; qualquer outro (inclusive de mods) pede confirmacao
-    private static final Set<String> SEM_CONFIRMACAO = Set.of("time", "weather", "list", "tp", "teleport", "give",
-            "say", "msg", "tell", "locate", "seed", "difficulty", "xp", "experience", "effect", "playsound",
-            "title", "gamemode");
+    // so leitura; qualquer outro (inclusive de mods) pede confirmacao
+    private static final Set<String> SO_LEITURA = Set.of("list", "seed", "locate", "help");
+    // mudam alguem: dispensam confirmacao quando o unico atingido e o proprio dono
+    private static final Set<String> ALVO_NO_SEGUNDO = Set.of("tp", "teleport", "give");
 
     private Comandos() {}
 
@@ -26,15 +26,27 @@ public final class Comandos {
         return c;
     }
 
-    public static boolean precisaConfirmar(String comando) {
-        return !SEM_CONFIRMACAO.contains(raiz(comando));
+    /** dono = nome de quem pediu (o dono), ou null se o pedido nao veio do chat. */
+    public static boolean precisaConfirmar(String comando, String dono) {
+        String[] p = comando.strip().split("\\s+");
+        String raiz = raiz(comando);
+        if (SO_LEITURA.contains(raiz)) return false;
+        if (raiz.equals("time")) return p.length < 2 || !p[1].equals("query");
+        if (raiz.equals("difficulty")) return p.length > 1;
+        if (dono == null || p.length < 3) return true;
+        // "tp Dono ..." move o dono; "give Dono item" da ao dono
+        if (ALVO_NO_SEGUNDO.contains(raiz)) return !p[1].equalsIgnoreCase(dono);
+        return switch (raiz) {
+            case "gamemode" -> p.length != 3 || !p[2].equalsIgnoreCase(dono);
+            case "effect", "xp", "experience" -> !p[2].equalsIgnoreCase(dono);
+            default -> true;
+        };
     }
 
     private static String raiz(String comando) {
         String r = comando.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         return r.startsWith("minecraft:") ? r.substring("minecraft:".length()) : r;
     }
-
     /** O que se mostra para confirmar tem de ser exatamente o que roda: nada invisivel. */
     public static String textoVisivel(String s, int maximo) {
         if (s == null || s.isBlank()) throw new IllegalArgumentException("empty command");

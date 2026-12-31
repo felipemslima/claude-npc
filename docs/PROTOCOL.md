@@ -46,7 +46,7 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `build` | `shape` (wall, platform, tower, house, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space; task reasons `built`, `built_partly`, `no_room` |
 | `undo_build` | `by?`, `times?` | |
 | `eat` | | error if not hungry or no food |
-| `gather` | `what` (tree, looking, items or a natural block id), `count?`, `give?`, `by?` | task reasons `done`, `nothing`, `blocked`, `no_tool` |
+| `gather` | `what` (tree, looking, items or a natural block id), `count?`, `give?`, `store?`, `by?` | task reasons `done`, `nothing`, `blocked`, `no_tool` |
 | `give_items` | `player`, `item?`, `count?` | only items the NPC has |
 | `chest` | `action` (store, take), `item?`, `count?`, `give?`, `by?` | |
 | `protect` | `player` | follows and attacks hostiles near that player |

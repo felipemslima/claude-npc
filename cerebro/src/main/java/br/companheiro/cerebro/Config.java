@@ -20,7 +20,7 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
         String modelo, String esforco, String dono, Set<String> amigos, boolean adminSemContaOriginal,
         boolean permitirPc, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
         int maximoPorJanela, int janelaMinutos, int intervaloSegundos, int tempoMaximoSegundos,
-        int tempoConfirmacaoSegundos) {
+        int tempoConfirmacaoSegundos, int maximoTotal) {
 
     /** CHAVE_API e o caminho para qualquer usuario; CLAUDE_CODE usa o login pessoal ja feito no PC. */
     public enum Autenticacao { CHAVE_API, CLAUDE_CODE }
@@ -60,7 +60,8 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 pastaServidor.resolve(texto(p, "pasta_backups", "backups-companheiro")),
                 numero(p, "maximo_por_janela", 8), numero(p, "janela_minutos", 5),
                 numero(p, "intervalo_segundos", 5), numero(p, "tempo_maximo_segundos", 420),
-                numero(p, "tempo_confirmacao_segundos", 60));
+                numero(p, "tempo_confirmacao_segundos", 60),
+                numero(p, "maximo_total_por_janela", 30));
     }
 
     private static String texto(Properties p, String chave, String padrao) {

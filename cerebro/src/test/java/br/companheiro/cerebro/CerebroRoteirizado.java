@@ -10,7 +10,7 @@ import java.util.List;
  */
 public final class CerebroRoteirizado {
     public static void main(String[] args) throws Exception {
-        Principal.executar(args, (dono, memoria, ferramentas) -> new Roteiro(ferramentas));
+        Principal.executar(args, (rotulo, memoria, ferramentas) -> new Roteiro(ferramentas));
     }
 
     private static final class Roteiro implements Pensador {

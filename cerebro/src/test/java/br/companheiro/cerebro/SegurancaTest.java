@@ -36,8 +36,8 @@ class SegurancaTest {
         assertEquals(Config.Autenticacao.CHAVE_API, c.autenticacao());
         assertNull(c.iniciarServidor());
         Permissoes perms = Permissoes.de(c);
-        assertEquals(Papel.JOGADOR, perms.papel(DONO));
-        assertEquals(Papel.JOGADOR, perms.papel(""));
+        assertEquals(Papel.JOGADOR, perms.papel(DONO, true));
+        assertEquals(Papel.JOGADOR, perms.papel("", true));
         p.setProperty("dono", "Notch");
         assertThrows(IOException.class, () -> Config.de(p, pasta), "dono precisa ser UUID");
     }
@@ -82,13 +82,61 @@ class SegurancaTest {
         assertFalse(recusa.get());
     }
 
-    @Test
-    void comandos() {
+@Test
+void semContaOriginalDonoEAmigoSaoJogadoresSalvoOpcao() {
+    Permissoes fechado = new Permissoes(DONO, Set.of(DONO.replace('1', '9')), false, false);
+    assertEquals(Papel.JOGADOR, fechado.papel(DONO, false));
+    assertEquals(Papel.JOGADOR, fechado.papel(DONO.replace('1', '9'), false));
+    for (Capacidade c : List.of(Capacidade.CONSTRUIR, Capacidade.LIMPAR_AREA)) {
+        assertFalse(fechado.pode(pedido(Papel.AMIGO, false, false), c), "amigo offline " + c);
+    }
+    Permissoes aberto = new Permissoes(DONO, Set.of(), true, false);
+    assertEquals(Papel.DONO, aberto.papel(DONO, false));
+    assertTrue(aberto.pode(pedido(Papel.AMIGO, false, false), Capacidade.CONSTRUIR));
+}
+
+@Test
+void segundaPerguntaNaoApareceEnquantoHaUmaPendente() throws Exception {
+    Confirmacao c = new Confirmacao(Duration.ofMillis(800), Duration.ZERO);
+    var primeira = CompletableFuture.supplyAsync(() -> c.perguntar("dono", () -> {}));
+    Thread.sleep(150);
+    boolean[] mostrou = {false};
+    assertThrows(IllegalStateException.class, () -> c.perguntar("dono", () -> mostrou[0] = true));
+    assertFalse(mostrou[0]);
+    assertTrue(c.responder("dono", "sim"));
+    assertTrue(primeira.get());
+}
+
+@Test
+void redeDeCasaEmIpv6() throws Exception {
+    List<byte[]> meus = List.of(java.net.InetAddress.getByName("2804:14c:1:2::10").getAddress());
+    assertTrue(PaginaWeb.naMinhaRede(java.net.InetAddress.getByName("2804:14c:1:2::1"), meus));
+    assertFalse(PaginaWeb.naMinhaRede(java.net.InetAddress.getByName("2606:4700::1111"), meus));
+}
+
+@Test
+void htmlHostilNaoTravaALeitura() {
+    assertEquals("oi\ntudo bem", PaginaWeb.semHtml("<script>x()</script><p>oi</p>  <b>tudo</b> <i>bem</i>"));
+    String hostil = "<script>".repeat(40_000) + "<".repeat(100_000) + "\n".repeat(100_000);
+    assertTimeoutPreemptively(Duration.ofSeconds(3), () -> PaginaWeb.semHtml(hostil));
+}
+
+@Test
+void comandos() {
         assertEquals("time set day", Comandos.validar("/time set day"));
-        assertFalse(Comandos.precisaConfirmar("time set day"));
+        for (String livre : List.of("list", "time query daytime", "difficulty", "seed", "tp Eu 0 0 0",
+                "give Eu minecraft:bread", "gamemode creative Eu", "effect give Eu speed", "xp add Eu 5")) {
+            assertFalse(Comandos.precisaConfirmar(livre, "Eu"), livre);
+        }
+        for (String muda : List.of("time set day", "weather rain", "difficulty hard", "tp Outro Eu", "tp Eu",
+                "give Outro diamond", "give @a diamond", "gamemode creative", "gamemode creative Outro",
+                "effect give Outro wither", "say oi")) {
+            assertTrue(Comandos.precisaConfirmar(muda, "Eu"), muda);
+        }
+        assertTrue(Comandos.precisaConfirmar("give Eu diamond", null), "sem nome do dono, sempre confirma");
         for (String c : List.of("op Eu", "minecraft:op Eu", "execute as @a run op @s", "ban X", "fill 0 0 0 1 1 1 air",
                 "kill @e", "comandodemod apagar")) {
-            assertTrue(Comandos.precisaConfirmar(c), c);
+            assertTrue(Comandos.precisaConfirmar(c, "Eu"), c);
         }
         for (String ruim : List.of("say a\nop Eu", "say a\u202Eb", "say §kx", "stop", "minecraft:stop",
                 "companheiro remove", "execute run companheiro simulate X sim", "")) {

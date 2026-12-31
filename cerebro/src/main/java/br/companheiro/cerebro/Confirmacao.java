@@ -29,12 +29,16 @@ public final class Confirmacao {
     /** Mostra o que vai acontecer e espera. Qualquer coisa que nao seja "sim" e nao. */
     public boolean perguntar(String chave, Runnable mostrar) {
         CompletableFuture<Boolean> resposta = new CompletableFuture<>();
-        mostrar.run(); // so depois de mostrado um "sim" passa a valer
+        // reserva antes de mostrar: nunca aparecem duas perguntas, entao um "sim" nao troca de pedido
         synchronized (this) {
             if (pendente != null) throw new IllegalStateException("another confirmation is pending");
-            pendente = new Pendente(chave, System.currentTimeMillis(), resposta);
+            pendente = new Pendente(chave, Long.MAX_VALUE, resposta);
         }
         try {
+            mostrar.run();
+            synchronized (this) { // so depois de mostrado um "sim" passa a valer
+                pendente = new Pendente(chave, System.currentTimeMillis(), resposta);
+            }
             return resposta.get(prazo.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException | ExecutionException e) {
             return false;
@@ -51,6 +55,7 @@ public final class Confirmacao {
     /** True se a mensagem era a resposta esperada (e entao nao deve ir ao modelo). */
     public synchronized boolean responder(String chave, String texto) {
         if (pendente == null || !pendente.chave().equals(chave) || pendente.resposta().isDone()
+                || pendente.desde() == Long.MAX_VALUE
                 || System.currentTimeMillis() - pendente.desde() < idadeMinimaMs) return false;
         if (SIM.matcher(texto).matches()) return pendente.resposta().complete(true);
         if (NAO.matcher(texto).matches()) return pendente.resposta().complete(false);
