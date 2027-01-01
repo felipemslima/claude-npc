@@ -34,6 +34,9 @@ confirmar_dono=true
 # true (com permitir_pc=true): o dono usa o PC pelo chat e por voz, mesmo reconhecido so pelo nome.
 # PERIGO: quem entrar com o nome do dono controla este PC. / DANGER: anyone using the owner name controls this PC.
 pc_pelo_jogo=false
+# false: o dono continua gravando e rodando scripts depois de usar o PC, sem /nova. Texto vindo do PC pode
+# parar em scripts e no chat. / false: no /nova needed after PC use; PC output may end up in scripts and chat.
+bloquear_apos_pc=true
 
 # Restart: script (relative to the server folder) that starts the server
 iniciar_servidor=

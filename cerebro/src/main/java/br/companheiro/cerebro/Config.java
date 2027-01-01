@@ -18,7 +18,7 @@ import java.util.UUID;
  */
 public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path arquivoDaChave, String claude,
         String modelo, String esforco, String dono, Set<String> amigos, boolean adminSemContaOriginal,
-        boolean permitirPc, boolean capturarRarosDono, boolean confirmarDono, boolean pcPeloJogo, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
+        boolean permitirPc, boolean capturarRarosDono, boolean confirmarDono, boolean pcPeloJogo, boolean bloquearAposPc, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
         int maximoPorJanela, int janelaMinutos, int intervaloSegundos, int tempoMaximoSegundos,
         int tempoConfirmacaoSegundos, int maximoTotal, Permissoes.Quem quemReinicia,
         int intervaloReiniciosMinutos, int avisoReinicioSegundos, Permissoes.Quem quemCriaRoteiros,
@@ -60,6 +60,7 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 dono.isEmpty() ? "" : uuid(dono, "dono"), Set.copyOf(amigos),
                 sim(p, "admin_sem_conta_original"), sim(p, "permitir_pc"), sim(p, "capturar_raros_dono"),
                 !texto(p, "confirmar_dono", "true").equalsIgnoreCase("false"), sim(p, "pc_pelo_jogo"),
+                !texto(p, "bloquear_apos_pc", "true").equalsIgnoreCase("false"),
                 iniciar.isEmpty() ? null : pastaServidor.resolve(iniciar), sim(p, "reinicio_automatico"),
                 pastaServidor.resolve(texto(p, "pasta_backups", "backups-companheiro")),
                 numero(p, "maximo_por_janela", 8), numero(p, "janela_minutos", 5),

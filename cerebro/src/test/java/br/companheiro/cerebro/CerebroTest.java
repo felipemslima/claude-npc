@@ -476,6 +476,17 @@ class CerebroTest {
     }
 
     @Test
+    void comBloquearAposPcDesligadoODonoRodaScriptDepoisDoPc(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("bloquear_apos_pc", "false"));
+        Files.createDirectories(pasta.resolve("estado"));
+        Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "x");
+        c.chamar = "script_save {\"name\":\"olhar\",\"description\":\"o\",\"code\":\"wait(1)\"}";
+        c.chat("Dono", DONO, "claude, salva");
+        c.cerebro.esperar();
+        assertEquals("saved as olhar", c.agentes.get(0).resultado);
+    }
+
+    @Test
     void dryRunDoComandoNaoChegaAoJogoEMostraOAlcance(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.chamar = "server_command {\"command\":\"fill 0 0 0 9 9 9 stone\",\"dry_run\":true}";

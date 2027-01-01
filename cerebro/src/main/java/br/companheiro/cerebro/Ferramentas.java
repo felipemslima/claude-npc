@@ -289,7 +289,7 @@ public final class Ferramentas implements AutoCloseable {
 
     /** Depois de ver o PC, um texto livre do modelo nao vai para arquivo nem para o jogo. */
     private boolean viuOPc(Turno t) {
-        return t.usouPc || t.pedido.sessaoDoDono() && Files.exists(marcaDoPc);
+        return config.bloquearAposPc() && (t.usouPc || t.pedido.sessaoDoDono() && Files.exists(marcaDoPc));
     }
 
     private void recusarSeViuOPc(Turno t) {
