@@ -156,7 +156,8 @@ public final class Cerebro implements AutoCloseable {
             System.out.println(idioma.t("log.rate", nome));
             return;
         }
-        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz);
+        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz,
+                config.pcPeloJogo() && config.permitirPc() && papel == Papel.DONO);
         JsonObject quem = new JsonObject();
         quem.addProperty("text", texto);
         if (voz) quem.addProperty("viaVoice", true);

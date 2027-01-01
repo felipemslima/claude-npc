@@ -31,6 +31,9 @@ capturar_raros_dono=false
 # false: o dono nunca precisa digitar "sim", nem por voz (ouvir errado pode executar um comando).
 # false: the owner is never asked to confirm, even by voice (a misheard order may run a command).
 confirmar_dono=true
+# true (com permitir_pc=true): o dono usa o PC pelo chat e por voz, mesmo reconhecido so pelo nome.
+# PERIGO: quem entrar com o nome do dono controla este PC. / DANGER: anyone using the owner name controls this PC.
+pc_pelo_jogo=false
 
 # Restart: script (relative to the server folder) that starts the server
 iniciar_servidor=
