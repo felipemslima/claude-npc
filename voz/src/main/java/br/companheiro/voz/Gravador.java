@@ -16,23 +16,41 @@ import java.util.function.Consumer;
  */
 public final class Gravador {
     private static final AudioFormat FORMATO = new AudioFormat(Audio.TAXA, 16, 1, true, false);
-    private static final int MAXIMO = Audio.TAXA * 2 * 30;
-
     private final String microfone;
+    private final int segundosMaximos;
+    private volatile int gravados;
+    private volatile boolean estourou;
     private volatile boolean gravar;
     private volatile boolean aberto;
     private volatile double volume;
     private Thread fio;
 
-    public Gravador(String microfone) {
+    public Gravador(String microfone, int segundosMaximos) {
         this.microfone = microfone.toLowerCase(Locale.ROOT);
+        this.segundosMaximos = segundosMaximos;
     }
 
-    /** aoTerminar recebe o audio quando parar() for chamado (ou aos 30 s); aoFalhar, o motivo. */
+    public int segundosMaximos() {
+        return segundosMaximos;
+    }
+
+    /** Quanto ja foi gravado nesta fala. */
+    public int segundos() {
+        return gravados / (Audio.TAXA * 2);
+    }
+
+    /** A gravacao parou no limite de tempo, com a pessoa ainda falando. */
+    public boolean estourou() {
+        return estourou;
+    }
+
+    /** aoTerminar recebe o audio quando parar() for chamado (ou no limite de tempo); aoFalhar, o motivo. */
     public synchronized boolean comecar(Consumer<byte[]> aoTerminar, Consumer<String> aoFalhar) {
         if (fio != null && fio.isAlive()) return false;
         gravar = true;
         volume = 0;
+        gravados = 0;
+        estourou = false;
         fio = new Thread(() -> {
             byte[] gravado;
             try (TargetDataLine linha = abrir()) {
@@ -41,11 +59,17 @@ public final class Gravador {
                 linha.open(FORMATO);
                 linha.start();
                 aberto = true;
-                while (gravar && som.size() < MAXIMO) {
+                int maximo = Audio.TAXA * 2 * segundosMaximos;
+                while (gravar && som.size() < maximo) {
                     int n = linha.read(b, 0, b.length);
                     som.write(b, 0, n);
+                    gravados = som.size();
                     volume = Audio.volume(b, 0, n);
                 }
+                estourou = gravar;
+                // o fim da frase que ainda esta no buffer do microfone
+                int resto = Math.min(b.length, linha.available()) & ~1;
+                if (!estourou && resto > 0) som.write(b, 0, linha.read(b, 0, resto));
                 linha.stop();
                 gravado = som.toByteArray();
             } catch (LineUnavailableException | RuntimeException e) {

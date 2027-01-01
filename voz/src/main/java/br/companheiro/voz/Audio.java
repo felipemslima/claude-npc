@@ -57,6 +57,13 @@ public final class Audio {
         String s = saida.replaceAll("\\[[^\\]]*\\]|\\([^)]*\\)|♪", " ").replaceAll("[\\p{Cntrl}§]", " ")
                 .replaceAll("\\s+", " ").strip();
         if (INVENTADO.matcher(s).matches()) return "";
-        return s.length() > FalaPayload.MAXIMO ? s.substring(0, FalaPayload.MAXIMO) : s;
+        return s;
+    }
+
+    /** No maximo "maximo" caracteres, sem partir palavra. */
+    public static String cortar(String s, int maximo) {
+        if (s.length() <= maximo) return s;
+        int corte = s.lastIndexOf(' ', maximo);
+        return s.substring(0, corte > 0 ? corte : maximo);
     }
 }

@@ -2,7 +2,7 @@ package br.companheiro.cerebro;
 
 /** Ajusta a resposta do modelo para o chat do jogo, que nao entende markdown. */
 final class Texto {
-    private static final int MAXIMO = 900;
+    private static final int MAXIMO = 6000;
 
     private Texto() {}
 

@@ -59,7 +59,7 @@ public final class Transcritor {
         Path modelo = modelo();
         if (exe == null || modelo == null) throw new IOException("whisper is not installed in " + pasta);
         List<String> comando = new ArrayList<>(List.of(exe.toString(), "-m", modelo.toString(), "-l", idioma,
-                "-t", String.valueOf(threads), "-nt", "--prompt", vocabulario, "-otxt", "-f", "-"));
+                "-t", String.valueOf(threads), "--prompt", vocabulario, "-otxt", "-f", "-"));
         if (!gpu) comando.add("-ng");
         ProcessBuilder pb = new ProcessBuilder(comando);
         pb.directory(exe.getParent().toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
@@ -76,7 +76,10 @@ public final class Transcritor {
                 o.write(Audio.wav(pcm));
             }
             // a primeira vez na placa de video demora bem mais (o driver compila os programas dela)
-            if (!p.waitFor(90, TimeUnit.SECONDS)) throw new IOException("transcription took too long");
+            // sem -nt: com ele, fala longa volta embaralhada e com trechos faltando (os tempos saem no limpar)
+            if (!p.waitFor(90 + (long) (4 * Audio.segundos(pcm)), TimeUnit.SECONDS)) {
+                throw new IOException("transcription took too long");
+            }
             if (p.exitValue() != 0) throw new IOException("whisper exited with " + p.exitValue());
             return Audio.limpar(new String(saida.join(), StandardCharsets.UTF_8));
         } finally {

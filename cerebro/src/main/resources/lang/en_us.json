@@ -54,6 +54,7 @@
   "automod.pending": "A change is already waiting for the restart. Restart, or ask: mod: descartar.",
   "automod.discarded": "I discarded the change that was waiting for the restart.",
   "confirm.script_run": "Run the script %2$s, saved by %3$s, with your permissions? (say yes within %1$s s)",
+  "message.truncated": "%s, your message was too long: only the beginning was read.",
   "voice.type_yes": "To confirm, type yes in the chat (by voice I only accept no).",
   "voice.type_it": "(voice request: type it in the chat)",
   "confirm.voice_backup": "Back up the world now? (say yes within %s s)",

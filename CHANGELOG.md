@@ -2,6 +2,20 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.22.0]
+
+Falas longas por voz chegam inteiras. Atualize os três jars juntos: mod do servidor, cérebro e mod de voz.
+
+### Corrigido
+- O mod de voz cortava a transcrição em 300 letras (uns 15 segundos de fala) sem avisar.
+- A transcrição de áudio longo saía embaralhada e com trechos faltando (opção `-nt` do whisper).
+- O cérebro cortava o pedido em 500 letras; as respostas eram cortadas em 900 letras e 8 linhas no chat; `say` de roteiro, em 200.
+
+### Mudado
+- Uma fala pode durar 120 s (antes 30), configurável com `segundos_maximos` no `companheiro-voz.properties`; a tela mostra o tempo e a contagem no fim.
+- A fala aparece no chat dividida em várias mensagens e vai ao agente como um pedido só.
+- Quando algum limite corta algo (tempo, tamanho, versão antiga de um dos lados, falas coladas), o jogador é avisado.
+
 ## [0.21.1]
 
 ### Mudado

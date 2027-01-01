@@ -155,6 +155,8 @@ public final class Cerebro implements AutoCloseable {
         return m.matches() ? m.group(1).strip() : null;
     }
 
+    private static final int TEXTO_MAXIMO = 8000;
+
     /** voz: veio do microfone do jogador. Nao precisa dizer o nome, nao confirma nada e nao chega ao PC. */
     private synchronized void chat(JsonObject m, boolean voz) {
         String nome = m.get("name").getAsString();
@@ -162,7 +164,11 @@ public final class Cerebro implements AutoCloseable {
         String texto = m.get("text").getAsString();
         Jogo.Info info = jogo.info();
         if (nome.equalsIgnoreCase(info.nomeDoNpc())) return;
-        if (texto.length() > 500) texto = texto.substring(0, 500);
+        // uma fala de dois minutos tem uns 2000 caracteres; acima do teto, quem falou fica sabendo
+        if (texto.length() > TEXTO_MAXIMO) {
+            texto = texto.substring(0, TEXTO_MAXIMO);
+            jogo.dizer(idioma.t("message.truncated", nome), uuid, null);
+        }
 
         String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + (voz ? "(voice) " : "")
                 + texto;

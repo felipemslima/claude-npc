@@ -23,7 +23,23 @@ class AudioTest {
         assertEquals("", Audio.limpar("Obrigado por assistir!"));
         assertEquals("obrigado pela ajuda", Audio.limpar("obrigado pela ajuda\n"));
         assertEquals("me segue", Audio.limpar(" me\nsegue [BLANK_AUDIO] "));
-        assertEquals(FalaPayload.MAXIMO, Audio.limpar("a ".repeat(400)).length());
+        assertEquals(1999, Audio.limpar("a ".repeat(1000)).length());   // nada e cortado
+        assertEquals("um dois", Audio.cortar("um dois tres", 9));
+        assertEquals("um dois tres", Audio.cortar("um dois tres", 300));
+    }
+
+    /** Fala longa de verdade (VOZ_LONGO = um wav 16 kHz): o fim tem de chegar, e uma vez so. */
+    @Test
+    void falaLongaChegaInteira() throws Exception {
+        String pasta = System.getenv("VOZ_PASTA");
+        String longo = System.getenv("VOZ_LONGO");
+        assumeTrue(pasta != null && longo != null, "sem whisper ou sem audio longo");
+        byte[] arquivo = Files.readAllBytes(Path.of(longo));
+        byte[] pcm = Arrays.copyOfRange(arquivo, 44, arquivo.length);
+        String texto = new Transcritor(Path.of(pasta), "pt", 4, true, "Pare. Claude, Pikachu.").transcrever(pcm);
+        System.out.println("VOZ longo " + Audio.segundos(pcm) + "s " + texto.length() + " letras: " + texto);
+        assertTrue(texto.toLowerCase().contains("abacaxi"), texto);
+        assertTrue(texto.length() > Audio.segundos(pcm) * 8, texto);
     }
 
     /** Ponta a ponta com o whisper de verdade, quando VOZ_PASTA e VOZ_WAVS estao definidas. */

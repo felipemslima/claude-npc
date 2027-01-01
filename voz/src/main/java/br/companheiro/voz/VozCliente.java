@@ -45,6 +45,7 @@ public final class VozCliente implements ClientModInitializer {
         // no jogo solo o mod do NPC, se instalado, ja registrou o pacote
         if (!FabricLoader.getInstance().isModLoaded("companheiro")) {
             PayloadTypeRegistry.playC2S().register(FalaPayload.TIPO, FalaPayload.CODEC);
+            PayloadTypeRegistry.playC2S().register(FalaLongaPayload.TIPO, FalaLongaPayload.CODEC);
         }
         tecla = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.companheiro_voz.falar",
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.companheiro_voz"));
@@ -81,7 +82,8 @@ public final class VozCliente implements ClientModInitializer {
             } else {
                 Files.writeString(arquivo, "# pasta=  (padrao: %LOCALAPPDATA%/companheiro-voz)\n"
                         + "# microfone=  (parte do nome; vazio = o padrao do Windows)\n# idioma=pt\n# threads=4\n"
-                        + "# gpu=true\n# vocabulario=  (palavras que voce usa muito, separadas por virgula)\n");
+                        + "# gpu=true\n# vocabulario=  (palavras que voce usa muito, separadas por virgula)\n"
+                        + "# segundos_maximos=120  (duracao maxima de uma fala, de 10 a 300)\n");
             }
         } catch (IOException e) {
             LOG.warn("Could not read {}: {}", arquivo, e.getMessage());
@@ -96,7 +98,13 @@ public final class VozCliente implements ClientModInitializer {
             threads = 4;
         }
         String extra = p.getProperty("vocabulario", "").strip();
-        gravador = new Gravador(p.getProperty("microfone", "").strip());
+        int segundos;
+        try {
+            segundos = Math.clamp(Integer.parseInt(p.getProperty("segundos_maximos", "120").strip()), 10, 300);
+        } catch (NumberFormatException e) {
+            segundos = 120;
+        }
+        gravador = new Gravador(p.getProperty("microfone", "").strip(), segundos);
         transcritor = new Transcritor(Path.of(p.getProperty("pasta", padrao).strip()),
                 p.getProperty("idioma", "pt").strip(), threads,
                 !p.getProperty("gpu", "true").strip().equalsIgnoreCase("false"),
@@ -106,6 +114,40 @@ public final class VozCliente implements ClientModInitializer {
     private void avisar(String texto, int segundos) {
         aviso = texto;
         avisoAte = System.currentTimeMillis() + segundos * 1000L;
+    }
+
+    /** Fica no chat do jogador: um aviso que some em segundos passaria despercebido. */
+    private static void noChat(Minecraft jogo, String texto) {
+        if (jogo.player != null) {
+            jogo.player.displayClientMessage(Component.literal("[voz] " + texto)
+                    .withStyle(net.minecraft.ChatFormatting.YELLOW), false);
+        }
+    }
+
+    private void enviar(Minecraft jogo, String texto, boolean cortadaNoTempo) {
+        if (ClientPlayNetworking.canSend(FalaLongaPayload.TIPO)) {
+            String enviada = Audio.cortar(texto, FalaLongaPayload.MAXIMO);
+            ClientPlayNetworking.send(new FalaLongaPayload(enviada));
+            if (enviada.length() < texto.length()) {
+                noChat(jogo, "A fala era longa demais: o fim não foi enviado.");
+            }
+        } else if (ClientPlayNetworking.canSend(FalaPayload.TIPO)) {
+            String enviada = Audio.cortar(texto, FalaPayload.MAXIMO);
+            ClientPlayNetworking.send(new FalaPayload(enviada));
+            if (enviada.length() < texto.length()) {
+                noChat(jogo, "O mod do servidor é antigo e só aceita " + FalaPayload.MAXIMO + " letras. Não foi "
+                        + "enviado: \"" + texto.substring(enviada.length()).strip() + "\"");
+            }
+        } else {
+            noChat(jogo, "A fala não foi enviada (sem conexão com o servidor): " + texto);
+            return;
+        }
+        if (cortadaNoTempo) {
+            noChat(jogo, "A gravação parou no limite de " + gravador.segundosMaximos()
+                    + " s. O que você disse depois disso não foi enviado.");
+        }
+        // na tela so o comeco; a fala inteira aparece no chat
+        avisar("Você disse: " + (texto.length() > 160 ? Audio.cortar(texto, 160) + "..." : texto), 5);
     }
 
     private void tick(Minecraft jogo) {
@@ -136,20 +178,17 @@ public final class VozCliente implements ClientModInitializer {
         }
         transcrevendo = true;
         try {
+            boolean estourou = gravador.estourou();
             String texto = transcritor.transcrever(som);
             if (texto.isEmpty()) {
                 avisar("Não entendi.", 3);
                 return;
             }
-            jogo.execute(() -> {
-                if (ClientPlayNetworking.canSend(FalaPayload.TIPO)) {
-                    ClientPlayNetworking.send(new FalaPayload(texto));
-                    avisar("Você disse: " + texto, 5);
-                }
-            });
+            jogo.execute(() -> enviar(jogo, texto, estourou));
         } catch (IOException e) {
             LOG.warn("Transcription failed: {}", e.getMessage());
             avisar("A transcrição falhou (veja o log).", 5);
+            jogo.execute(() -> noChat(jogo, "A transcrição falhou e a fala não foi enviada. Repita, por favor."));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
@@ -163,8 +202,14 @@ public final class VozCliente implements ClientModInitializer {
         int cor = 0xFFFFFFFF;
         boolean gravando = apertada && gravador.aberto();
         if (gravando) {
-            texto = "● GRAVANDO  (solte para enviar)";
-            cor = 0xFFFF5555;
+            int passou = gravador.segundos();
+            int resta = gravador.segundosMaximos() - passou;
+            texto = resta <= 15 ? "● GRAVANDO  ACABA EM " + resta + " s  (solte para enviar)"
+                    : "● GRAVANDO " + passou + " s  (solte para enviar)";
+            cor = resta <= 15 && System.currentTimeMillis() / 500 % 2 == 0 ? 0xFFFFFF55 : 0xFFFF5555;
+        } else if (apertada && gravador.estourou()) {
+            texto = "Limite de " + gravador.segundosMaximos() + " s: parei de gravar. Solte a tecla.";
+            cor = 0xFFFFFF55;
         } else if (transcrevendo) {
             texto = "transcrevendo...";
         } else if (System.currentTimeMillis() < avisoAte) {

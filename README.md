@@ -67,6 +67,7 @@ Para falar com o NPC segurando uma tecla, cada jogador que quiser instala no **p
 O servidor precisa do mod do NPC 0.15.0 ou mais novo. Quem não tem o mod de voz não precisa fazer nada.
 
 - O microfone só fica aberto enquanto a tecla está apertada, com o aviso GRAVANDO na tela. O áudio fica na memória, vai para o whisper no seu computador e não é salvo em arquivo nem enviado a ninguém; ao servidor vai só o texto.
+- Uma fala pode durar até 120 segundos (`segundos_maximos`, de 10 a 300); a tela mostra o tempo e avisa nos últimos 15. Ela chega inteira ao NPC, como um pedido só, e no chat aparece dividida em quantas mensagens precisar. Se algum limite for atingido, você é avisado. Para falas longas, o mod do servidor, o cérebro e o mod de voz precisam ser 0.22.0 ou mais novos.
 - O texto aparece no chat para todos como `<você> [voz] ...`. Não precisa dizer "Claude"; "pare" sozinho para o NPC.
 - Quem fala é identificado pela conexão, e vale o papel dessa pessoa. Por voz não há acesso ao PC nem alteração do mod, para ninguém. Comando de servidor que muda algo, backup e reinício só acontecem depois de um `sim` **digitado** no chat (por voz só vale o "não").
 - Por voz, o pedido usa uma conversa à parte da sua conversa digitada de dono (a que enxerga o PC).

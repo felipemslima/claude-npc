@@ -25,7 +25,7 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 11. Fugir de perigo pode deixar um script travado
 - [ ] 13. Capturar baixa a vida do selvagem direto (quase trapaça)
 - [ ] 14. A batalha amistosa travou duas vezes (aconteceu em jogo)
-- [ ] 15. Fala longa é cortada em silêncio
+- [x] 15. Fala longa é cortada em silêncio
 - [ ] 16. "Pronto" aparece fora de hora
 - [ ] 17. Demora sem avisar; a voz recarrega o modelo a cada fala
 

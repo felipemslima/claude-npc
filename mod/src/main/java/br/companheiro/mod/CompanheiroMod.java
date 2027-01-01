@@ -90,7 +90,15 @@ public final class CompanheiroMod implements ModInitializer {
         });
         // fala vinda do mod de voz do jogador (quem nao tem o mod simplesmente nunca manda)
         PayloadTypeRegistry.playC2S().register(FalaPayload.TIPO, FalaPayload.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(FalaPayload.TIPO,
+        ServerPlayNetworking.registerGlobalReceiver(FalaPayload.TIPO, (fala, contexto) -> {
+            falouPorVoz(contexto.player(), fala.texto());
+            // o mod de voz antigo cortava em 300 letras sem avisar
+            if (fala.texto().length() >= FalaPayload.MAXIMO && idioma != null) {
+                contexto.player().sendSystemMessage(Component.literal(idioma.t("voice.old_client")));
+            }
+        });
+        PayloadTypeRegistry.playC2S().register(FalaLongaPayload.TIPO, FalaLongaPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(FalaLongaPayload.TIPO,
                 (fala, contexto) -> falouPorVoz(contexto.player(), fala.texto()));
         ServerMessageEvents.CHAT_MESSAGE.register((mensagem, jogador, tipo) -> {
             // o proprio NPC nunca acorda o cerebro
@@ -197,11 +205,17 @@ public final class CompanheiroMod implements ModInitializer {
         String texto = bruto.replaceAll("[\\p{Cntrl}§]", " ").strip();
         if (texto.isEmpty() || jogador instanceof NpcJogador || npc == null || ponte == null) return;
         long agora = System.currentTimeMillis();
-        if (agora - ultimaFala.getOrDefault(jogador.getUUID(), 0L) < 1500) return;
+        if (agora - ultimaFala.getOrDefault(jogador.getUUID(), 0L) < 1500) {
+            jogador.sendSystemMessage(Component.literal(idioma.t("voice.too_fast", texto)));
+            return;
+        }
         ultimaFala.put(jogador.getUUID(), agora);
         // aparece no chat para todos, como qualquer pedido; mensagem de sistema nao vira comando nem chat
-        server.getPlayerList().broadcastSystemMessage(
-                Component.literal("<" + jogador.getGameProfile().getName() + "> [voz] " + texto), false);
+        // fala longa vira quantas mensagens forem precisas; para o agente continua sendo um pedido so
+        for (String linha : Texto.linhasParaChat(texto, 230, Integer.MAX_VALUE)) {
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("<" + jogador.getGameProfile().getName() + "> [voz] " + linha), false);
+        }
         falou(server, jogador, texto, true);
     }
 
@@ -316,9 +330,13 @@ public final class CompanheiroMod implements ModInitializer {
         }
     }
 
+    private static final int LINHAS_MAXIMAS = 60;
+
     /** Mensagem de sistema: nunca e interpretada como comando e nao dispara o evento de chat. */
     private void dizer(MinecraftServer server, String texto, ServerPlayer somente) {
-        for (String linha : Texto.linhasParaChat(texto, 240, 8)) {
+        java.util.List<String> linhas = Texto.linhasParaChat(texto, 240, LINHAS_MAXIMAS + 1);
+        if (linhas.size() > LINHAS_MAXIMAS) linhas.set(LINHAS_MAXIMAS, idioma.t("chat.truncated"));
+        for (String linha : linhas) {
             Component c = Component.literal("[" + arquivos.nome + "] ").withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD)
                     .append(Component.literal(linha).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
             if (somente != null) {

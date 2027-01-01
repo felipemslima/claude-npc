@@ -461,7 +461,7 @@ public final class Executor {
                 if (++falas > 30 && acoesMaximas > 0) throw new IllegalStateException("say: this script already spoke 30 times");
                 ultimaFala = duracao;
                 String t = texto(a, 0).replaceAll("[\\p{Cntrl}§]", " ");
-                dizer.accept(t.length() > 200 ? t.substring(0, 200) : t, null);
+                dizer.accept(t.length() > 1000 ? t.substring(0, 1000) + "..." : t, null);
                 return r(true);
             }
             case "count" -> {
