@@ -509,6 +509,13 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pokemon_battle", "Friendly battle between your team and the requester's team (copies).",
                 "", Capacidade.CONVERSAR,
                 (t, a) -> mover("pokemon_battle", t.pedido, comQuemPediu(t.pedido, new JsonObject()))));
+        f.add(criar("pokemon_battle_stop", "End a stuck friendly battle with the NPC. A participant may stop their own battle; the owner may stop any NPC friendly battle.",
+                "", Capacidade.CONVERSAR,
+                (t, a) -> {
+                    JsonObject args = comQuemPediu(t.pedido, new JsonObject());
+                    args.addProperty("owner", permissoes.donoConfirmado(t.pedido));
+                    return pedir("pokemon_battle_stop", args);
+                }));
         f.add(criar("pokemon_hunt", "Keep catching wild Pokemon around where you stand, one after another, "
                 + "until told to stop: it walks to each one, wears it down to low HP and throws the best ball it has. "
                 + "radius (8-64, default 32) and target (species or filter) are optional. enabled=false stops it. "
@@ -516,8 +523,7 @@ public final class Ferramentas implements AutoCloseable {
                 + "Reports back when it runs out of balls.",
                 "radius:number? target:string? enabled:boolean?", Capacidade.CONSTRUIR,
                 (t, a) -> pedir("pokemon_hunt", comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
-        f.add(criar("pokemon_catch", "Throw a Poke Ball at a wild Pokemon nearby that already exists (common only; "
-                + "shiny or rare only when the program allows it for the owner; never spawns one).",
+        f.add(criar("pokemon_catch", "Start a cancellable task to battle an existing eligible wild Pokemon, weaken it without deliberately knocking it out, then use the NPC's balls. The task reports captured, fled, fainted, team down, no balls or another failure. Turn choices run in local code without model calls. `pare` safely cancels it. Never alters a player's team or spawns Pokemon.",
                 "target:string?", Capacidade.CONSTRUIR,
                 (t, a) -> mover("pokemon_catch", t.pedido, comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
     }

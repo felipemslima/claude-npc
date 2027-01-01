@@ -19,6 +19,8 @@ import java.util.UUID;
  * carregada quando o mod esta instalado, entao o companheiro roda sem ele.
  */
 public interface Pokemons {
+    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, FALHA }
+    record CapturaIniciada(UUID id, String texto) {}
     /** Um Pokemon no mundo. dono: nome do treinador, "" se e selvagem. raro: etiqueta ou "". */
     record Visto(Entity entidade, String especie, int nivel, boolean shiny, String dono, String raro) {
         public boolean selvagem() {
@@ -42,13 +44,16 @@ public interface Pokemons {
     /** Consulta ao que o jogo carregou: especie, item que cai, ou o que nasce onde a pessoa esta. */
     String pokedex(ServerLevel mundo, net.minecraft.core.BlockPos onde, String especie, String item);
 
-    /** Arremessa uma pokebola num selvagem comum. */
-    default String capturar(NpcJogador npc, Visto alvo) {
-        return capturar(npc, alvo, false);
+    /** Inicia batalha selvagem cancelável e gasta apenas bolas que o NPC realmente possui. */
+    default CapturaIniciada iniciarCaptura(NpcJogador npc, Visto alvo, boolean raros) {
+        throw new IllegalStateException("wild battles are unavailable");
     }
-
-    /** raros: true libera tentar shiny e raro que ja existe no mundo (nunca spawna). So o cerebro liga. */
-    String capturar(NpcJogador npc, Visto alvo, boolean raros);
+    default ResultadoCaptura resultadoCaptura(UUID id) { return ResultadoCaptura.FALHA; }
+    default void cancelarCaptura(UUID id) {}
+    default String pararBatalhaAmistosa(NpcJogador npc, ServerPlayer quem, boolean dono) {
+        throw new IllegalStateException("friendly battle is not active");
+    }
+    default void tick() {}
 
     /** True se o item nao pode ser usado agora porque o jogador esta numa batalha amistosa. */
     boolean itemBloqueado(ServerPlayer jogador, ItemStack item);

@@ -41,14 +41,17 @@ public final class AcoesPokemon {
     private UUID cacaPor;
     private int cacaEspera;
     private int capturasAntes;
-    private int cacaArremessos;
+    private int cacaBatalhas;
     private int cacaSemAlvo;
     private final Map<UUID, Integer> cacaTentativas = new HashMap<>();
+    private UUID capturaId;
+    private int capturaTask;
+    private UUID capturaPor;
 
     public AcoesPokemon(Npc npc, Pokemons pokemons) {
         this.npc = npc;
         this.pokemons = pokemons;
-        npc.roteiro.vigiarCorpo(() -> cacando);
+        npc.roteiro.vigiarCorpo(() -> cacando || capturaId != null);
         npc.roteiro.usarPokemons(pokemons);
         if (pokemons != null) npc.roteiro.usarPote(this::iniciarPote);
     }
@@ -134,7 +137,7 @@ public final class AcoesPokemon {
                     cacaFiltro = texto(args, "target");
                     cacaPor = quem != null ? quem.getUUID() : null;
                     cacaRaros = args.has("allow_rare") && args.get("allow_rare").getAsBoolean();
-                    cacaEspera = 0; capturasAntes = pokemons.capturas(); cacaArremessos = 0; cacaSemAlvo = 0;
+                    cacaEspera = 0; capturasAntes = pokemons.capturas(); cacaBatalhas = 0; cacaSemAlvo = 0;
                     cacaTentativas.clear();
                     yield Acoes.Resultado.ok("hunting wild Pokemon within " + (int) raio + " blocks of here until told to stop"
                             + (cacaFiltro.isEmpty() ? "" : " (only: " + cacaFiltro + ")")
@@ -157,16 +160,32 @@ public final class AcoesPokemon {
                     corpo.lookAt(EntityAnchorArgument.Anchor.EYES, quem.getEyePosition());
                     yield Acoes.Resultado.ok(pokemons.batalhar(corpo, quem));
                 }
-                default -> {
+                case "pokemon_battle_stop" -> {
+                    if (quem == null) yield Acoes.Resultado.erro("only a player can stop a friendly battle");
+                    yield Acoes.Resultado.ok(pokemons.pararBatalhaAmistosa(corpo, quem,
+                            args.has("owner") && args.get("owner").getAsBoolean()));
+                }
+                case "pokemon_catch" -> {
+                    if (cacando) pararCaca(corpo);
+                    if (capturaId != null) {
+                        if (pokemons.resultadoCaptura(capturaId) == Pokemons.ResultadoCaptura.EM_ANDAMENTO)
+                            yield Acoes.Resultado.erro("a wild battle is already in progress");
+                        atualizarCaptura();
+                    }
                     String filtro = texto(args, "target");
                     Visto alvo = procurar(corpo, quem, filtro, args).stream()
                             .filter(v -> v.selvagem() && v.entidade().level() == corpo.level())
-                            .min(Comparator.comparingDouble(v -> v.entidade().distanceToSqr(corpo)))
-                            .orElse(null);
-                    yield alvo == null ? Acoes.Resultado.erro("no wild Pokemon like that nearby")
-                            : Acoes.Resultado.ok(pokemons.capturar(corpo, alvo,
-                                    args.has("allow_rare") && args.get("allow_rare").getAsBoolean()));
+                            .min(Comparator.comparingDouble(v -> v.entidade().distanceToSqr(corpo))).orElse(null);
+                    if (alvo == null) yield Acoes.Resultado.erro("no wild Pokemon like that nearby");
+                    var inicio = pokemons.iniciarCaptura(corpo, alvo,
+                            args.has("allow_rare") && args.get("allow_rare").getAsBoolean());
+                    capturaId = inicio.id();
+                    capturaPor = quem == null ? null : quem.getUUID();
+                    capturaTask = npc.movimento.tarefaExterna("capture");
+                    JsonObject dados = new JsonObject(); dados.addProperty("task", capturaTask);
+                    yield new Acoes.Resultado(true, inicio.texto() + " (task " + capturaTask + ")", dados);
                 }
+                default -> Acoes.Resultado.erro("unknown Pokemon action: " + acao);
             };
         } catch (IllegalStateException e) {
             return Acoes.Resultado.erro(e.getMessage());
@@ -235,11 +254,52 @@ public final class AcoesPokemon {
 
     /** Encerra o modo cacada (se estiver ligado) e resume o que fez. */
     public String pararCaca(NpcJogador corpo) {
+        pararCaptura();
         if (!cacando) return "was not hunting";
         cacando = false;
         cacaRaros = false;
         if (corpo != null) npc.movimento.interromper(corpo, "cancelled");
-        return "stopped hunting: " + cacaArremessos + " balls thrown, " + (pokemons.capturas() - capturasAntes) + " Pokemon caught";
+        return "stopped hunting: " + cacaBatalhas + " wild battles started, " + (pokemons.capturas() - capturasAntes) + " Pokemon caught";
+    }
+
+    /** Cancela a batalha selvagem e evita iniciar outro turno ou lançamento. */
+    public String pararCaptura() {
+        return cancelarCaptura(true);
+    }
+
+    private String cancelarCaptura(boolean notificar) {
+        if (capturaId == null) return "no wild battle to stop";
+        UUID id = capturaId; int tarefa = capturaTask;
+        pokemons.cancelarCaptura(id);
+        capturaId = null; capturaTask = 0;
+        if (notificar && tarefa != 0) npc.movimento.finalizarExterna(tarefa, "capture", false, "cancelled", "Batalha cancelada com segurança.");
+        return "wild battle stopped";
+    }
+
+    private void atualizarCaptura() {
+        if (capturaId == null || capturaTask == 0) return;
+        Pokemons.ResultadoCaptura r = pokemons.resultadoCaptura(capturaId);
+        if (r == Pokemons.ResultadoCaptura.EM_ANDAMENTO) return;
+        String motivo = switch (r) {
+            case CAPTURADO -> "captured";
+            case FUGIU -> "fled";
+            case DESMAIOU -> "fainted";
+            case TIME_CAIDO -> "team_down";
+            case SEM_BOLAS -> "no_balls";
+            case CANCELADO -> "cancelled";
+            default -> "failed";
+        };
+        String relatorio = switch (r) {
+            case CAPTURADO -> "Capturado.";
+            case FUGIU -> "O selvagem fugiu.";
+            case DESMAIOU -> "O selvagem desmaiou; não foi capturado.";
+            case TIME_CAIDO -> "O time do NPC caiu.";
+            case SEM_BOLAS -> "As bolas acabaram.";
+            case CANCELADO -> "Batalha cancelada com segurança.";
+            default -> "A batalha terminou sem captura; confira as bolas e o time.";
+        };
+        npc.movimento.finalizarExterna(capturaTask, "capture", r == Pokemons.ResultadoCaptura.CAPTURADO, motivo, relatorio);
+        capturaId = null; capturaTask = 0;
     }
 
     public boolean cacando() {
@@ -250,6 +310,19 @@ public final class AcoesPokemon {
     private void passoDaCaca(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar) {
         NpcJogador corpo = npc.corpo(server);
         if (corpo == null) return;
+        if (capturaId != null && capturaTask == 0) {
+            var estado = pokemons.resultadoCaptura(capturaId);
+            if (estado == Pokemons.ResultadoCaptura.EM_ANDAMENTO) return;
+            capturaId = null;
+            cacaEspera = 100;
+            if (estado == Pokemons.ResultadoCaptura.SEM_BOLAS || estado == Pokemons.ResultadoCaptura.TIME_CAIDO) {
+                String resumo = pararCaca(corpo);
+                ServerPlayer p = cacaPor == null ? null : server.getPlayerList().getPlayer(cacaPor);
+                if (p != null) avisar.accept(p, (estado == Pokemons.ResultadoCaptura.SEM_BOLAS
+                        ? "Acabaram as bolas" : "O time caiu") + ", parei de caçar (" + resumo + ").");
+            }
+            return;
+        }
         if (cacaEspera > 0) { cacaEspera -= 10; return; }   // deixa a bola terminar de rolar
         if (npc.movimento.ativo()) return;                    // ainda andando
         Visto alvo = pokemons.perto(corpo.serverLevel(), cacaCentro, cacaRaio).stream()
@@ -272,10 +345,9 @@ public final class AcoesPokemon {
             return;
         }
         try {
-            pokemons.capturar(corpo, alvo, cacaRaros);
-            cacaArremessos++;
+            capturaId = pokemons.iniciarCaptura(corpo, alvo, cacaRaros).id();
+            cacaBatalhas++;
             cacaTentativas.merge(alvo.entidade().getUUID(), 1, Integer::sum);
-            cacaEspera = 100;   // ~5 s para a bola resolver antes do proximo
         } catch (IllegalStateException e) {
             String m = String.valueOf(e.getMessage());
             if (m.contains("no usable Poke Ball")) {
@@ -290,6 +362,8 @@ public final class AcoesPokemon {
 
     /** Avisos sem chamar o modelo: a mensagem vai so para quem pediu. */
     public void tick(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar, Idioma idioma) {
+        pokemons.tick();
+        if (server.getTickCount() % 10 == 0) atualizarCaptura();
         if (pokemons != null && cacando && server.getTickCount() % 10 == 0) passoDaCaca(server, avisar);
         if (pokemons == null || vigias.isEmpty() || ++ticks < TICKS_ENTRE_AVISOS) return;
         ticks = 0;

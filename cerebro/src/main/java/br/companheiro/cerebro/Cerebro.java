@@ -145,7 +145,7 @@ public final class Cerebro implements AutoCloseable {
             if (!ferramentas.adiarFim(m.get("task").getAsInt(), avisoDoFim)) avisoDoFim.run();
             return;
         }
-        if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
+        if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done", "captured").contains(motivo)) || motivo.equals("cancelled")) return;
         String relatorio = m.has("report") ? m.get("report").getAsString() : null;
         String detalhe = m.has("detail") ? m.get("detail").getAsString() : null;
         dizerFim(p, "task." + motivo, relatorio, detalhe);

@@ -125,6 +125,14 @@ public final class Movimento {
         return ++numero;
     }
 
+    /** Tarefa assíncrona que não usa movimento (ex.: batalha Cobblemon). */
+    public int tarefaExterna(String tipo) { return novoNumero(); }
+
+    /** Publica o fim de uma tarefa assíncrona pela mesma fila usada por movimento e trabalho. */
+    public void finalizarExterna(int tarefa, String tipo, boolean ok, String motivo, String detalhe) {
+        interrompidos.addLast(new Fim(tarefa, tipo, ok, motivo, detalhe));
+    }
+
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
         if (tipo != null) interrompidos.addLast(new Fim(tarefa, tipo, false, "cancelled"));
         pausa = 0;

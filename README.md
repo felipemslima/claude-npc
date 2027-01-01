@@ -219,15 +219,16 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 |---|---|
 | Que Pokémon há por perto, tem shiny, avise quando aparecer shiny ou raro | qualquer jogador |
 | Ir até, seguir ou apontar um Pokémon | qualquer jogador |
-| Qual é a sua equipe; batalha amistosa contra ela | qualquer jogador |
+| Qual é a sua equipe; batalha amistosa contra ela; encerrar sua batalha | qualquer jogador |
 | Mandar para fora, recolher, capturar | amigos e dono |
 
-- A batalha usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Como itens usados em batalha seriam gastos de verdade, durante ela quem está batalhando não consegue usar itens do Cobblemon (nem outros que o Cobblemon reconheça como item de batalha).
-- A captura é um arremesso de bola. Se ela bater em outro Pokémon que não o alvo, ou em um shiny, lendário, mítico, ultrabesta ou paradoxo, cai no chão sem capturar. O NPC só usa Poke, Premier, Great e Ultra Ball, a mais barata primeiro; nunca a Master Ball.
+- A batalha amistosa usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Quem pediu ou o dono pode usar `pokemon_battle_stop` para encerrar uma batalha amistosa presa; o NPC também encerra quando a batalha termina normalmente.
+- Para capturar, o NPC entra numa batalha real contra um Pokémon selvagem elegível, tenta enfraquecê-lo sem derrubá-lo e usa suas próprias bolas. Pode dizer “pare” para cancelar a tarefa com segurança. A escolha de golpes roda em código local, sem chamada ao modelo por turno. O resultado informa se capturou, se o selvagem fugiu ou desmaiou, se o time caiu, se as bolas acabaram ou se houve outra falha.
+- O NPC não reduz artificialmente a vida do alvo. Não captura Pokémon de jogadores, shiny ou raros sem a permissão de dono configurada; não mexe em equipes de jogadores.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
 - Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.
-- Não faz: lutar contra selvagens (derrubaria o Pokémon), trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
+- Não faz: trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
 - Outros mods podem mudar o comportamento. No modpack Cobbleverse, por exemplo, os mobs comuns do Minecraft são removidos, então o combate do NPC quase não tem alvo lá.
 
 ## Limites conhecidos

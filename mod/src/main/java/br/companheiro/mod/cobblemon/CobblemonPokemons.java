@@ -7,13 +7,13 @@ import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.battles.BagItems;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
-import com.cobblemon.mod.common.api.pokeball.PokeBalls;
 import com.cobblemon.mod.common.api.storage.party.PlayerPartyStore;
 import com.cobblemon.mod.common.battles.BattleFormat;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.battles.BattleSide;
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.battles.actor.PlayerBattleActor;
+import com.cobblemon.mod.common.battles.actor.PokemonBattleActor;
 import com.cobblemon.mod.common.battles.ai.RandomBattleAI;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity;
@@ -49,11 +49,38 @@ public final class CobblemonPokemons implements Pokemons {
     /** Bolas do NPC no ar e o alvo de cada uma. */
     private final Map<UUID, UUID> alvos = new HashMap<>();
     private final Set<UUID> amistosas = new HashSet<>();
+    private final Map<UUID, com.cobblemon.mod.common.api.battles.model.PokemonBattle> batalhasAmistosas = new HashMap<>();
     /** Bolas lancadas com permissao para shiny e raro (raros=true). */
     private final Set<UUID> bolasRaras = new HashSet<>();
     private static final String COPIA = "companheiro_copia";
     /** As copias feitas desde que o servidor ligou; uma marcada fora daqui sobrou de antes. */
     private final Set<UUID> copiasAtuais = new HashSet<>();
+    private static final class Captura {
+        final UUID id;
+        final NpcJogador npc;
+        final PokemonEntity alvo;
+        final com.cobblemon.mod.common.api.battles.model.PokemonBattle batalha;
+        final PlayerBattleActor atorNpc;
+        final PokemonBattleActor atorSelvagem;
+        final int capturasAntes;
+        final IADeCaptura ia;
+        com.cobblemon.mod.common.battles.ShowdownActionRequest pedido;
+        boolean bolaLancada;
+        boolean respostaEnviada;
+        int ticksAguardando;
+        int escolhasNpc;
+        int ticks;
+        final Set<UUID> bolas = new HashSet<>();
+        ResultadoCaptura resultado = ResultadoCaptura.EM_ANDAMENTO;
+        Captura(UUID id, NpcJogador npc, PokemonEntity alvo,
+                com.cobblemon.mod.common.api.battles.model.PokemonBattle batalha,
+                PlayerBattleActor atorNpc, PokemonBattleActor atorSelvagem, IADeCaptura ia, int capturasAntes) {
+            this.id = id; this.npc = npc; this.alvo = alvo; this.batalha = batalha;
+            this.atorNpc = atorNpc; this.atorSelvagem = atorSelvagem; this.ia = ia; this.capturasAntes = capturasAntes;
+        }
+    }
+    private final Map<UUID, Captura> capturasAtivas = new HashMap<>();
+    private final Map<UUID, ResultadoCaptura> capturasTerminadas = new HashMap<>();
 
     private int capturas;
 
@@ -67,6 +94,218 @@ public final class CobblemonPokemons implements Pokemons {
     @Override
     public int capturas() {
         return capturas;
+    }
+
+    @Override
+    public CapturaIniciada iniciarCaptura(NpcJogador npc, Visto visto, boolean raros) {
+        if (!(visto.entidade() instanceof PokemonEntity alvo) || !alvo.isAlive()) throw new IllegalStateException("the wild Pokemon is gone");
+        if (!visto.selvagem()) throw new IllegalStateException("that Pokemon belongs to someone");
+        if (!raros && (visto.shiny() || !visto.raro().isEmpty())) throw new IllegalStateException("shiny and rare Pokemon are left for the players");
+        if (alvo.isBattling()) throw new IllegalStateException("it is already in a battle");
+        if (npc.distanceTo(alvo) > ALCANCE_DA_BOLA) throw new IllegalStateException("walk closer first (within 16 blocks)");
+        if (membros(npc).stream().noneMatch(p -> !p.isFainted())) throw new IllegalStateException("your team is down");
+        if (bolaReal(npc, false) == null) throw new IllegalStateException("you have no Poke, Premier, Great or Ultra Ball");
+        List<BattlePokemon> equipe = equipeDe(npc).toBattleTeam(false, false, null);
+        // Ao contrário das batalhas amistosas, o wrapper do selvagem usa o Pokemon real como
+        // original e effected: dano, status e captura seguem o ciclo normal do Cobblemon.
+        BattlePokemon selvagem = new BattlePokemon(alvo.getPokemon(), alvo.getPokemon(), entity -> kotlin.Unit.INSTANCE);
+        var ia = new IADeCaptura();
+        var npcAtor = new PlayerBattleActor(npc.getUUID(), equipe);
+        var selvagemAtor = new PokemonBattleActor(alvo.getPokemon().getUuid(), selvagem, 16f, new RandomBattleAI());
+        var inicio = BattleRegistry.startBattle(BattleFormat.Companion.getGEN_9_SINGLES(),
+                new BattleSide(npcAtor), new BattleSide(selvagemAtor), false);
+        if (!(inicio instanceof SuccessfulBattleStart certo)) throw new IllegalStateException("Cobblemon refused to start the wild battle");
+        // BattleBuilder.pve faz isto no callback de sucesso; o onHit da bola usa getBattle() do selvagem.
+        alvo.setBattleId(certo.getBattle().getBattleId());
+        Captura c = new Captura(certo.getBattle().getBattleId(), npc, alvo, certo.getBattle(), npcAtor,
+                selvagemAtor, ia, capturas);
+        capturasAtivas.put(certo.getBattle().getBattleId(), c);
+        return new CapturaIniciada(certo.getBattle().getBattleId(), "wild battle started; the NPC will weaken the target and throw real balls");
+    }
+
+    @Override public ResultadoCaptura resultadoCaptura(UUID id) {
+        Captura c = capturasAtivas.get(id);
+        return c == null ? capturasTerminadas.getOrDefault(id, ResultadoCaptura.FALHA) : c.resultado;
+    }
+
+    @Override public void cancelarCaptura(UUID id) {
+        Captura c = capturasAtivas.remove(id);
+        if (c == null) return;
+        for (UUID bola : c.bolas) {
+            Entity entidade = c.npc.serverLevel().getEntity(bola);
+            if (entidade instanceof EmptyPokeBallEntity) entidade.discard();
+            alvos.remove(bola); bolasRaras.remove(bola);
+        }
+        c.resultado = ResultadoCaptura.CANCELADO;
+        capturasTerminadas.put(id, c.resultado);
+        limparIdBatalha(c);
+        BattleRegistry.closeBattle(c.batalha);
+    }
+
+    @Override public void tick() {
+        for (Captura c : List.copyOf(capturasAtivas.values())) {
+            try {
+                tickCaptura(c);
+            } catch (RuntimeException | LinkageError erro) {
+                LoggerFactory.getLogger("companheiro").error("Falha na integração de batalha do Cobblemon; encerrando captura sem derrubar o servidor", erro);
+                falhaSegura(c);
+            }
+        }
+    }
+
+    private void tickCaptura(Captura c) {
+            if (++c.ticks > 20 * 120) { encerrar(c, ResultadoCaptura.FALHA); return; }
+            if (c.batalha.getEnded()) {
+                if (capturas > c.capturasAntes) encerrar(c, ResultadoCaptura.CAPTURADO);
+                else if (!c.batalha.getCaptureActions().isEmpty()) return;
+                else if (!c.alvo.isAlive()) encerrar(c, ResultadoCaptura.FALHA);
+                else if (c.atorSelvagem.getPokemon().getEffectedPokemon().isFainted()) encerrar(c, ResultadoCaptura.DESMAIOU);
+                else if (membros(c.npc).stream().noneMatch(p -> !p.isFainted())) encerrar(c, ResultadoCaptura.TIME_CAIDO);
+                else encerrar(c, ResultadoCaptura.FUGIU);
+                return;
+            }
+            if (membros(c.npc).stream().noneMatch(p -> !p.isFainted())) {
+                encerrar(c, ResultadoCaptura.TIME_CAIDO);
+                return;
+            }
+            var pedido = c.atorNpc.getRequest();
+            if (pedido == null) return;
+            if (pedido != c.pedido) {
+                c.pedido = pedido;
+                c.bolaLancada = false;
+                c.respostaEnviada = false;
+                c.ticksAguardando = 0;
+            }
+            if (!c.atorNpc.getExpectingPassActions().isEmpty()) {
+                // forceChoose queues this response for a real client. The NPC has no client,
+                // so echo the forced pass through the actor API before checking canFit again.
+                c.atorNpc.setActionResponses(List.copyOf(c.atorNpc.getExpectingPassActions()));
+                c.respostaEnviada = true;
+                return;
+            }
+            if (!c.atorNpc.canFitForcedAction()) return;
+            boolean trocaForcada = pedido.getForceSwitch() != null
+                    && pedido.getForceSwitch().stream().anyMatch(Boolean.TRUE::equals);
+            boolean ativoPerigoso = c.atorNpc.getActivePokemon().stream()
+                    .map(com.cobblemon.mod.common.battles.ActiveBattlePokemon::getBattlePokemon)
+                    .filter(java.util.Objects::nonNull)
+                    .anyMatch(p -> PoliticaDeCaptura.trocar(p.getHealth(), p.getMaxHealth()));
+            boolean reservaDisponivel = c.atorNpc.getPokemonList().stream()
+                    .filter(BattlePokemon::canBeSentOut)
+                    .anyMatch(p -> c.atorNpc.getActivePokemon().stream().noneMatch(a -> a.getBattlePokemon() == p));
+            if (trocaForcada || ativoPerigoso && reservaDisponivel) {
+                responderNpc(c, pedido);
+                return;
+            }
+            if (c.escolhasNpc < 2) {
+                responderNpc(c, pedido);
+                return;
+            }
+            c.ticksAguardando++;
+            if (c.bolaLancada) {
+                if (c.ticksAguardando >= 60) responderNpc(c, pedido);
+                return;
+            }
+            com.cobblemon.mod.common.battles.ActiveBattlePokemon ativo = null;
+            for (var a : c.batalha.getActivePokemon()) {
+                if (a.getActor() == c.atorSelvagem && a.hasPokemon()) { ativo = a; break; }
+            }
+            if (ativo == null) {
+                if (c.ticksAguardando >= 60) responderNpc(c, pedido);
+                return;
+            }
+            // Battle positions are often null for NPCs and server-only actors. Aim at the actual
+            // loaded wild entity instead; if it is temporarily unavailable, keep waiting and do
+            // not consume a ball or mark this turn as thrown.
+            if (!c.alvo.isAlive() || c.alvo.isRemoved()) { encerrar(c, ResultadoCaptura.FALHA); return; }
+            if (c.alvo.level() != c.npc.level()) {
+                if (c.ticksAguardando >= 60) responderNpc(c, pedido);
+                return;
+            }
+            Vec3 destino = PoliticaDeCaptura.posicaoAlvo(c.alvo.position(), c.alvo.level() == c.npc.level());
+            if (destino == null) {
+                if (c.ticksAguardando >= 60) responderNpc(c, pedido);
+                return;
+            }
+            PokeBall bola = bolaReal(c.npc, false);
+            if (bola == null) { encerrar(c, ResultadoCaptura.SEM_BOLAS); return; }
+            EmptyPokeBallEntity tiro = new EmptyPokeBallEntity(bola, c.npc.serverLevel(), c.npc,
+                    CobblemonEntities.EMPTY_POKEBALL);
+            tiro.setPos(c.npc.getEyePosition());
+            tiro.setOwner(c.npc);
+            Vec3 ate = destino.subtract(c.npc.getEyePosition());
+            tiro.shoot(ate.x, ate.y + ate.horizontalDistance() * 0.08, ate.z, 1.3f, 0);
+            alvos.put(tiro.getUUID(), c.alvo.getUUID());
+            if (c.alvo.getPokemon().getShiny() || c.alvo.getPokemon().getSpecies().getLabels().stream().anyMatch(RAROS::contains)) {
+                bolasRaras.add(tiro.getUUID());
+            }
+            if (!c.npc.serverLevel().addFreshEntity(tiro)) {
+                alvos.remove(tiro.getUUID()); bolasRaras.remove(tiro.getUUID());
+                encerrar(c, ResultadoCaptura.FALHA); return;
+            }
+            c.bolas.add(tiro.getUUID());
+            bolaReal(c.npc, true);
+            c.bolaLancada = true;
+            c.ticksAguardando = 0;
+            // EmptyPokeBallEntity detecta a batalha no impacto e o Cobblemon anexa o BattleCaptureAction.
+    }
+
+    private static void responderNpc(Captura c,
+            com.cobblemon.mod.common.battles.ShowdownActionRequest pedido) {
+        if (c.atorNpc.getRequest() != pedido || !c.atorNpc.canFitForcedAction()) return;
+        if (c.respostaEnviada) return;
+        var respostas = pedido.iterate(c.atorNpc.getActivePokemon(),
+                (ativo, moveset, forceSwitch) -> c.ia.choose(ativo, c.batalha, c.atorNpc.getSide(), moveset, forceSwitch));
+        c.atorNpc.setActionResponses(respostas);
+        c.respostaEnviada = true;
+        c.escolhasNpc++;
+    }
+
+    private void falhaSegura(Captura c) {
+        capturasAtivas.remove(c.id);
+        c.resultado = ResultadoCaptura.FALHA;
+        capturasTerminadas.put(c.id, c.resultado);
+        for (UUID bola : c.bolas) {
+            try {
+                Entity entidade = c.npc.serverLevel().getEntity(bola);
+                if (entidade instanceof EmptyPokeBallEntity) entidade.discard();
+            } catch (RuntimeException | LinkageError falhaLimpeza) {
+                LoggerFactory.getLogger("companheiro").warn("Falha limpando Pokeball após erro de integração", falhaLimpeza);
+            }
+            alvos.remove(bola); bolasRaras.remove(bola);
+        }
+        limparIdBatalha(c);
+        while (capturasTerminadas.size() > 128) capturasTerminadas.remove(capturasTerminadas.keySet().iterator().next());
+        try { if (!c.batalha.getEnded()) BattleRegistry.closeBattle(c.batalha); }
+        catch (RuntimeException | LinkageError erro) {
+            LoggerFactory.getLogger("companheiro").warn("Não foi possível fechar a batalha Cobblemon após erro; servidor continua ativo", erro);
+        }
+    }
+
+    private void encerrar(Captura c, ResultadoCaptura resultado) {
+        capturasAtivas.remove(c.id);
+        c.resultado = resultado;
+        capturasTerminadas.put(c.id, resultado);
+        for (UUID bola : c.bolas) { alvos.remove(bola); bolasRaras.remove(bola); }
+        limparIdBatalha(c);
+        while (capturasTerminadas.size() > 128) capturasTerminadas.remove(capturasTerminadas.keySet().iterator().next());
+        if (!c.batalha.getEnded()) BattleRegistry.closeBattle(c.batalha);
+    }
+
+    private static void limparIdBatalha(Captura c) {
+        if (c.id.equals(c.alvo.getBattleId())) c.alvo.setBattleId(null);
+    }
+
+    /** Remove uma bola permitida do inventário do NPC; não cria bola nem altera times alheios. */
+    private static PokeBall bolaReal(NpcJogador npc, boolean consumir) {
+        List<ItemStack> pilhas = npc.getInventory().items;
+        int i = Pokemons.bolaMaisBarata(pilhas.stream().map(s -> s.getItem() instanceof PokeBallItem b
+                ? b.getPokeBall().getName().getPath() : "").toList());
+        if (i < 0) return null;
+        ItemStack stack = pilhas.get(i);
+        PokeBall bola = ((PokeBallItem) stack.getItem()).getPokeBall();
+        if (consumir) stack.shrink(1);
+        return bola;
     }
 
     public CobblemonPokemons() {
@@ -210,6 +449,7 @@ public final class CobblemonPokemons implements Pokemons {
             throw new IllegalStateException("Cobblemon refused to start the battle");
         }
         amistosas.add(certo.getBattle().getBattleId());
+        batalhasAmistosas.put(certo.getBattle().getBattleId(), certo.getBattle());
         return "friendly battle started (copies of both teams; battle items are blocked, nothing is lost)";
     }
 
@@ -225,105 +465,23 @@ public final class CobblemonPokemons implements Pokemons {
     }
 
     @Override
-    public String capturar(NpcJogador npc, Visto alvo, boolean raros) {
-        if (!(alvo.entidade() instanceof PokemonEntity e) || !e.isAlive()) {
-            throw new IllegalStateException("it is gone");
+    public String pararBatalhaAmistosa(NpcJogador npc, ServerPlayer quem, boolean dono) {
+        var batalha = batalhasAmistosas.values().stream().filter(b -> {
+            for (BattleActor ator : b.getActors()) if (ator instanceof AtorDoNpc atorNpc && atorNpc.getEntity() == npc) return true;
+            return false;
+        }).findFirst().orElse(null);
+        if (batalha == null || !amistosas.contains(batalha.getBattleId())) {
+            throw new IllegalStateException("the NPC is not in a friendly battle");
         }
-        if (!alvo.selvagem()) throw new IllegalStateException("that Pokemon belongs to someone");
-        if (!raros && (alvo.shiny() || !alvo.raro().isEmpty())) {
-            throw new IllegalStateException("shiny and rare Pokemon are left for the players");
+        boolean participa = false;
+        for (UUID uuid : batalha.getPlayerUUIDs()) if (uuid.equals(quem.getUUID())) { participa = true; break; }
+        if (!dono && !participa) {
+            throw new IllegalStateException("only the owner or a participant can stop this friendly battle");
         }
-        if (e.isBattling()) throw new IllegalStateException("it is in a battle");
-        if (npc.distanceTo(e) > ALCANCE_DA_BOLA) {
-            throw new IllegalStateException("it is " + Math.round(npc.distanceTo(e)) + " blocks away; go closer first");
-        }
-        PokeBall bola = melhorBola(npc, e.getPokemon());   // gasta a melhor bola para esta situacao
-        int vidaAntes = e.getPokemon().getCurrentHealth();
-        debilitar(npc, e);
-        npc.lookAt(EntityAnchorArgument.Anchor.EYES, e.getEyePosition());
-        EmptyPokeBallEntity tiro = new EmptyPokeBallEntity(bola, npc.serverLevel(), npc,
-                CobblemonEntities.EMPTY_POKEBALL);
-        Vec3 origem = npc.getEyePosition();
-        Vec3 ate = e.getBoundingBox().getCenter().subtract(origem);
-        tiro.setPos(origem);
-        tiro.setOwner(npc);
-        // o arco compensa a queda da bola
-        tiro.shoot(ate.x, ate.y + ate.horizontalDistance() * 0.08, ate.z, 1.3f, 0);
-        alvos.put(tiro.getUUID(), e.getUUID());
-        if (raros) bolasRaras.add(tiro.getUUID());
-        npc.serverLevel().addFreshEntity(tiro);
-        return "wore the " + alvo.especie() + " down (HP " + vidaAntes + " -> " + e.getPokemon().getCurrentHealth() + "/" + e.getPokemon().getMaxHealth()
-                + ") and threw a " + bola.getName().getPath() + "; check your team in a few seconds to see if it stayed in";
-    }
-
-
-    /** Fracao da vida maxima em que o NPC deixa o selvagem antes de arremessar (nunca derruba: minimo 1 PS). */
-    private static final double VIDA_ALVO = 0.25;
-
-    /** O NPC "ataca" para baixar a vida: golpe visivel e vida reduzida sem nunca derrubar o Pokemon. */
-    private static void debilitar(NpcJogador npc, PokemonEntity e) {
-        npc.lookAt(EntityAnchorArgument.Anchor.EYES, e.getEyePosition());
-        npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
-        com.cobblemon.mod.common.pokemon.Pokemon p = e.getPokemon();
-        int alvo = Math.max(1, (int) Math.floor(p.getMaxHealth() * VIDA_ALVO));
-        if (p.getCurrentHealth() > alvo) p.setCurrentHealth(alvo);
-    }
-
-    /**
-     * Escolhe, entre as bolas do inventario (nunca a Master Ball), a de maior multiplicador de captura para
-     * ESTE Pokemon agora: usa o proprio modificador de cada bola no Cobblemon (Net contra agua/inseto, Dusk a
-     * noite, Repeat se ja tem a especie, Ultra/Great etc.). Em empate fica a primeira. No criativo, sem
-     * nenhuma, usa uma Ultra Ball.
-     */
-    private static PokeBall melhorBola(NpcJogador npc, com.cobblemon.mod.common.pokemon.Pokemon alvo) {
-        List<ItemStack> pilhas = npc.getInventory().items;
-        int melhor = -1;
-        float melhorValor = -1f;
-        for (int i = 0; i < pilhas.size(); i++) {
-            ItemStack s = pilhas.get(i);
-            if (s.isEmpty() || !(s.getItem() instanceof PokeBallItem b)) continue;
-            PokeBall tipo = b.getPokeBall();
-            if (tipo.getName().getPath().equals("master_ball")) continue;
-            float v = pontuacaoDaBola(tipo, npc, alvo);
-            if (v > melhorValor) {
-                melhorValor = v;
-                melhor = i;
-            }
-        }
-        if (melhor < 0) {
-            if (npc.isCreative()) {
-                PokeBall ultra = PokeBalls.getPokeBall(net.minecraft.resources.ResourceLocation
-                        .fromNamespaceAndPath("cobblemon", "ultra_ball"));
-                return ultra != null ? ultra : PokeBalls.getPokeBall();
-            }
-            throw new IllegalStateException("you have no usable Poke Ball (the Master Ball is never used)");
-        }
-        PokeBall tipo = ((PokeBallItem) pilhas.get(melhor).getItem()).getPokeBall();
-        if (!npc.isCreative()) pilhas.get(melhor).shrink(1);
-        return tipo;
-    }
-
-    private static float pontuacaoDaBola(PokeBall tipo, NpcJogador npc, com.cobblemon.mod.common.pokemon.Pokemon alvo) {
-        try {
-            var m = tipo.getCatchRateModifier();
-            if (String.valueOf(m.behavior(npc, alvo)).toUpperCase().contains("GUARANTEED")) return -1f;
-            return m.isValid(npc, alvo) ? m.value(npc, alvo) : 1f;
-        } catch (RuntimeException | LinkageError ex) {
-            return 1f;   // modificador que nao se deixa consultar: conta como uma bola comum
-        }
-    }
-    /** Gasta a bola comum mais barata do inventario; no criativo, sem nenhuma, uma Poke Ball. */
-    private static PokeBall bolaNoInventario(NpcJogador npc) {
-        List<ItemStack> pilhas = npc.getInventory().items;
-        int i = Pokemons.bolaMaisBarata(pilhas.stream().map(s -> s.getItem() instanceof PokeBallItem b
-                ? b.getPokeBall().getName().getPath() : "").toList());
-        if (i < 0) {
-            if (npc.isCreative()) return PokeBalls.getPokeBall();
-            throw new IllegalStateException("you have no Poke, Premier, Great or Ultra Ball");
-        }
-        PokeBall tipo = ((PokeBallItem) pilhas.get(i).getItem()).getPokeBall();
-        if (!npc.isCreative()) pilhas.get(i).shrink(1);
-        return tipo;
+        amistosas.remove(batalha.getBattleId());
+        batalhasAmistosas.remove(batalha.getBattleId());
+        BattleRegistry.closeBattle(batalha);
+        return "friendly battle stopped safely";
     }
 
     @Override

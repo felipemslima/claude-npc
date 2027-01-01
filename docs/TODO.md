@@ -23,8 +23,8 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 8. Procura ferramenta na barra rápida, inventário principal e mão secundária
 - [ ] 10. Não abre portas, e andar sempre desmonta
 - [x] 11. Fuga encerra o trabalho aguardado pelo roteiro, e movimento substituido sempre entrega `cancelled`
-- [ ] 13. Capturar baixa a vida do selvagem direto (quase trapaça)
-- [ ] 14. A batalha amistosa travou duas vezes (aconteceu em jogo)
+- [x] 13. Capturar baixa a vida do selvagem direto (reproduzido no 0.28; QA final 0.29 confirmou captura em batalha real, sem redução artificial de HP)
+- [ ] 14. A batalha amistosa travou duas vezes (não reproduzido nesta QA sem cliente escolhendo golpe; causa desconhecida; 0.29.0 adiciona saída manual segura)
 - [x] 15. Fala longa é cortada em silêncio
 - [x] 16. "Pronto" aparece fora de hora
 - [x] 17. Demora sem avisar; a voz recarrega o modelo a cada fala
@@ -64,7 +64,7 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 47. Pular pondo bloco embaixo de si (`pillar(n)`) e usar como saída de buraco (0.26.0)
 - [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
 - [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)
-- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (substitui o item 13; investigar o 14)
+- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (QA final 0.29: Eevee nível 5 capturado com Ultra Ball; Eevee nível 15 expirou após 120 s sem lançar bola, selvagem vivo e time do NPC em 1/20 e 21/21 HP; sem erro de escolha nem crash; decisões são locais, sem chamadas ao modelo)
 - [ ] 51. Entrar em raids do cobblemonraiddens com o dono
 
 ## Plano até a 0.32.0 (aprovado)

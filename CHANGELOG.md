@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.29.0]
+
+Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e captura.
+
+### Adicionado
+- `pokemon_catch` inicia uma tarefa cancelável que batalha contra um Pokémon selvagem existente e usa as bolas do NPC; o resultado informa captura, falta de bolas, time derrotado, alvo ausente ou tempo limite.
+- `pokemon_battle_stop` permite ao participante ou ao dono encerrar uma batalha amistosa do NPC.
+- Escolhas de golpe da captura executadas em código local, sem chamada ao modelo por turno.
+
+### Corrigido
+- Capturas não reduzem artificialmente a vida do selvagem. O NPC tenta enfraquecer o alvo sem derrubá-lo antes de lançar bolas.
+
+### Investigado
+- A batalha amistosa travada não foi reproduzida na QA sem um cliente selecionando golpes; a causa continua desconhecida. Foi adicionada uma ferramenta para encerrar com segurança uma batalha presa.
+
 ## [0.28.0]
 
 Roteiros simultâneos e conversa sem interromper tarefas.
