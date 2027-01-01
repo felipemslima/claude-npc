@@ -64,7 +64,7 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 47. Pular pondo bloco embaixo de si (`pillar(n)`) e usar como saída de buraco (0.26.0)
 - [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
 - [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)
-- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (QA final 0.29: Eevee nível 5 capturado com Ultra Ball; Eevee nível 15 expirou após 120 s sem lançar bola, selvagem vivo e time do NPC em 1/20 e 21/21 HP; sem erro de escolha nem crash; decisões são locais, sem chamadas ao modelo)
+- [x] 50. Batalha por turnos de verdade contra selvagem e captura (0.29.0; testada num servidor contra alvo mais forte, falta partida com jogador real)
 - [ ] 51. Entrar em raids do cobblemonraiddens com o dono
 
 ## Plano até a 0.32.0 (aprovado)

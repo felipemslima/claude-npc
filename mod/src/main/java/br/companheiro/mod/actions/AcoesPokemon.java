@@ -287,6 +287,7 @@ public final class AcoesPokemon {
             case TIME_CAIDO -> "team_down";
             case SEM_BOLAS -> "no_balls";
             case CANCELADO -> "cancelled";
+            case TEMPO -> "timeout";
             default -> "failed";
         };
         String relatorio = switch (r) {
@@ -296,6 +297,7 @@ public final class AcoesPokemon {
             case TIME_CAIDO -> "O time do NPC caiu.";
             case SEM_BOLAS -> "As bolas acabaram.";
             case CANCELADO -> "Batalha cancelada com segurança.";
+            case TEMPO -> "Passaram 2 minutos sem capturar; desisti desta batalha.";
             default -> "A batalha terminou sem captura; confira as bolas e o time.";
         };
         npc.movimento.finalizarExterna(capturaTask, "capture", r == Pokemons.ResultadoCaptura.CAPTURADO, motivo, relatorio);
@@ -362,6 +364,7 @@ public final class AcoesPokemon {
 
     /** Avisos sem chamar o modelo: a mensagem vai so para quem pediu. */
     public void tick(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar, Idioma idioma) {
+        if (pokemons == null) return;
         pokemons.tick();
         if (server.getTickCount() % 10 == 0) atualizarCaptura();
         if (pokemons != null && cacando && server.getTickCount() % 10 == 0) passoDaCaca(server, avisar);

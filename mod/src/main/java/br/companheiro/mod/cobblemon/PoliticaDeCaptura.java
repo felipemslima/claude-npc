@@ -10,6 +10,8 @@ final class PoliticaDeCaptura {
     private static final Set<String> STATUS_NAO_LETAIS = Set.of("growl", "tail-whip", "leer", "sand-attack",
             "charm", "scary-face", "cotton-spore", "feather-dance", "baby-doll-eyes", "string-shot",
             "screech", "fake-tears", "metal-sound", "sweet-scent", "play-nice", "tearful-look");
+    private static final Set<String> STATUS = STATUS_NAO_LETAIS.stream().map(PoliticaDeCaptura::semTracos)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     private PoliticaDeCaptura() {}
 
     static boolean trocar(int hp, int maxHp) {
@@ -25,7 +27,12 @@ final class PoliticaDeCaptura {
     }
 
     static boolean statusNaoLetal(String id) {
-        return id != null && STATUS_NAO_LETAIS.contains(id.toLowerCase(Locale.ROOT));
+        return id != null && STATUS.contains(semTracos(id));
+    }
+
+    /** O Showdown chama os golpes sem hifen ("tailwhip"). */
+    static String semTracos(String id) {
+        return id.toLowerCase(Locale.ROOT).replace("-", "");
     }
 
     static String destino(String pnx, boolean multiAlvo, boolean temAlvos) {

@@ -224,7 +224,7 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 
 - A batalha amistosa usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Quem pediu ou o dono pode usar `pokemon_battle_stop` para encerrar uma batalha amistosa presa; o NPC também encerra quando a batalha termina normalmente.
 - Para capturar, o NPC entra numa batalha real contra um Pokémon selvagem elegível, tenta enfraquecê-lo sem derrubá-lo e usa suas próprias bolas. Pode dizer “pare” para cancelar a tarefa com segurança. A escolha de golpes roda em código local, sem chamada ao modelo por turno. O resultado informa se capturou, se o selvagem fugiu ou desmaiou, se o time caiu, se as bolas acabaram ou se houve outra falha.
-- Na QA com Cobblemon 1.8.4, um selvagem nível 5 foi capturado com Ultra Ball. Um selvagem nível 15 fez a tarefa expirar em 120 s sem lançar bola; nesse caso o NPC informou falha e preservou o servidor. Batalhas contra alvos mais fortes ainda precisam de validação.
+- Num servidor de teste com Cobblemon 1.8.4, dois Pokémon nível 5 contra um selvagem nível 15 terminaram a batalha capturando ou com o time caído, sempre com o motivo.
 - O NPC não reduz artificialmente a vida do alvo. Não captura Pokémon de jogadores, shiny ou raros sem a permissão de dono configurada; não mexe em equipes de jogadores.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.

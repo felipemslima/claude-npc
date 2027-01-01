@@ -66,7 +66,7 @@ public final class CobblemonPokemons implements Pokemons {
         final IADeCaptura ia;
         com.cobblemon.mod.common.battles.ShowdownActionRequest pedido;
         boolean bolaLancada;
-        boolean respostaEnviada;
+        boolean respondido;
         int ticksAguardando;
         int escolhasNpc;
         int ticks;
@@ -154,7 +154,11 @@ public final class CobblemonPokemons implements Pokemons {
     }
 
     private void tickCaptura(Captura c) {
-            if (++c.ticks > 20 * 120) { encerrar(c, ResultadoCaptura.FALHA); return; }
+            if (c.npc.isRemoved() || !c.npc.isAlive()) { encerrar(c, ResultadoCaptura.FALHA); return; }
+            if (++c.ticks > 20 * 120 && !c.batalha.getEnded() && c.batalha.getCaptureActions().isEmpty()) {
+                encerrar(c, ResultadoCaptura.TEMPO);
+                return;
+            }
             if (c.batalha.getEnded()) {
                 if (capturas > c.capturasAntes) encerrar(c, ResultadoCaptura.CAPTURADO);
                 else if (!c.batalha.getCaptureActions().isEmpty()) return;
@@ -172,26 +176,29 @@ public final class CobblemonPokemons implements Pokemons {
             if (pedido == null) return;
             if (pedido != c.pedido) {
                 c.pedido = pedido;
-                c.bolaLancada = false;
-                c.respostaEnviada = false;
-                c.ticksAguardando = 0;
+                novaVez(c);
             }
             if (!c.atorNpc.getExpectingPassActions().isEmpty()) {
                 // forceChoose queues this response for a real client. The NPC has no client,
                 // so echo the forced pass through the actor API before checking canFit again.
                 c.atorNpc.setActionResponses(List.copyOf(c.atorNpc.getExpectingPassActions()));
-                c.respostaEnviada = true;
+                c.respondido = true;
                 return;
             }
-            if (!c.atorNpc.canFitForcedAction()) return;
+            // mustChoose, e nao canFitForcedAction: este e falso na troca obrigatoria (o ativo desmaiou)
+            if (!c.atorNpc.getMustChoose()) return;
+            // o Cobblemon pode pedir outra escolha com o mesmo pedido; podendo responder, e uma vez nova
+            if (c.respondido) novaVez(c);
             boolean trocaForcada = pedido.getForceSwitch() != null
                     && pedido.getForceSwitch().stream().anyMatch(Boolean.TRUE::equals);
             boolean ativoPerigoso = c.atorNpc.getActivePokemon().stream()
                     .map(com.cobblemon.mod.common.battles.ActiveBattlePokemon::getBattlePokemon)
                     .filter(java.util.Objects::nonNull)
                     .anyMatch(p -> PoliticaDeCaptura.trocar(p.getHealth(), p.getMaxHealth()));
+            // so troca para quem esta inteiro o bastante: com os dois fracos, ficar trocando nunca chega na bola
             boolean reservaDisponivel = c.atorNpc.getPokemonList().stream()
                     .filter(BattlePokemon::canBeSentOut)
+                    .filter(p -> !PoliticaDeCaptura.trocar(p.getHealth(), p.getMaxHealth()))
                     .anyMatch(p -> c.atorNpc.getActivePokemon().stream().noneMatch(a -> a.getBattlePokemon() == p));
             if (trocaForcada || ativoPerigoso && reservaDisponivel) {
                 responderNpc(c, pedido);
@@ -202,6 +209,7 @@ public final class CobblemonPokemons implements Pokemons {
                 return;
             }
             c.ticksAguardando++;
+            if (!c.atorNpc.canFitForcedAction()) return;
             if (c.bolaLancada) {
                 if (c.ticksAguardando >= 60) responderNpc(c, pedido);
                 return;
@@ -252,13 +260,18 @@ public final class CobblemonPokemons implements Pokemons {
 
     private static void responderNpc(Captura c,
             com.cobblemon.mod.common.battles.ShowdownActionRequest pedido) {
-        if (c.atorNpc.getRequest() != pedido || !c.atorNpc.canFitForcedAction()) return;
-        if (c.respostaEnviada) return;
+        if (c.atorNpc.getRequest() != pedido || !c.atorNpc.getMustChoose()) return;
         var respostas = pedido.iterate(c.atorNpc.getActivePokemon(),
                 (ativo, moveset, forceSwitch) -> c.ia.choose(ativo, c.batalha, c.atorNpc.getSide(), moveset, forceSwitch));
         c.atorNpc.setActionResponses(respostas);
-        c.respostaEnviada = true;
+        c.respondido = true;
         c.escolhasNpc++;
+    }
+
+    private static void novaVez(Captura c) {
+        c.bolaLancada = false;
+        c.respondido = false;
+        c.ticksAguardando = 0;
     }
 
     private void falhaSegura(Captura c) {

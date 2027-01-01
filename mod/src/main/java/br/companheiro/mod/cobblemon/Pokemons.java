@@ -19,7 +19,7 @@ import java.util.UUID;
  * carregada quando o mod esta instalado, entao o companheiro roda sem ele.
  */
 public interface Pokemons {
-    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, FALHA }
+    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, TEMPO, FALHA }
     record CapturaIniciada(UUID id, String texto) {}
     /** Um Pokemon no mundo. dono: nome do treinador, "" se e selvagem. raro: etiqueta ou "". */
     record Visto(Entity entidade, String especie, int nivel, boolean shiny, String dono, String raro) {
