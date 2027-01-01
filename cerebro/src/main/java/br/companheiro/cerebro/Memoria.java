@@ -8,14 +8,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
+import java.nio.file.StandardOpenOption;
+
 import java.util.List;
 import java.util.UUID;
 
 /** Arquivos de memoria: sessao, notas e historico do chat. */
 public final class Memoria {
     static final int MAXIMO_NOTAS = 6000;
-    static final int MAXIMO_HISTORICO = 300;
 
     private final Path sessao;
     private final Path notas;
@@ -78,21 +78,36 @@ public final class Memoria {
         gravar(notas, novo + "\n");
     }
 
+    /** So acrescenta: nada do que foi conversado e jogado fora. */
     public synchronized void registrar(String linha) {
-        List<String> linhas = new ArrayList<>(ler(historico).lines().toList());
-        linhas.add(linha.replaceAll("\\R", " "));
-        if (linhas.size() > MAXIMO_HISTORICO) {
-            linhas = linhas.subList(linhas.size() - MAXIMO_HISTORICO, linhas.size());
+        try {
+            if (!conferido) {
+                // arquivo antigo em ANSI ou sem quebra no fim: acerta uma vez antes de acrescentar
+                if (Files.exists(historico)) {
+                    String antigo = ler(historico);
+                    gravar(historico, antigo.isEmpty() || antigo.endsWith("\n") ? antigo : antigo + "\n");
+                }
+                conferido = true;
+            }
+            Files.writeString(historico, linha.replaceAll("\\R", " ") + "\n", StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        gravar(historico, String.join("\n", linhas) + "\n");
+    }
+
+    private boolean conferido;
+
+    public synchronized List<String> todas() {
+        return ler(historico).lines().toList();
     }
 
     public synchronized List<String> ultimas(int quantas) {
-        List<String> linhas = ler(historico).lines().toList();
+        List<String> linhas = todas();
         return linhas.subList(Math.max(0, linhas.size() - quantas), linhas.size());
     }
 
-    private static String ler(Path arquivo) {
+    static String ler(Path arquivo) {
         try {
             if (!Files.exists(arquivo)) return "";
             String texto;
@@ -108,7 +123,7 @@ public final class Memoria {
         }
     }
 
-    private static void gravar(Path arquivo, String texto) {
+    static void gravar(Path arquivo, String texto) {
         try {
             Path temporario = arquivo.resolveSibling(arquivo.getFileName() + ".tmp");
             Files.writeString(temporario, texto, StandardCharsets.UTF_8);

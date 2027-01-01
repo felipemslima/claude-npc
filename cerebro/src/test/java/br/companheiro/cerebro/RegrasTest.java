@@ -56,7 +56,7 @@ class RegrasTest {
         assertEquals("Ana é Aninha", m.notas());
 
         for (int i = 0; i < 400; i++) m.registrar("linha " + i);
-        assertEquals(Memoria.MAXIMO_HISTORICO, m.ultimas(1000).size());
+        assertEquals(400, m.ultimas(1000).size());   // o historico nao e mais cortado
         assertEquals("linha 399", m.ultimas(1).get(0));
 
         for (int i = 0; i < 200; i++) m.anotar("nota numero " + i + " " + "x".repeat(50));

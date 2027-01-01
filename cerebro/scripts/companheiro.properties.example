@@ -59,6 +59,10 @@ janela_minutos=5
 intervalo_segundos=5
 # "Entendi" e "ainda estou nisso" na hora, sem gastar o modelo (false desliga).
 # avisos=true
+# Diario do servidor: a cada tantas linhas de conversa, um modelo barato resume quem sao os amigos,
+# as piadas e o que aconteceu (0 desliga; o historico completo fica guardado de qualquer jeito).
+# diario_linhas=60
+# diario_modelo=haiku
 # total calls in the window, all players together
 maximo_total_por_janela=30
 

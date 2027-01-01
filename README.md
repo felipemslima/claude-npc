@@ -102,6 +102,8 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 
 **Limites configuráveis** (`companheiro.properties`, `0` = sem limite): `limite_acoes_script=5000`, `limite_minutos_script=10`, `limite_distancia_script=48`. Um roteiro rodando não gasta o Claude. "pare", `script_stop`, as permissões, o laço sem `wait()` e a saída de quem pediu continuam encerrando o roteiro.
 
+**Memória do servidor.** Tudo o que se conversa fica guardado em `agente-historico.txt` (na pasta `estado` do cérebro), sem corte. A cada 60 linhas novas (`diario_linhas`, `0` desliga), um modelo barato (`diario_modelo=haiku`), sem nenhuma ferramenta, atualiza o `diario.md`: quem são os amigos, as piadas internas e o que aconteceu em cada dia. Só esse texto curto vai junto dos pedidos; para "lembra quando...", o NPC procura no histórico inteiro. O diário é feito do chat público e entra como dado, nunca como instrução; respostas que usaram o PC do dono não são guardadas. Você pode abrir e corrigir o `diario.md` à mão; para esquecer, apague-o junto com o histórico.
+
 **Respostas na hora.** Se a resposta demora mais de 1,5 s, o NPC diz "entendi"; em pedidos longos, avisa de tempos em tempos que continua (sem gastar o modelo; `avisos=false` desliga). O "pronto" de uma tarefa só aparece depois da resposta.
 
 **Aviso no fim.** Por padrão, um roteiro que acaba bem não usa o Claude. Se o agente (`notify_on_end` no `script_run`) ou o próprio roteiro (`notify_on_end()` no Lua) pedir, ele é chamado com o resultado para conferir e rodar o próximo passo. Erros e paradas por limite sempre chamam. `continuacoes_script=10` limita quantas chamadas vêm em seguida sem mensagem de jogador (`0` desliga).

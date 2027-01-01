@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.24.0]
+
+O cérebro mudou; mod do servidor e mod de voz são os mesmos da 0.23.0.
+
+### Adicionado
+- Diário do servidor: amigos, piadas internas e acontecimentos, resumidos em segundo plano por um modelo barato (`diario_linhas`, `diario_modelo`).
+- Busca no histórico inteiro ("lembra quando...").
+
+### Mudado
+- O histórico do chat não é mais cortado em 300 linhas.
+- Respostas que usaram o PC do dono não ficam na memória pública.
+
 ## [0.23.0]
 
 Atualize os três jars juntos: mod do servidor, cérebro e mod de voz.

@@ -59,6 +59,19 @@ class CerebroTest {
         }
     }
 
+    @Test
+    void diarioVaiNoPedidoUmaVezSo(@TempDir Path pasta) throws Exception {
+        Files.createDirectories(pasta.resolve("estado"));
+        Files.writeString(pasta.resolve("estado/diario.md"), "Piadas internas: o Pedro e ima de creeper");
+        Cenario c = new Cenario(pasta);
+        c.chat("Ana", ANA, "claude o que voce acha disso?");
+        c.cerebro.aguardar();
+        c.chat("Ana", ANA, "claude e agora?");
+        c.cerebro.aguardar();
+        assertTrue(c.agentes.get(0).perguntas.get(0).contains("ima de creeper"));
+        assertTrue(c.agentes.get(0).perguntas.get(0).contains("server diary"));
+    }
+
     /** Agente falso "obediente ao atacante": chama a ferramenta que o teste mandar. */
     private static final class Agente implements Pensador {
         final List<String> perguntas = new ArrayList<>();

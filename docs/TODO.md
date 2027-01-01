@@ -51,7 +51,7 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 36. Modo sem trapaça, que bloqueia give e afins (P)
 
 ## Harness e memória (ideias aprovadas em 01/01)
-- [ ] 37. Memória do servidor: lembrar conversas, piadas, quem são os amigos e o que aconteceu, por semanas; notas sociais separadas das notas de trabalho, com resumo do histórico antigo em vez de descarte (M)
+- [x] 37. Memória do servidor: lembrar conversas, piadas, quem são os amigos e o que aconteceu, por semanas; notas sociais separadas das notas de trabalho, com resumo do histórico antigo em vez de descarte (M)
 - [ ] 38. Retorno rico das ferramentas: dizer o motivo da falha e o que dá para fazer (P/M)
 - [ ] 39. Skills de Minecraft: manuais curtos lidos só quando o assunto aparece (M)
 - [ ] 40. Scripts que funcionaram viram habilidades com nome e descrição (M)

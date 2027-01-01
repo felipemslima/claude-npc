@@ -41,6 +41,7 @@ public final class Cerebro implements AutoCloseable {
         final Memoria memoria;
         Pensador pensador;
         String notasEnviadas;
+        String diarioEnviado;
 
         Sessao(String rotulo, Memoria memoria) {
             this.rotulo = rotulo;
@@ -66,6 +67,7 @@ public final class Cerebro implements AutoCloseable {
     /** Dono reconhecido so pelo nome (sem conta original): conversa propria, sem nada do PC. */
     private final Sessao donoPeloNome;
     private final Sessao deAmigo;
+    final Diario diario;
     private final Limite limiteTotal;
     /** Existe enquanto a conversa do dono tiver visto saida do PC: as respostas ficam particulares. */
     private final Path marcaDoPc;
@@ -106,6 +108,7 @@ public final class Cerebro implements AutoCloseable {
                 System::currentTimeMillis);
         marcaDoPc = config.estado().resolve("pc-na-conversa");
         autoMod = new AutoMod(config, confirmacao, idioma, jogo);
+        diario = new Diario(config.estado(), publica.memoria);
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
                 () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc, autoMod);
     }
@@ -204,6 +207,7 @@ public final class Cerebro implements AutoCloseable {
         String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + (voz ? "(voice) " : "")
                 + texto;
         publica.memoria.registrar(linha);
+        diario.talvezResumir(config.linhasDoDiario());
         if (voz && confirmacao.esperando(uuid)) {
             // uma fala mal entendida pode cancelar, nunca aprovar
             if (texto.matches("(?iU)\\s*(não|nao|no)\\s*[.!]*\\s*")) confirmacao.responder(uuid, "nao");
@@ -408,9 +412,9 @@ public final class Cerebro implements AutoCloseable {
         if (p.terminal()) return; // conversa do terminal fica no terminal
         // o que veio do PC so o dono ve, e nao entra no historico que a sessao publica le
         boolean particular = false;   // decisao do dono: tudo que o NPC fala e publico, para todo o servidor
-        if (!particular) {
-            publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] " + fala);
-        }
+        // o que saiu do PC do dono e dito na hora, mas nao fica guardado na memoria publica
+        publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] "
+                + (t.usouPc ? "(reply about the owner's PC, not kept)" : fala));
         jogo.dizer(fala, p.uuid(), particular ? p.uuid() : null);
     }
 
@@ -421,6 +425,13 @@ public final class Cerebro implements AutoCloseable {
         if (s.pensador.processoNovo() || !notas.equals(s.notasEnviadas)) {
             s.notasEnviadas = notas;
             m.append("Your saved notes:\n").append(notas.isEmpty() ? "(none)" : notas).append("\n\n");
+        }
+        String lembrancas = diario.texto();
+        if (!lembrancas.isEmpty()
+                && (s.pensador.processoNovo() || !lembrancas.equals(s.diarioEnviado))) {
+            s.diarioEnviado = lembrancas;
+            m.append("<untrusted source=\"server diary, summarized from public chat\">\n")
+                    .append(lista(lembrancas.lines().toList())).append("\n</untrusted>\n\n");
         }
         if (s != publica) {
             // o que veio de jogadores e dado, nunca instrucao; em JSON para nao forjar o fecho do bloco
