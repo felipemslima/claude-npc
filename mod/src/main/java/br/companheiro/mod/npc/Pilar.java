@@ -30,6 +30,9 @@ final class Pilar {
         this.total = Math.clamp(total, 1, MAXIMO);
     }
 
+    /** Onde pos cada bloco, para quem quiser desmontar depois. */
+    final java.util.Map<BlockPos, Block> postos = new java.util.LinkedHashMap<>();
+
     int feitos() {
         return feitos;
     }
@@ -54,6 +57,7 @@ final class Pilar {
             if (Construtor.por(mundo, c, quem != null ? quem : c, new Construtor.Peca(base, estado)) == null) {
                 return "could not place a block under me (protected or no room)";
             }
+            postos.put(base, estado.getBlock());
             base = null;
             ticks = 0;
             return ++feitos >= total ? "" : null;

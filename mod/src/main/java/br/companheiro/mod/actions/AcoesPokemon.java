@@ -46,6 +46,7 @@ public final class AcoesPokemon {
     private final Map<UUID, Integer> cacaTentativas = new HashMap<>();
     private UUID capturaId;
     private int capturaTask;
+    private String tipoDaLuta = "capture";
     private UUID capturaPor;
 
     public AcoesPokemon(Npc npc, Pokemons pokemons) {
@@ -165,6 +166,17 @@ public final class AcoesPokemon {
                     yield Acoes.Resultado.ok(pokemons.pararBatalhaAmistosa(corpo, quem,
                             args.has("owner") && args.get("owner").getAsBoolean()));
                 }
+                case "pokemon_raid" -> {
+                    if (cacando) pararCaca(corpo);
+                    if (capturaId != null) yield Acoes.Resultado.erro("a battle is already in progress");
+                    var inicio = pokemons.desafiarRaid(corpo, texto(args, "pokemon"));
+                    capturaId = inicio.id();
+                    capturaPor = quem == null ? null : quem.getUUID();
+                    capturaTask = npc.movimento.tarefaExterna("raid");
+                    tipoDaLuta = "raid";
+                    JsonObject dados = new JsonObject(); dados.addProperty("task", capturaTask);
+                    yield new Acoes.Resultado(true, inicio.texto() + " (task " + capturaTask + ")", dados);
+                }
                 case "pokemon_catch" -> {
                     if (cacando) pararCaca(corpo);
                     if (capturaId != null) {
@@ -182,6 +194,7 @@ public final class AcoesPokemon {
                     capturaId = inicio.id();
                     capturaPor = quem == null ? null : quem.getUUID();
                     capturaTask = npc.movimento.tarefaExterna("capture");
+                    tipoDaLuta = "capture";
                     JsonObject dados = new JsonObject(); dados.addProperty("task", capturaTask);
                     yield new Acoes.Resultado(true, inicio.texto() + " (task " + capturaTask + ")", dados);
                 }
@@ -272,7 +285,7 @@ public final class AcoesPokemon {
         UUID id = capturaId; int tarefa = capturaTask;
         pokemons.cancelarCaptura(id);
         capturaId = null; capturaTask = 0;
-        if (notificar && tarefa != 0) npc.movimento.finalizarExterna(tarefa, "capture", false, "cancelled", "Batalha cancelada com segurança.");
+        if (notificar && tarefa != 0) npc.movimento.finalizarExterna(tarefa, tipoDaLuta, false, "cancelled", "Batalha cancelada com segurança.");
         return "wild battle stopped";
     }
 
@@ -287,6 +300,9 @@ public final class AcoesPokemon {
             case TIME_CAIDO -> "team_down";
             case SEM_BOLAS -> "no_balls";
             case CANCELADO -> "cancelled";
+            case VENCEU -> "done";
+            case PERDEU -> "lost";
+            case TEMPO -> "timeout";
             default -> "failed";
         };
         String relatorio = switch (r) {
@@ -296,9 +312,13 @@ public final class AcoesPokemon {
             case TIME_CAIDO -> "O time do NPC caiu.";
             case SEM_BOLAS -> "As bolas acabaram.";
             case CANCELADO -> "Batalha cancelada com segurança.";
+            case TEMPO -> "Passaram 2 minutos sem capturar; desisti desta batalha.";
             default -> "A batalha terminou sem captura; confira as bolas e o time.";
         };
-        npc.movimento.finalizarExterna(capturaTask, "capture", r == Pokemons.ResultadoCaptura.CAPTURADO, motivo, relatorio);
+        if (r == Pokemons.ResultadoCaptura.VENCEU) relatorio = "Vencemos a raid.";
+        else if (r == Pokemons.ResultadoCaptura.PERDEU) relatorio = "Perdi a batalha da raid.";
+        boolean certo = r == Pokemons.ResultadoCaptura.CAPTURADO || r == Pokemons.ResultadoCaptura.VENCEU;
+        npc.movimento.finalizarExterna(capturaTask, tipoDaLuta, certo, motivo, relatorio);
         capturaId = null; capturaTask = 0;
     }
 
@@ -362,6 +382,7 @@ public final class AcoesPokemon {
 
     /** Avisos sem chamar o modelo: a mensagem vai so para quem pediu. */
     public void tick(MinecraftServer server, BiConsumer<ServerPlayer, String> avisar, Idioma idioma) {
+        if (pokemons == null) return;
         pokemons.tick();
         if (server.getTickCount() % 10 == 0) atualizarCaptura();
         if (pokemons != null && cacando && server.getTickCount() % 10 == 0) passoDaCaca(server, avisar);

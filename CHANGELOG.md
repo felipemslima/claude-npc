@@ -4,30 +4,42 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versõ
 
 ## [0.30.0]
 
-Versão reservada à avaliação de compatibilidade com `cobblemonraiddens` 0.13.5. Não adiciona funcionalidade de raids; não é necessário instalar esta versão para usar o mod.
+Atualize o mod do servidor e o cérebro. Requer `cobblemonraiddens` (testado 0.13.5) para raids; sem ele nada muda.
 
-### Investigado
-- O `NpcJogador` pode interagir normalmente com o cristal; o host precisa aceitar a entrada pela interface.
-- Depois de admitido, o participante precisa enviar `RaidChallengePacket` para desafiar o chefe. Esse pacote é enviado pelo cliente do participante; como o NPC não tem cliente, o servidor não oferece uma API pública suportada para esse passo. Simular o pacote ou replicar sua validação seria frágil e foi descartado.
-- O item 51 continua sem implementação. A integração só será retomada se o mod de raids expuser um fluxo de servidor suportado.
+### Adicionado
+- `pokemon_raid`: depois de entrar numa raid (clicando no cristal, com o aceite do host), o NPC desafia o chefe com um Pokémon do time e luta em código local. Usa o mesmo tratamento de servidor do pacote do cliente, então as conferências do mod de raids continuam valendo.
+
+### QA
+- Num servidor de teste, o NPC abriu a própria raid, desafiou o chefe e lutou até o fim (perdeu). Entrar na raid de um jogador e vencer não foram testados.
 
 ## [0.29.0]
 
 Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e captura.
 
 ### Adicionado
-- `pokemon_catch` inicia uma tarefa cancelável que batalha contra um Pokémon selvagem existente e usa as bolas do NPC; o resultado informa captura, falta de bolas, time derrotado, alvo ausente ou tempo limite.
+- `pokemon_catch` inicia uma tarefa cancelável que batalha contra um Pokémon selvagem existente e usa as bolas do NPC; o resultado informa captura, fuga, desmaio, falta de bolas, time derrotado, alvo ausente ou tempo limite.
 - `pokemon_battle_stop` permite ao participante ou ao dono encerrar uma batalha amistosa do NPC.
 - Escolhas de golpe da captura executadas em código local, sem chamada ao modelo por turno.
 
 ### Corrigido
 - Capturas não reduzem artificialmente a vida do selvagem. O NPC tenta enfraquecer o alvo sem derrubá-lo antes de lançar bolas.
+- A batalha selvagem travava até o tempo limite quando o Pokémon do NPC desmaiava (a troca obrigatória nunca era respondida), quando o Cobblemon pedia outra escolha no mesmo turno e quando os dois Pokémon fracos ficavam se revezando sem lançar bola.
+- Golpes de status de duas palavras (como Tail Whip) agora são reconhecidos.
+- Sem o Cobblemon instalado, o tick dos Pokémon derrubava o servidor.
+- Passados 2 minutos sem capturar, a tarefa termina dizendo que desistiu.
 
 ### QA
-- Com Cobblemon 1.8.4, uma captura contra Eevee nível 5 terminou com sucesso e consumiu uma Ultra Ball. Contra Eevee nível 15, a tarefa expirou em 120 segundos sem lançar bola; o problema segue no TODO.
+- Num servidor de teste com Cobblemon 1.8.4, dois Eevee nível 5 contra um selvagem nível 15: nenhuma batalha expirou depois da correção; terminaram capturando ou com o time caído.
 
 ### Investigado
 - A batalha amistosa travada não foi reproduzida na QA sem um cliente selecionando golpes; a causa continua desconhecida. Foi adicionada uma ferramenta para encerrar com segurança uma batalha presa.
+
+## 0.28.1
+
+- O aviso de espera agora é "Pensando...".
+- Script que passa do prazo (`timeout_seconds`, 180 s por padrão) volta para o agente decidir.
+- Apoio temporário: ele sobe pondo blocos para alcançar um destino alto e desmonta depois.
+- Cortar um tronco de árvore natural derruba junto os de cima; árvores grandes (até 320 troncos).
 
 ## [0.28.0]
 

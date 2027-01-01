@@ -133,7 +133,40 @@ public final class Movimento {
         interrompidos.addLast(new Fim(tarefa, tipo, ok, motivo, detalhe));
     }
 
+    private static final double ALCANCE_DO_APOIO = 4;
+    private static final int PARADO_ANTES_DE_DESMONTAR = 200;
+    /** Blocos que ele pos para subir e ainda vai tirar. */
+    private final java.util.Map<BlockPos, net.minecraft.world.level.block.Block> andaime = new java.util.LinkedHashMap<>();
+    private net.minecraft.server.level.ServerLevel mundoDoAndaime;
+    private int parado;
+
+    /** Parado ha um tempo, tira o apoio que estiver ao alcance, de cima para baixo, e guarda o bloco. */
+    private void desmontar(NpcJogador corpo) {
+        if (corpo == null || andaime.isEmpty()) return;
+        if (mundoDoAndaime != corpo.serverLevel()) {
+            if (mundoDoAndaime != null) andaime.clear();
+            mundoDoAndaime = corpo.serverLevel();
+        }
+        if (++parado < PARADO_ANTES_DE_DESMONTAR || parado % 5 != 0) return;
+        var alto = andaime.keySet().stream()
+                .filter(p -> corpo.getEyePosition().distanceTo(p.getCenter()) <= 6)
+                .max(Comparator.comparingInt(BlockPos::getY)).orElse(null);
+        if (alto == null) return;
+        var bloco = andaime.remove(alto);
+        // trocaram o bloco: nao e mais dele
+        if (!mundoDoAndaime.getBlockState(alto).is(bloco)) return;
+        if (!mundoDoAndaime.removeBlock(alto, false)) return;
+        corpo.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+        if (!corpo.isCreative()) {
+            var volta = new net.minecraft.world.item.ItemStack(bloco);
+            Transferencia.guardar(corpo.getInventory(), 36, volta);
+            if (!volta.isEmpty()) corpo.drop(volta, false);
+        }
+    }
+
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
+        parado = 0;
+        if (andaime.isEmpty()) mundoDoAndaime = null;
         if (tipo != null) interrompidos.addLast(new Fim(tarefa, tipo, false, "cancelled"));
         pausa = 0;
         tipo = novoTipo;
@@ -193,6 +226,7 @@ public final class Movimento {
         Fim interrompido = interrompidos.pollFirst();
         if (interrompido != null) return interrompido;
         if (tipo == null) {
+            desmontar(corpoAtual.get());
             boiar(corpoAtual.get());
             return null;
         }
@@ -211,7 +245,9 @@ public final class Movimento {
         }
         if (escada != null) {
             soltar(corpo);
-            if (escada.tick(corpo) == null) return null;
+            String parou = escada.tick(corpo);
+            andaime.putAll(escada.postos);
+            if (parou == null) return null;
             escada = null; // subiu o que deu: tenta o caminho de novo
             rota = null;
             marca = null;
@@ -319,9 +355,10 @@ public final class Movimento {
                     soltar(corpo);
                     return null;
                 }
-                // debaixo da terra, com o destino acima: sobe pondo blocos antes de desistir
+                // destino acima, debaixo da terra ou bem perto: sobe num apoio temporario antes de desistir
                 if (!subiu && tipo.equals("go_to") && ponto.y - corpo.getY() >= 2 && !corpo.isInWater()
-                        && !corpo.serverLevel().canSeeSky(corpo.blockPosition())) {
+                        && (horizontal <= ALCANCE_DO_APOIO
+                                || !corpo.serverLevel().canSeeSky(corpo.blockPosition()))) {
                     subiu = true;
                     escada = new Pilar(null, Math.min(32, (int) Math.ceil(ponto.y - corpo.getY())));
                     return null;

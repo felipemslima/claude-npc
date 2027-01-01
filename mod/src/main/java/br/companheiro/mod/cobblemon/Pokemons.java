@@ -19,7 +19,7 @@ import java.util.UUID;
  * carregada quando o mod esta instalado, entao o companheiro roda sem ele.
  */
 public interface Pokemons {
-    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, FALHA }
+    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, TEMPO, VENCEU, PERDEU, FALHA }
     record CapturaIniciada(UUID id, String texto) {}
     /** Um Pokemon no mundo. dono: nome do treinador, "" se e selvagem. raro: etiqueta ou "". */
     record Visto(Entity entidade, String especie, int nivel, boolean shiny, String dono, String raro) {
@@ -47,6 +47,10 @@ public interface Pokemons {
     /** Inicia batalha selvagem cancelável e gasta apenas bolas que o NPC realmente possui. */
     default CapturaIniciada iniciarCaptura(NpcJogador npc, Visto alvo, boolean raros) {
         throw new IllegalStateException("wild battles are unavailable");
+    }
+    /** Desafia o chefe de uma raid em que o NPC ja foi aceito (cobblemonraiddens); o resultado sai por resultadoCaptura. */
+    default CapturaIniciada desafiarRaid(NpcJogador npc, String qual) {
+        throw new IllegalStateException("raids are unavailable");
     }
     default ResultadoCaptura resultadoCaptura(UUID id) { return ResultadoCaptura.FALHA; }
     default void cancelarCaptura(UUID id) {}

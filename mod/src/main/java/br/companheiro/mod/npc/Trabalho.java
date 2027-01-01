@@ -53,7 +53,7 @@ import java.util.regex.Pattern;
  */
 public final class Trabalho {
     private static final int RAIO = 16;
-    private static final int TRONCOS_MAXIMOS = 64;
+    private static final int TRONCOS_MAXIMOS = 320;
     private static final int COLETA_MAXIMA = 64;
     private static final int DURACAO_MAXIMA = 20 * 120;
 
@@ -229,7 +229,20 @@ public final class Trabalho {
                         + perto + ")" + SOBRE_A_PROTECAO);
             }
         }
-        passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
+        Set<BlockPos> daArvore = !foiOProprioRoteiro && estado.is(BlockTags.LOGS) ? arvore(mundo, p) : null;
+        if (daArvore == null) {
+            passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
+        } else {
+            // arvore natural: o que esta acima vem junto, senao sobra um pedaco flutuando que ninguem alcanca.
+            // Para os altos basta chegar embaixo; o que encosta numa construcao fica.
+            BlockPos pe = new BlockPos(p.getX(), Math.min(p.getY(), corpo.blockPosition().getY() + 1), p.getZ());
+            passos.add(seContinuar(p, estado.getBlock(), quebrar(pe, p, true)));
+            daArvore.stream()
+                    .filter(v -> v.getY() >= p.getY() && !v.equals(p) && mundo.getBlockState(v).is(estado.getBlock())
+                            && construcaoPerto(mundo, v) == null)
+                    .sorted(Comparator.comparingInt(BlockPos::getY))
+                    .forEach(v -> passos.add(seContinuar(v, estado.getBlock(), quebrar(pe, v, true))));
+        }
         passos.add(recolher());
         return comecar(corpo);
     }
