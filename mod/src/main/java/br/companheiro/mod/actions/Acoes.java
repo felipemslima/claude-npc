@@ -722,6 +722,7 @@ public final class Acoes {
             npc.roteiro.limitar(args.has("max_actions") ? args.get("max_actions").getAsInt() : -1,
                     args.has("max_minutes") ? args.get("max_minutes").getAsInt() : -1,
                     args.has("max_distance") ? args.get("max_distance").getAsInt() : -1);
+            npc.roteiro.pedirAviso(args.has("notify_on_end") && args.get("notify_on_end").getAsBoolean());
             int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
                     args.has("args") ? args.get("args").getAsString() : "",
                     args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);
@@ -824,7 +825,7 @@ public final class Acoes {
                     case "tree" -> npc.trabalho.cortarArvore(corpo, quem, para);
                     case "looking" -> npc.trabalho.quebrarOlhado(corpo, quem, para);
                     case "items" -> npc.trabalho.recolherItens(corpo);
-                    default -> npc.trabalho.coletar(corpo, que, quantos, para);
+                    default -> npc.trabalho.coletar(corpo, quem, que, quantos, para);
                 };
                 if (args.has("store") && args.get("store").getAsBoolean()) {
                     try {

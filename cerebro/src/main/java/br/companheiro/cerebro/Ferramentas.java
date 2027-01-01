@@ -251,8 +251,11 @@ public final class Ferramentas implements AutoCloseable {
                 + "either code (a new one) or name (a saved one); args: a string the script reads as arg. Waits a few "
                 + "seconds and returns the result or the error, so you can fix it. Limits set by the owner: "
                 + limite(config.acoesPorRoteiro(), "world actions") + ", " + limite(config.minutosPorRoteiro(), "minutes")
-                + ", " + limite(config.distanciaDoRoteiro(), "blocks from where it starts") + ".",
-                "name:string? code:string? args:string?", Capacidade.MOVER, this::rodarRoteiro));
+                + ", " + limite(config.distanciaDoRoteiro(), "blocks from where it starts") + ". Set "
+                + "notify_on_end only if you must check the result or run a next step when it ends: that costs "
+                + "a model call. Errors and limits always call you.",
+                "name:string? code:string? args:string? notify_on_end:boolean?", Capacidade.MOVER,
+                this::rodarRoteiro));
         f.add(criar("script_status", "Whether a script is running, how the last one ended, its error and output.",
                 "", Capacidade.CONVERSAR, this::estadoDoRoteiro));
         f.add(criar("script_stop", "Cancel the script that is running now (what it already did stays done).", "",
@@ -367,6 +370,7 @@ public final class Ferramentas implements AutoCloseable {
         args.addProperty("max_actions", config.acoesPorRoteiro());
         args.addProperty("max_minutes", config.minutosPorRoteiro());
         args.addProperty("max_distance", config.distanciaDoRoteiro());
+        if (a.has("notify_on_end")) args.addProperty("notify_on_end", a.get("notify_on_end").getAsBoolean());
         tarefas.conferir(p);
         // o roteiro de outra pessoa roda com as SUAS permissoes: quem pode construir confirma antes
         if (salvo && !r.autorId().equalsIgnoreCase(autorId(p))) {
@@ -395,7 +399,8 @@ public final class Ferramentas implements AutoCloseable {
             rodando = estado.startsWith("running");
             if (!rodando) tarefas.parou();   // o resultado ja vai nesta resposta: nada de aviso depois
             return naoConfiavel(estado) + (rodando
-                    ? "\nStill running: you will be called when it ends; do not poll it." : "");
+                    ? "\nStill running; do not poll it. You are only called when it ends if you asked for that "
+                    + "(notify_on_end), or if it fails." : "");
         } finally {
             pararDeEsperar(rodando);
         }

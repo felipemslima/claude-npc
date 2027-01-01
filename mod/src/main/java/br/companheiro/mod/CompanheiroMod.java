@@ -262,6 +262,7 @@ public final class CompanheiroMod implements ModInitializer {
         // o cerebro chama o agente com o resultado, menos se mandaram parar ou quem pediu saiu
         if (fim.tipo().equals("script") && !fim.motivo().equals("cancelled") && npc.roteiro.relatorio() != null) {
             m.addProperty("report", npc.roteiro.relatorio());
+            m.addProperty("notify", npc.roteiro.avisarNoFim());
         }
         ponte.enviar(m);
     }

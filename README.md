@@ -96,7 +96,17 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 
 **Biblioteca.** Cada roteiro salvo é um arquivo `.lua` na pasta `roteiros` ao lado do `companheiro.properties`. O arquivo é lido a cada uso: criar ou editar vale na hora, sem reiniciar nada. `quem_cria_roteiros=dono|amigos|todos` (padrão `amigos`) define quem salva. Trocar ou apagar um roteiro só o autor ou o dono, e sempre confirmando com "sim". Quem roda o roteiro de outra pessoa e tem permissão de construir confirma antes com "sim"; os demais só recebem o aviso de quem é. Com `online-mode=false`, ninguém salva pelo chat (o nome não prova quem é), a não ser com `admin_sem_conta_original=true`.
 
-**Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem `gsub` (`find` e `match` existem, com teto de custo). Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções sem pausa, 256 MB alocados, textos de até 16 mil caracteres, 5000 ações no mundo (`limite_acoes_script`), 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
+**Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem `gsub` (`find` e `match` existem, com teto de custo). Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções sem pausa, 32 MB guardados, textos de até 16 mil caracteres, 5000 ações no mundo, 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
+
+**Limites configuráveis** (`companheiro.properties`, `0` = sem limite): `limite_acoes_script=5000`, `limite_minutos_script=10`, `limite_distancia_script=48`. Um roteiro rodando não gasta o Claude. "pare", `script_stop`, as permissões, o laço sem `wait()` e a saída de quem pediu continuam encerrando o roteiro.
+
+**Aviso no fim.** Por padrão, um roteiro que acaba bem não usa o Claude. Se o agente (`notify_on_end` no `script_run`) ou o próprio roteiro (`notify_on_end()` no Lua) pedir, ele é chamado com o resultado para conferir e rodar o próximo passo. Erros e paradas por limite sempre chamam. `continuacoes_script=10` limita quantas chamadas vêm em seguida sem mensagem de jogador (`0` desliga).
+
+**Mina em escada.** `docs/exemplos/mina_escada.lua` desce em caracol até a altura pedida (padrão -58). Copie para a pasta `roteiros`, dê ao NPC uma picareta se ele estiver em sobrevivência, leve-o à entrada e peça para rodar `mina_escada`. Precisa dos limites folgados ou em 0. Água e lava que já estão correndo são evitadas, mas não há garantia contra tudo: em sobrevivência, fique de olho.
+
+## Quebrar blocos
+
+Por padrão o NPC só quebra blocos naturais longe de construções (3 ou mais blocos construídos encostados), plantas, tochas e o que o próprio roteiro colocou. Para minerar e trabalhar ao lado de construções, o dono pode pôr `proteger_construcoes=false` em `config/companheiro/config.properties` e reiniciar o servidor. Aí o NPC quebra o que quem pediu poderia quebrar; um roteiro com erro pode estragar construções, então faça backup. Terrenos protegidos continuam valendo, e blocos com inventário ou dados (baú com itens, fornalha em uso, mochila, armazenamento de mods) não são quebrados.
 
 | Chamada | O que faz |
 |---|---|
@@ -210,7 +220,7 @@ Cada pedido que chama o NPC vira uma rodada do Claude Code, que pode fazer vári
 
 ## Configuração
 
-- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`.
+- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`.
 - `companheiro.properties` (cérebro): comentado no próprio arquivo de exemplo.
 - Reinício pelo jogo precisa de `iniciar_servidor=` apontando para o script que liga o servidor.
 

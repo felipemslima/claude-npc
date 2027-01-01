@@ -233,6 +233,8 @@ public final class Movimento {
         }
 
         Vec3 proximo = proximoPonto(corpo);
+        // tolerancia apertada (degrau): a rota acaba antes de entrar no bloco, entao segue direto ate ele
+        if (proximo == null && parada < 0.45 && horizontal < 1 && Math.abs(ponto.y - corpo.getY()) <= 2) proximo = ponto;
         if (proximo == null) {
             soltar(corpo); // sem rota: espera a proxima tentativa
             return null;

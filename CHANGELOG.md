@@ -2,6 +2,27 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.20.0]
+
+Roteiros sem teto quando o dono quiser, aviso quando terminam e proteção de construção opcional.
+
+### Adicionado
+- `limite_minutos_script` e `limite_distancia_script`, ao lado de `limite_acoes_script`; `0` = sem limite. Os padrões continuam 5000 ações, 10 minutos e 48 blocos. Com ações sem limite, somem também os tetos de consultas e de falas por roteiro (o intervalo entre falas continua).
+- Um roteiro marcado para avisar (`notify_on_end` no `script_run` ou `notify_on_end()` no Lua) chama o agente quando acaba, para conferir e seguir; sem a marca, o fim com sucesso não usa o Claude. Erros e paradas por limite sempre chamam. Cada chamada usa o Claude: no máximo `continuacoes_script=10` seguidas sem mensagem de jogador (`0` = nunca), dentro do limite total de chamadas. "pare" e `script_stop` não geram aviso e quebram a corrente. Essas vezes não têm acesso ao PC.
+- `proteger_construcoes` no `config.properties` do mod (padrão `true`). Com `false`, o NPC quebra o que quem pediu poderia quebrar; terrenos protegidos e blocos que guardam itens continuam respeitados.
+- `docs/exemplos/mina_escada.lua`: escada de mina em caracol que desvia de água e lava e recolhe minérios.
+
+### Mudado
+- Uma ação que dá certo na hora também recomeça o orçamento de instruções.
+- O teto de memória conta o que o roteiro mantém guardado (32 MB), não tudo o que já alocou.
+- Com a proteção ligada: tochas e lanternas não contam como construção, são precisos 3 blocos construídos encostados (antes 1), troncos de árvore de verdade e tochas podem ser minerados, e o erro diz qual bloco e onde.
+- Mais blocos de caverna e subsolo contam como naturais (calcita, basalto, arenito, musgo e outros).
+
+### Corrigido
+- A coleta pedida no chat (`gather`) agora também respeita a proteção de terreno de quem pediu.
+- `move` de um roteiro para um bloco livre só termina com o NPC dentro dele (antes parava até 0,8 bloco antes, o que impedia descer degraus).
+- Neve rala e plantas não exigem mais ferramenta para o NPC quebrar em sobrevivência.
+
 ## [0.19.0]
 
 Roteiros mais longos.

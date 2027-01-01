@@ -42,6 +42,7 @@ public final class Npc {
 
     public Npc(Arquivos arquivos) {
         this.nome = arquivos.nome;
+        trabalho.protegerConstrucoes = arquivos.protegerConstrucoes;
         this.arquivos = arquivos;
         this.lugares = new Lugares(arquivos.pasta().resolve("lugares.json"));
         roteiro.usarLugares(lugares);

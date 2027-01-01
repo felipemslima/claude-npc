@@ -73,13 +73,18 @@ local function degrau(x, y, z, d)
   end
   if vazio(block(nx, ny - 1, nz)) or fluido(nx, ny - 1, nz) then
     -- caverna embaixo: poe um piso para nao cair
-    local ok, motivo = place(nx, ny - 1, nz, "cobblestone")
+    local ok, motivo
+    for _, bloco in ipairs({"cobblestone", "cobbled_deepslate", "dirt", "tuff", "andesite", "diorite", "granite"}) do
+      ok, motivo = place(nx, ny - 1, nz, bloco)
+      if ok then break end
+    end
     if not ok then
       erro = "nao consegui por o piso: " .. tostring(motivo)
       return false
     end
   end
-  local ok = move(nx, ny, nz)
+  move(nx, ny, nz)
+  wait(0.5) -- assentar no degrau
   local px, py, pz = pos()
   if px ~= nx or py ~= ny or pz ~= nz then
     erro = "nao consegui descer o degrau"

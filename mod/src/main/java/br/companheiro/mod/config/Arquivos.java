@@ -40,6 +40,9 @@ public final class Arquivos {
             modo=criativo
             # auto, pt_br or en_us
             idioma=auto
+            # true: the NPC only breaks natural blocks away from buildings (and plants); false: whatever the
+            # player who asked could break. Claims and blocks with items inside are always respected.
+            proteger_construcoes=true
             """;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Path pasta = FabricLoader.getInstance().getConfigDir().resolve("companheiro");
@@ -50,6 +53,7 @@ public final class Arquivos {
     public final GameType modo;
     public final String idioma;
     public final String token;
+    public final boolean protegerConstrucoes;
     public final Estado estado;
 
     public Path pasta() {
@@ -78,6 +82,7 @@ public final class Arquivos {
             modo = p.getProperty("modo", "criativo").strip().equalsIgnoreCase("sobrevivencia")
                     ? GameType.SURVIVAL : GameType.CREATIVE;
             idioma = p.getProperty("idioma", "auto");
+            protegerConstrucoes = !p.getProperty("proteger_construcoes", "true").strip().equalsIgnoreCase("false");
             token = lerOuCriarToken();
             estado = lerEstado();
         } catch (IOException e) {

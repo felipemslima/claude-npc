@@ -23,7 +23,10 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.entity.BannerBlockEntity;
+import net.minecraft.world.level.block.entity.BedBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -56,6 +59,19 @@ public final class Trabalho {
     private static final Pattern DE_CONSTRUCAO = Pattern.compile(
             ".*(planks|glass|door|stairs|slab|fence|wall|wool|carpet|bricks|torch|lantern|chest|barrel|rail|_bed|stripped|"
                     + "sign|ladder|furnace|crafting_table|concrete|terracotta|polished|smooth(?!_basalt)|chiseled|cut_).*");
+    /** Luz solta (mina, caverna) nao diz que ha uma construcao. */
+    private static final Pattern LUZ_SOLTA = Pattern.compile("(.*_)?(torch|lantern)");
+    /** Quantos blocos construidos encostados fazem uma construcao. */
+    private static final int BLOCOS_DE_CONSTRUCAO = 3;
+
+    static boolean contaComoConstrucao(String id) {
+        return DE_CONSTRUCAO.matcher(id).matches() && !LUZ_SOLTA.matcher(id).matches();
+    }
+
+    /** Falso quando o dono desligou proteger_construcoes no config do mod. */
+    public boolean protegerConstrucoes = true;
+    /** Quem pediu a coleta: as protecoes de terreno valem para ele tambem. */
+    private ServerPlayer pedinte;
     private static final Set<String> NATURAIS = Set.of("dirt", "grass_block", "coarse_dirt", "sand", "red_sand",
             "gravel", "clay", "stone", "andesite", "diorite", "granite", "deepslate", "tuff", "snow_block",
             "netherrack", "end_stone", "calcite", "smooth_basalt", "basalt", "blackstone", "dripstone_block",
@@ -107,6 +123,7 @@ public final class Trabalho {
         falha = null;
         detalhe = null;
         resultado = null;
+        pedinte = null;
     }
 
     /** O que ja tinha no inventario antes: so o que entrar depois e entregue. */
@@ -122,6 +139,7 @@ public final class Trabalho {
     /** Corta a arvore que a pessoa olha, ou a mais proxima. entregarA pode ser null. */
     public int cortarArvore(NpcJogador corpo, ServerPlayer quem, UUID entregarA) {
         novo();
+        pedinte = quem;
         ServerLevel mundo = corpo.serverLevel();
         BlockPos olhado = olhado(quem);
         Set<BlockPos> arvore = olhado != null ? arvore(mundo, olhado) : null;
@@ -146,6 +164,7 @@ public final class Trabalho {
         novo();
         BlockPos p = olhado(quem);
         if (p == null) throw new IllegalStateException("you are not looking at a block within reach");
+        pedinte = quem;
         ServerLevel mundo = corpo.serverLevel();
         BlockState estado = mundo.getBlockState(p);
         conferirQuebravel(mundo, p, estado);
@@ -164,9 +183,19 @@ public final class Trabalho {
         conferirQuebravel(mundo, p, estado);
         String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
         boolean planta = estado.canBeReplaced() || estado.is(BlockTags.CROPS);
-        boolean natural = (NATURAIS.contains(id) || id.endsWith("_ore")) && !encostaEmConstrucao(mundo, p);
-        if (!foiOProprioRoteiro && !planta && !natural) {
-            throw new IllegalStateException("I only break natural blocks away from buildings, and plants");
+        if (protegerConstrucoes && !foiOProprioRoteiro && !planta) {
+            boolean luz = LUZ_SOLTA.matcher(id).matches();
+            boolean natural = luz || NATURAIS.contains(id) || id.endsWith("_ore")
+                    || (estado.is(BlockTags.LOGS) && arvore(mundo, p) != null);
+            if (!natural) {
+                throw new IllegalStateException("protected: " + descrever(mundo, p) + " is not a natural block"
+                        + SOBRE_A_PROTECAO);
+            }
+            String perto = construcaoPerto(mundo, p);
+            if (perto != null) {
+                throw new IllegalStateException("protected: " + descrever(mundo, p) + " touches a building ("
+                        + perto + ")" + SOBRE_A_PROTECAO);
+            }
         }
         passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
         passos.add(recolher(p));
@@ -189,10 +218,11 @@ public final class Trabalho {
     }
 
     /** Junta "quantos" blocos naturais de um tipo. */
-    public int coletar(NpcJogador corpo, String nome, int quantos, UUID entregarA) {
+    public int coletar(NpcJogador corpo, ServerPlayer quem, String nome, int quantos, UUID entregarA) {
         novo();
+        pedinte = quem;
         String id = nome.replace("minecraft:", "");
-        if (!NATURAIS.contains(id) && !id.endsWith("_ore")) {
+        if (protegerConstrucoes && !NATURAIS.contains(id) && !id.endsWith("_ore")) {
             throw new IllegalArgumentException("I only collect natural blocks (dirt, sand, gravel, stone, ores...). "
                     + "For wood use what=tree");
         }
@@ -204,7 +234,7 @@ public final class Trabalho {
                 .filter(p -> BuiltInRegistries.BLOCK.getKey(mundo.getBlockState(p).getBlock()).getPath().equals(id))
                 // exposto ao ar, sem estar em cima dele mesmo, e longe de construcao
                 .filter(p -> mundo.getBlockState(p.above()).canBeReplaced() && !p.equals(centro.below())
-                        && !encostaEmConstrucao(mundo, p))
+                        && !(protegerConstrucoes && construcaoPerto(mundo, p) != null))
                 .sorted(Comparator.comparingDouble(p -> p.distSqr(centro))).limit(n).toList();
         if (achados.isEmpty()) throw new IllegalStateException("no " + id + " found nearby");
         for (BlockPos p : achados) {
@@ -638,12 +668,15 @@ public final class Trabalho {
                 BlockState estado = mundo.getBlockState(alvo);
                 if (estado.isAir() || (tronco && !estado.is(BlockTags.LOGS))) return true;
                 conferirQuebravel(mundo, alvo, estado);
-                if (!corpo.isCreative() && estado.requiresCorrectToolForDrops()
+                if (!corpo.isCreative() && estado.requiresCorrectToolForDrops() && !estado.canBeReplaced()
                         && !corpo.getMainHandItem().isCorrectToolForDrops(estado) && !pegarFerramenta(corpo, estado)) {
-                    throw new IllegalStateException("I have no tool that can collect this block");
+                    throw new IllegalStateException("I have no tool that can collect " + descrever(mundo, alvo));
                 }
                 BlockEntity entidade = mundo.getBlockEntity(alvo);
-                // respeita protecao do spawn e mods de terreno
+                // respeita protecao do spawn e mods de terreno, do NPC e de quem pediu
+                if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, alvo)) {
+                    throw new IllegalStateException("this block is protected");
+                }
                 if (!mundo.mayInteract(corpo, alvo) || !PlayerBlockBreakEvents.BEFORE.invoker()
                         .beforeBlockBreak(mundo, corpo, alvo, estado, entidade)) {
                     throw new IllegalStateException("this block is protected");
@@ -837,13 +870,41 @@ public final class Trabalho {
 
     /* ---------- regras ---------- */
 
-    private static void conferirQuebravel(ServerLevel mundo, BlockPos p, BlockState estado) {
+    private static final String SOBRE_A_PROTECAO = "; the server owner can turn this off with "
+            + "proteger_construcoes=false";
+
+    private void conferirQuebravel(ServerLevel mundo, BlockPos p, BlockState estado) {
         if (estado.getDestroySpeed(mundo, p) < 0 || !estado.getFluidState().isEmpty()) {
             throw new IllegalStateException("that block cannot be broken");
         }
-        if (mundo.getBlockEntity(p) != null) {
-            throw new IllegalStateException("I do not break chests or other blocks that keep things inside");
+        BlockEntity dentro = mundo.getBlockEntity(p);
+        // sem a protecao, o que comprovadamente nao guarda nada tambem sai; na duvida (mods), fica
+        boolean vazio = dentro instanceof Container c && c.isEmpty() || dentro instanceof SignBlockEntity
+                || dentro instanceof BedBlockEntity || dentro instanceof BannerBlockEntity;
+        if (dentro != null && (protegerConstrucoes || !vazio)) {
+            throw new IllegalStateException("I do not break " + descrever(mundo, p)
+                    + ": chests and other blocks that keep things inside stay");
         }
+    }
+
+    private static String nomeDe(BlockState estado) {
+        return BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
+    }
+
+    private static String descrever(ServerLevel mundo, BlockPos p) {
+        return nomeDe(mundo.getBlockState(p)) + " at " + p.getX() + " " + p.getY() + " " + p.getZ();
+    }
+
+    /** Um dos blocos construidos em volta, se forem tantos que parece construcao; senao null. */
+    private static String construcaoPerto(ServerLevel mundo, BlockPos p) {
+        BlockPos primeiro = null;
+        int n = 0;
+        for (BlockPos v : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) {
+            if (v.equals(p) || !contaComoConstrucao(nomeDe(mundo.getBlockState(v)))) continue;
+            if (primeiro == null) primeiro = v.immutable();
+            n++;
+        }
+        return n < BLOCOS_DE_CONSTRUCAO ? null : descrever(mundo, primeiro) + ", " + n + " built blocks around";
     }
 
     private static boolean encostaEmConstrucao(ServerLevel mundo, BlockPos p) {
@@ -853,7 +914,7 @@ public final class Trabalho {
     }
 
     /** Os troncos ligados a este, se for uma arvore (tem folhas naturais); senao null. */
-    private static Set<BlockPos> arvore(ServerLevel mundo, BlockPos inicio) {
+    private Set<BlockPos> arvore(ServerLevel mundo, BlockPos inicio) {
         if (!mundo.getBlockState(inicio).is(BlockTags.LOGS)) return null;
         Set<BlockPos> troncos = new HashSet<>();
         Deque<BlockPos> fila = new ArrayDeque<>(List.of(inicio));
@@ -867,7 +928,8 @@ public final class Trabalho {
                 else if (e.getBlock() instanceof LeavesBlock && !e.getValue(LeavesBlock.PERSISTENT)) folhas = true;
             }
         }
-        return folhas && troncos.stream().noneMatch(p -> encostaEmConstrucao(mundo, p)) ? troncos : null;
+        return folhas && (!protegerConstrucoes
+                || troncos.stream().noneMatch(p -> construcaoPerto(mundo, p) != null)) ? troncos : null;
     }
 
     private static BlockPos olhado(ServerPlayer quem) {

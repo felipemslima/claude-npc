@@ -112,14 +112,20 @@ public final class Cerebro implements AutoCloseable {
         if (m.has("kind") && m.get("kind").getAsString().equals("script")) {
             if (p == null || motivo.equals("cancelled")) return;
             String relato = m.has("report") ? m.get("report").getAsString() : null;
+            // so chama o agente (que custa) se pediram aviso antes, ou se o roteiro falhou ou bateu num limite
+            boolean chamar = relato != null && (!sucesso || m.has("notify") && m.get("notify").getAsBoolean());
+            Runnable avisoDoFim = chamar ? () -> fimDeRoteiro(p, relato, sucesso)
+                    : () -> dizerFim(p, sucesso ? "task.done" : "task.script_error");
             // se o agente ainda esta esperando por este roteiro, ele decide se o resultado ja chegou
-            if (relato != null && !ferramentas.adiarFim(() -> fimDeRoteiro(p, relato, sucesso))) {
-                fimDeRoteiro(p, relato, sucesso);
-            }
+            if (!ferramentas.adiarFim(avisoDoFim)) avisoDoFim.run();
             return;
         }
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
-        String texto = idioma.t("task." + motivo, p.nome());
+        dizerFim(p, "task." + motivo);
+    }
+
+    private void dizerFim(Pedido p, String chave) {
+        String texto = idioma.t(chave, p.nome());
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
     }
@@ -132,10 +138,8 @@ public final class Cerebro implements AutoCloseable {
         if (p.geracao() != geracao.get()) return;   // "pare" depois do pedido
         boolean acabouOTeto = continuacoes >= config.continuacoesPorPedido();
         if (acabouOTeto || !limiteTotal.permitir("todos")) {
-            String texto = idioma.t(acabouOTeto && config.continuacoesPorPedido() > 0 ? "script.cap"
-                    : sucesso ? "task.done" : "task.script_error", p.nome());
-            System.out.println(texto);
-            if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
+            dizerFim(p, acabouOTeto && config.continuacoesPorPedido() > 0 ? "script.cap"
+                    : sucesso ? "task.done" : "task.script_error");
             return;
         }
         continuacoes++;

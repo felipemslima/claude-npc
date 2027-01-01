@@ -87,6 +87,17 @@ public final class Executor {
     }
 
     /** Como o ultimo roteiro acabou, para avisar o agente; null se nao ha a quem contar. */
+    /** Marcado no script_run ou pelo proprio roteiro: o agente e chamado quando ele acaba bem. */
+    public boolean avisarNoFim() {
+        return avisarNoFim;
+    }
+
+    public void pedirAviso(boolean sim) {
+        avisarNoFim = sim;
+    }
+
+    private boolean avisarNoFim;
+
     public String relatorio() {
         return semQuemPediu ? null : estado();
     }
@@ -339,6 +350,10 @@ public final class Executor {
                 if (saida.length() < SAIDA_MAXIMA) saida.append('\n');
                 return r();
             }
+            case "notify_on_end" -> {
+                avisarNoFim = true;
+                return r();
+            }
             case "wait" -> {
                 double s = a.isEmpty() || !(a.get(0) instanceof Double d) || !Double.isFinite(d) ? 1
                         : Math.clamp(d, 0.05, 60);
@@ -435,7 +450,9 @@ public final class Executor {
             case "move" -> {
                 exigir("move");
                 BlockPos p = bloco(a);
-                andar(Vec3.atBottomCenterOf(p), 0.8, c -> r(true));
+                // destino livre: entra no bloco (senao, num degrau, "chegava" ainda no de cima)
+                boolean livre = mundo.getBlockState(p).getCollisionShape(mundo, p).isEmpty();
+                andar(Vec3.atBottomCenterOf(p), livre ? 0.19 : 0.8, c -> r(true));
                 return r();
             }
             case "say" -> {
@@ -490,7 +507,7 @@ public final class Executor {
                 contarAcao();
                 String o = texto(a, 0);
                 trabalhar(o.equals("tree") ? trabalho.cortarArvore(corpo, pedinte, null)
-                        : trabalho.coletar(corpo, o, a.size() > 1 ? inteiro(a, 1) : 1, null));
+                        : trabalho.coletar(corpo, pedinte, o, a.size() > 1 ? inteiro(a, 1) : 1, null));
                 return r();
             }
             case "deliver" -> {
