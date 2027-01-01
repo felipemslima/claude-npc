@@ -121,7 +121,7 @@ public final class Acoes {
             case "script_list" -> scriptsAtivos(server, args);
             case "script_stop" -> pararRoteiro(server, args);
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
-                    "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
+                    "pokemon_recall", "pokemon_battle", "pokemon_battle_stop", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
                     "pot_load", "pokedex" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);

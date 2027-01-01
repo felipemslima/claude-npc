@@ -125,6 +125,14 @@ public final class Movimento {
         return ++numero;
     }
 
+    /** Tarefa assíncrona que não usa movimento (ex.: batalha Cobblemon). */
+    public int tarefaExterna(String tipo) { return novoNumero(); }
+
+    /** Publica o fim de uma tarefa assíncrona pela mesma fila usada por movimento e trabalho. */
+    public void finalizarExterna(int tarefa, String tipo, boolean ok, String motivo, String detalhe) {
+        interrompidos.addLast(new Fim(tarefa, tipo, ok, motivo, detalhe));
+    }
+
     private static final double ALCANCE_DO_APOIO = 4;
     private static final int PARADO_ANTES_DE_DESMONTAR = 200;
     /** Blocos que ele pos para subir e ainda vai tirar. */

@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -19,10 +20,21 @@ final class AtorDoNpc extends TrainerBattleActor implements EntityBackedBattleAc
     private final ServerPlayer corpo;
     private final Vec3 inicio;
 
+    /** Actor usado em captura: a IA toma decisões sem depender de cliente ou de chamadas ao modelo. */
+    AtorDoNpc(ServerPlayer corpo, List<BattlePokemon> equipe) {
+        this(corpo, equipe, new IADeCaptura());
+    }
+
     AtorDoNpc(ServerPlayer corpo, List<BattlePokemon> equipe, BattleAI ia) {
-        super(corpo.getGameProfile().getName(), UUID.randomUUID(), equipe, ia);
+        super(corpo.getGameProfile().getName(), corpo.getUUID(), equipe, ia);
         this.corpo = corpo;
         this.inicio = corpo.position();
+    }
+
+    /** O Cobblemon indexa os participantes pelo UUID do ator, mesmo para um ServerPlayer sem cliente. */
+    @Override
+    public Set<UUID> getPlayerUUIDs() {
+        return Set.of(corpo.getUUID());
     }
 
     /** Como numa batalha entre jogadores: vencer um "NPC" paga dinheiro em modpacks, e isso viraria fonte sem fim. */
