@@ -594,7 +594,8 @@ public final class Ferramentas implements AutoCloseable {
 
     private boolean confirmar(Pedido p, String mensagem) {
         // decisao do dono: o dono (no jogo, online, ou no terminal) manda e o NPC faz, sem pedir "sim"
-        // por voz nem o dono escapa: a fala pode ter sido mal entendida
+        // por voz a fala pode ter sido mal entendida, entao o padrao e confirmar; confirmar_dono=false dispensa
+        if (!config.confirmarDono() && p.papel() == Pedido.Papel.DONO) return true;
         if (p.terminal() || (!p.voz() && p.online() && p.papel() == Pedido.Papel.DONO)) return true;
         String pergunta = p.voz() ? mensagem + " " + idioma.t("voice.type_it") : mensagem;
         boolean sim = confirmacao.perguntar(p.chave(), () -> {

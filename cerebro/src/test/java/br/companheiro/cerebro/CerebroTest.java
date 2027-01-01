@@ -452,6 +452,16 @@ class CerebroTest {
     }
 
     @Test
+    void comConfirmarDonoDesligadoAVozDoDonoRodaDireto(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, true, java.util.Map.of("confirmar_dono", "false"));
+        c.jogo.online = false;
+        c.chamar = "server_command {\"command\":\"time set day\"}";
+        c.voz("Dono", DONO, "faz ficar de dia");
+        c.cerebro.esperar();
+        assertEquals(List.of("command {\"command\":\"time set day\"}"), c.jogo.acoes);
+    }
+
+    @Test
     void dryRunDoComandoNaoChegaAoJogoEMostraOAlcance(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.chamar = "server_command {\"command\":\"fill 0 0 0 9 9 9 stone\",\"dry_run\":true}";
