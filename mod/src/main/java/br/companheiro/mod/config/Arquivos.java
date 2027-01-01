@@ -44,7 +44,7 @@ public final class Arquivos {
             # player who asked could break. Claims and blocks with items inside are always respected.
             proteger_construcoes=true
             # true: when following someone and no way is found, appear next to them; false: only walk
-            teleporte_seguir=false
+            teleporte_seguir=true
             """;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Path pasta = FabricLoader.getInstance().getConfigDir().resolve("companheiro");
@@ -86,7 +86,7 @@ public final class Arquivos {
                     ? GameType.SURVIVAL : GameType.CREATIVE;
             idioma = p.getProperty("idioma", "auto");
             protegerConstrucoes = !p.getProperty("proteger_construcoes", "true").strip().equalsIgnoreCase("false");
-            teleporteSeguir = p.getProperty("teleporte_seguir", "false").strip().equalsIgnoreCase("true");
+            teleporteSeguir = !p.getProperty("teleporte_seguir", "true").strip().equalsIgnoreCase("false");
             token = lerOuCriarToken();
             estado = lerEstado();
         } catch (IOException e) {

@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.21.1]
+
+### Mudado
+- `teleporte_seguir` passa a vir ligado (`true`). Quem quiser que o NPC só ande põe `false` no `config.properties` do mod. O ponto de chegada continua exigindo chão firme (nunca magma) e dois blocos livres, sem líquido nem fogo, e agora também sem neve fofa.
+
 ## [0.21.0]
 
 Correções de perda de itens, entrega, quebra e seguimento.

@@ -317,7 +317,8 @@ public final class Movimento {
     private static boolean livre(net.minecraft.server.level.ServerLevel mundo, BlockPos p) {
         var e = mundo.getBlockState(p);
         return e.getCollisionShape(mundo, p).isEmpty() && e.getFluidState().isEmpty()
-                && !e.is(net.minecraft.tags.BlockTags.FIRE);
+                && !e.is(net.minecraft.tags.BlockTags.FIRE)
+                && !e.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW);
     }
 
     private Path calcular(NpcJogador corpo, BlockPos ate) {

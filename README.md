@@ -220,7 +220,7 @@ Cada pedido que chama o NPC vira uma rodada do Claude Code, que pode fazer vári
 
 ## Configuração
 
-- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`, `teleporte_seguir` (`false`: só anda).
+- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`, `teleporte_seguir` (`true` por padrão: sem caminho, aparece junto de quem segue, num lugar firme e livre; `false`: só anda).
 - `companheiro.properties` (cérebro): comentado no próprio arquivo de exemplo.
 - Reinício pelo jogo precisa de `iniciar_servidor=` apontando para o script que liga o servidor.
 
