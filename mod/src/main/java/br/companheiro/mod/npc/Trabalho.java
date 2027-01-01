@@ -55,10 +55,13 @@ public final class Trabalho {
     /** Blocos que dizem "isto foi feito por alguem": nao se coleta encostado neles. */
     private static final Pattern DE_CONSTRUCAO = Pattern.compile(
             ".*(planks|glass|door|stairs|slab|fence|wall|wool|carpet|bricks|torch|lantern|chest|barrel|rail|_bed|stripped|"
-                    + "sign|ladder|furnace|crafting_table|concrete|terracotta|polished|smooth|chiseled|cut_).*");
+                    + "sign|ladder|furnace|crafting_table|concrete|terracotta|polished|smooth(?!_basalt)|chiseled|cut_).*");
     private static final Set<String> NATURAIS = Set.of("dirt", "grass_block", "coarse_dirt", "sand", "red_sand",
             "gravel", "clay", "stone", "andesite", "diorite", "granite", "deepslate", "tuff", "snow_block",
-            "netherrack", "end_stone");
+            "netherrack", "end_stone", "calcite", "smooth_basalt", "basalt", "blackstone", "dripstone_block",
+            "sandstone", "red_sandstone", "rooted_dirt", "podzol", "mycelium", "mud", "moss_block", "packed_ice",
+            "magma_block", "amethyst_block", "raw_iron_block", "raw_copper_block", "infested_stone",
+            "infested_deepslate");
 
     /** Um passo: chegar perto de "onde" (null = agir ja) e fazer a acao. */
     private interface Passo {

@@ -238,4 +238,26 @@ class RoteiroTest {
         assertEquals(List.of(1.0), rodar("local s = 'a' for i = 1, 12 do s = s .. s end "
                 + "print((string.find(s, 'aaa', 1, true)))"));
     }
+
+    /** Roda respondendo a tudo, como se passasse tempo de jogo entre os pedidos. */
+    private static String rodarLongo(String codigo) throws Roteiro.Erro {
+        Roteiro r = new Roteiro(codigo, "");
+        String ultimo = null;
+        for (Roteiro.Passo p = r.avancar(); p.tipo() != Roteiro.Passo.Tipo.FIM; p = r.avancar()) {
+            if (p.tipo() != Roteiro.Passo.Tipo.PEDIDO) continue;
+            if (p.nome().equals("print")) ultimo = String.valueOf(p.args().get(0));
+            else r.descansou();
+        }
+        return ultimo;
+    }
+
+    @Test
+    void lixoDescartadoNaoContaMasMemoriaRetidaSim() throws Exception {
+        // centenas de MB alocados ao longo do laco, nada guardado
+        assertEquals("fim", rodarLongo("local s = 'x' for i = 1, 13 do s = s .. s end "
+                + "for i = 1, 60000 do local t = string.upper(i .. s) if i % 100 == 0 then wait(1) end end print('fim')"));
+        var e = assertThrows(Roteiro.Erro.class, () -> rodarLongo("local s = 'x' for i = 1, 13 do s = s .. s end "
+                + "local t = {} for i = 1, 60000 do t[i] = string.upper(i .. s) if i % 100 == 0 then wait(1) end end print('fim')"));
+        assertTrue(e.getMessage().contains("memory"), e.getMessage());
+    }
 }

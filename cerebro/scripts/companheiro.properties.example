@@ -76,5 +76,11 @@ auto_mod=false
 #auto_mod_tempo_maximo_segundos=1200
 #auto_mod_espera_segundos=300
 
-# quantas acoes no mundo um roteiro pode fazer antes de ser encerrado (consultas nao contam)
+# limites de um roteiro; 0 = sem limite (um roteiro rodando nao gasta o Claude). "pare" e script_stop
+# continuam valendo, e o laco sem wait() continua sendo encerrado.
 limite_acoes_script=5000
+limite_minutos_script=10
+limite_distancia_script=48
+# quando um roteiro acaba, o agente e chamado para conferir e seguir (cada chamada usa o Claude). Este e o
+# maximo de chamadas seguidas sem mensagem nova de jogador; 0 = nunca chamar sozinho.
+continuacoes_script=10

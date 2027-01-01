@@ -5,6 +5,8 @@ final class Turno {
     final Pedido pedido;
     volatile int chamadas;
     volatile boolean usouPc;
+    /** Vez aberta pelo fim de um roteiro, sem ninguem ter falado: o PC fica de fora. */
+    volatile boolean sozinho;
     /** Onde a ferramenta note grava nesta vez. */
     volatile Memoria notas;
 

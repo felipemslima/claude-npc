@@ -719,7 +719,9 @@ public final class Acoes {
         npc.movimento.parar(corpo, "cancelled");
         npc.construtor.parar();
         try {
-            npc.roteiro.limitarAcoes(args.has("max_actions") ? args.get("max_actions").getAsInt() : 0);
+            npc.roteiro.limitar(args.has("max_actions") ? args.get("max_actions").getAsInt() : -1,
+                    args.has("max_minutes") ? args.get("max_minutes").getAsInt() : -1,
+                    args.has("max_distance") ? args.get("max_distance").getAsInt() : -1);
             int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
                     args.has("args") ? args.get("args").getAsString() : "",
                     args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);

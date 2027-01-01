@@ -58,6 +58,7 @@
   "voice.type_it": "(voice request: type it in the chat)",
   "confirm.voice_backup": "Back up the world now? (say yes within %s s)",
   "confirm.overwrite": "Build %s over what is already there? (say yes within %s s)",
+  "script.cap": "%s, the script ended. I already continued on my own as often as allowed: call me to go on.",
   "confirm.pc": "I want to run this on the PC (answer sim/yes within %s s): %s",
   "confirm.command": "I want to run this server command (answer sim/yes within %s s): /%s",
   "confirm.restart": "I want to restart the server now (answer sim/yes within %s s).",

@@ -60,7 +60,9 @@ public final class Roteiro {
     private static final long NANOS_POR_FATIA = 3_000_000;
     /** Sem nenhuma pausa de jogo (wait, ou uma acao que demora). */
     private static final long INSTRUCOES_SEM_PAUSA = 3_000_000;
-    private static final long BYTES_NO_TOTAL = 256L * 1024 * 1024;
+    /** A cada tanto alocado, mede o que o script ainda guarda; so isso tem teto. */
+    private static final long BYTES_ENTRE_MEDIDAS = 64L * 1024 * 1024;
+    private static final long BYTES_RETIDOS = 32L * 1024 * 1024;
 
     private static final Set<String> GLOBAIS = Set.of("assert", "error", "ipairs", "next", "pairs", "select",
             "tonumber", "tostring", "type", "math", "string", "table");
@@ -222,7 +224,11 @@ public final class Roteiro {
                     estourar("instruction budget exhausted: the script ran too long without wait() (endless loop?)");
                 }
                 if (instrucoes % 64 == 0) {
-                    if (bytes + alocados() - bytesNoComeco > BYTES_NO_TOTAL) estourar("memory budget exhausted");
+                    if (bytes + alocados() - bytesNoComeco > BYTES_ENTRE_MEDIDAS) {
+                        if (retido() > BYTES_RETIDOS) estourar("memory budget exhausted");
+                        bytes = 0;
+                        bytesNoComeco = alocados();
+                    }
                     if (System.nanoTime() - comecoDaFatia > NANOS_POR_FATIA) nestaFatia = INSTRUCOES_POR_FATIA;
                 }
                 if (nestaFatia >= INSTRUCOES_POR_FATIA) {
@@ -241,6 +247,49 @@ public final class Roteiro {
     private void estourar(String motivo) throws LuaError {
         estouro = motivo;
         throw new LuaError(motivo);
+    }
+
+    /** Estimativa do que o script alcanca: globais, pilha, upvalues, tabelas e textos. */
+    private long retido() {
+        var visto = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
+        var fila = new java.util.ArrayDeque<LuaValue>();
+        fila.add(estado.globals());
+        for (DebugFrame f = fio.getDebugState().getStackUnsafe(); f != null; f = f.previous) {
+            if (f.closure != null) fila.add(f.closure);
+            if (f.stack == null) continue;
+            for (LuaValue v : f.stack) {
+                if (v != null) fila.add(v);
+            }
+        }
+        long total = 0;
+        try {
+            while (!fila.isEmpty() && total <= BYTES_RETIDOS) {
+                LuaValue v = fila.poll();
+                if (v instanceof LuaString s) {
+                    if (visto.add(s)) total += 40 + s.length();
+                } else if (v instanceof LuaTable t) {
+                    if (!visto.add(t)) continue;
+                    total += 64;
+                    for (LuaValue k = Constants.NIL; total <= BYTES_RETIDOS; ) {
+                        Varargs par = t.next(k);
+                        k = par.arg(1);
+                        if (k.isNil()) break;
+                        total += 48;
+                        fila.add(k);
+                        fila.add(par.arg(2));
+                    }
+                } else if (v instanceof org.squiddev.cobalt.function.LuaInterpretedFunction fn) {
+                    if (!visto.add(fn)) continue;
+                    total += 64;
+                    for (var u : fn.upvalues) {
+                        if (u != null && u.getValue() != null) fila.add(u.getValue());
+                    }
+                }
+            }
+        } catch (LuaError e) {
+            return Long.MAX_VALUE;
+        }
+        return total;
     }
 
     /** O unico operador que aloca sem limite: confere o tamanho antes de a instrucao rodar. */

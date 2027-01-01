@@ -34,8 +34,8 @@ import java.util.function.Supplier;
  * passam pelas mesmas regras das ferramentas normais.
  */
 public final class Executor {
-    private static final int DURACAO_MAXIMA = 20 * 600;
-    private static final int ALCANCE = 48;
+    public static final int MINUTOS_PADRAO = 10;
+    public static final int DISTANCIA_PADRAO = 48;
     public static final int ACOES_PADRAO = 5000;
     private static final int CONSULTAS_MAXIMAS = 100_000;
     /** Por tick: uma acao pesa 2, uma consulta 1, uma busca de blocos 10. Passou disto, continua no proximo. */
@@ -59,9 +59,9 @@ public final class Executor {
     private int duracao;
     private int acoes;
     private int acoesMaximas = ACOES_PADRAO;
+    private int minutosMaximos = MINUTOS_PADRAO;
+    private int alcance = DISTANCIA_PADRAO;
     private int consultas;
-    /** Por que o ultimo roteiro foi interrompido por um limite; null se nao foi. */
-    private String limite;
 
     /** Um limite do roteiro: encerra o script (nao adianta ele tentar de novo). */
     private static final class Estourou extends RuntimeException {
@@ -70,13 +70,28 @@ public final class Executor {
         }
     }
 
-    public void limitarAcoes(int maximo) {
-        acoesMaximas = maximo <= 0 ? ACOES_PADRAO : Math.min(maximo, 50_000);
+    /** Limites do proximo roteiro; 0 = sem limite, negativo = o padrao. Vem da configuracao do dono. */
+    public void limitar(int acoes, int minutos, int distancia) {
+        acoesMaximas = acoes < 0 ? ACOES_PADRAO : acoes;
+        minutosMaximos = minutos < 0 ? MINUTOS_PADRAO : minutos;
+        alcance = distancia < 0 ? DISTANCIA_PADRAO : distancia;
     }
 
-    public String limite() {
-        return limite;
+    private boolean longeDemais(double x, double y, double z) {
+        return alcance > 0 && (Math.abs(x - origem.getX()) > alcance || Math.abs(y - origem.getY()) > alcance
+                || Math.abs(z - origem.getZ()) > alcance);
     }
+
+    private IllegalArgumentException longe() {
+        return new IllegalArgumentException("too far from where the script started (max " + alcance + " blocks)");
+    }
+
+    /** Como o ultimo roteiro acabou, para avisar o agente; null se nao ha a quem contar. */
+    public String relatorio() {
+        return semQuemPediu ? null : estado();
+    }
+
+    private boolean semQuemPediu;
     private int ultimaFala;
     private BlockPos origem;
     private ServerLevel mundo;
@@ -141,7 +156,7 @@ public final class Executor {
         duracao = 0;
         acoes = 0;
         consultas = 0;
-        limite = null;
+        semQuemPediu = false;
         ultimaFala = -100;
         espera = null;
         resposta = new Object[0];
@@ -164,9 +179,13 @@ public final class Executor {
         if (roteiro == null) return null;
         if (corpo == null || corpo.morreu() || corpo.serverLevel() != mundo) return encerrar(false, "gone");
         if (!autor.equals("terminal") && server.getPlayerList().getPlayerByName(autor) == null) {
+            semQuemPediu = true;
             return falhar("the player who asked for this left the game", corpo);
         }
-        if (++duracao > DURACAO_MAXIMA) return estourar("time limit (10 minutes) reached", corpo);
+        duracao++;
+        if (minutosMaximos > 0 && duracao > minutosMaximos * 1200L) {
+            return estourar("time limit (" + minutosMaximos + " minutes) reached", corpo);
+        }
         long comeco = System.nanoTime();
         int peso = 0;
         try {
@@ -182,8 +201,12 @@ public final class Executor {
                 resposta = new Object[0];
                 if (p.tipo() == Roteiro.Passo.Tipo.FIM) return encerrar(true, "done");
                 if (p.tipo() == Roteiro.Passo.Tipo.PAUSA) return null;
+                int acoesAntes = acoes;
                 try {
                     resposta = atender(server, corpo, p.nome(), p.args(), dizer);
+                    // uma acao no mundo que deu certo na hora (as demoradas renovam quando terminam)
+                    if (acoes > acoesAntes && espera == null
+                            && !(resposta.length > 0 && Boolean.FALSE.equals(resposta[0]))) roteiro.descansou();
                 } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
                     // o script recebe o motivo e decide o que fazer
                     resposta = new Object[] {false, e.getMessage()};
@@ -209,7 +232,6 @@ public final class Executor {
     }
 
     private Movimento.Fim estourar(String motivo, NpcJogador corpo) {
-        limite = motivo;
         return falhar(motivo, corpo);
     }
 
@@ -285,23 +307,23 @@ public final class Executor {
 
     private BlockPos blocoEm(List<Object> a, int i) {
         BlockPos p = new BlockPos(inteiro(a, i), inteiro(a, i + 1), inteiro(a, i + 2));
-        if (Math.abs(p.getX() - origem.getX()) > ALCANCE || Math.abs(p.getZ() - origem.getZ()) > ALCANCE
-                || Math.abs(p.getY() - origem.getY()) > ALCANCE || mundo.isOutsideBuildHeight(p)
-                || !mundo.hasChunkAt(p)) {
-            throw new IllegalArgumentException("too far from where the script started (max " + ALCANCE + " blocks)");
+        if (longeDemais(p.getX(), p.getY(), p.getZ())) throw longe();
+        if (mundo.isOutsideBuildHeight(p)) throw new IllegalArgumentException("outside the world height");
+        if (!mundo.hasChunkAt(p)) {
+            throw new IllegalArgumentException("that area is not loaded; walk closer first");
         }
         return p;
     }
 
     private void contarAcao() {
-        if (++acoes > acoesMaximas) {
+        if (++acoes > acoesMaximas && acoesMaximas > 0) {
             throw new Estourou("action limit reached: this script did " + acoesMaximas
                     + " world actions; run another one for what is left");
         }
     }
 
     private void contarConsulta() {
-        if (++consultas > CONSULTAS_MAXIMAS) {
+        if (++consultas > CONSULTAS_MAXIMAS && acoesMaximas > 0) {
             throw new Estourou("query limit reached: " + CONSULTAS_MAXIMAS + " queries in one script");
         }
     }
@@ -419,7 +441,7 @@ public final class Executor {
             case "say" -> {
                 exigir("move");
                 if (duracao - ultimaFala < 40) throw new IllegalStateException("say: wait 2 seconds between messages");
-                if (++falas > 30) throw new IllegalStateException("say: this script already spoke 30 times");
+                if (++falas > 30 && acoesMaximas > 0) throw new IllegalStateException("say: this script already spoke 30 times");
                 ultimaFala = duracao;
                 String t = texto(a, 0).replaceAll("[\\p{Cntrl}§]", " ");
                 dizer.accept(t.length() > 200 ? t.substring(0, 200) : t, null);
@@ -613,10 +635,7 @@ public final class Executor {
                 double raio = inteiroOu(a, golpe ? 2 : 1, 16);
                 Entity alvo = Entidades.escolher(corpo, pedinte, id, tipo, raio,
                         golpe ? Entidades.Modo.ATACAR : nome.equals("mount") ? Entidades.Modo.MONTAR : Entidades.Modo.INTERAGIR);
-                if (Math.abs(alvo.getX() - origem.getX()) > ALCANCE || Math.abs(alvo.getZ() - origem.getZ()) > ALCANCE
-                        || Math.abs(alvo.getY() - origem.getY()) > ALCANCE) {
-                    throw new IllegalArgumentException("too far from where the script started (max " + ALCANCE + " blocks)");
-                }
+                if (longeDemais(alvo.getX(), alvo.getY(), alvo.getZ())) throw longe();
                 contarAcao();
                 trabalhar(golpe ? trabalho.atacarEntidade(corpo, alvo, golpes)
                         : nome.equals("mount") ? trabalho.montar(corpo, pedinte, alvo)

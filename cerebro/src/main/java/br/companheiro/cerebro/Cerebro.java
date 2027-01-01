@@ -102,21 +102,47 @@ public final class Cerebro implements AutoCloseable {
         }
     }
 
+    private int continuacoes;
+
     /** O mod avisa quando um andar acaba. So os fracassos sao contados no chat, sem gastar o modelo. */
     private void fimDeTarefa(JsonObject m) {
         Pedido p = tarefas.terminou(m.get("task").getAsInt());
         String motivo = m.get("reason").getAsString();
         boolean sucesso = m.get("ok").getAsBoolean();
-        if (m.has("kind") && m.get("kind").getAsString().equals("script") && ferramentas.aguardandoRoteiro()) return;
-        // o roteiro bateu num limite: o agente e avisado, para continuar o que faltou se for o caso
-        if (p != null && m.has("limit")) {
-            avisar(p, "The script stopped at a limit: " + m.get("limit").getAsString());
+        if (m.has("kind") && m.get("kind").getAsString().equals("script")) {
+            if (p == null || motivo.equals("cancelled")) return;
+            String relato = m.has("report") ? m.get("report").getAsString() : null;
+            // se o agente ainda esta esperando por este roteiro, ele decide se o resultado ja chegou
+            if (relato != null && !ferramentas.adiarFim(() -> fimDeRoteiro(p, relato, sucesso))) {
+                fimDeRoteiro(p, relato, sucesso);
+            }
             return;
         }
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
         String texto = idioma.t("task." + motivo, p.nome());
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
+    }
+
+    /**
+     * Um roteiro acabou depois que o agente ja tinha respondido: chama o agente, na sessao de quem pediu, para
+     * conferir e seguir. Cada chamada custa, entao ha um teto de chamadas seguidas sem mensagem de jogador.
+     */
+    private synchronized void fimDeRoteiro(Pedido p, String relato, boolean sucesso) {
+        if (p.geracao() != geracao.get()) return;   // "pare" depois do pedido
+        boolean acabouOTeto = continuacoes >= config.continuacoesPorPedido();
+        if (acabouOTeto || !limiteTotal.permitir("todos")) {
+            String texto = idioma.t(acabouOTeto && config.continuacoesPorPedido() > 0 ? "script.cap"
+                    : sucesso ? "task.done" : "task.script_error", p.nome());
+            System.out.println(texto);
+            if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
+            return;
+        }
+        continuacoes++;
+        String aviso = "the script you started has ended. " + Ferramentas.naoConfiavel(relato)
+                + "\nCheck the result. If what they asked for is not finished and the next step is clear, do it now; "
+                + "do not repeat a step that failed the same way.";
+        enfileirar(p, null, List.of(), aviso, true);
     }
 
     /** "claude, mod: faz tal coisa" (com o "mod:" logo no comeco). */
@@ -169,6 +195,7 @@ public final class Cerebro implements AutoCloseable {
         if (m.has("online")) quem.add("playersOnline", m.get("online"));
         List<String> contexto = new ArrayList<>(naoVisto);
         naoVisto.clear();
+        continuacoes = 0;
         enfileirar(pedido, quem, contexto, null);
     }
 
@@ -188,6 +215,7 @@ public final class Cerebro implements AutoCloseable {
         Pedido pedido = new Pedido("terminal", "", Papel.DONO, true, jogo.info().online(), geracao.get());
         JsonObject quem = new JsonObject();
         quem.addProperty("text", texto);
+        continuacoes = 0;
         enfileirar(pedido, quem, List.of(), null);
     }
 
@@ -210,6 +238,7 @@ public final class Cerebro implements AutoCloseable {
     private void parar(JsonObject m) {
         geracao.incrementAndGet();
         tarefas.parou();
+        continuacoes = 0;
         // qualquer um para o movimento; so quem pediu cancela a propria confirmacao
         confirmacao.responder(m.get("uuid").getAsString(), "nao");
         String uuid = m.get("uuid").getAsString();
@@ -230,33 +259,39 @@ public final class Cerebro implements AutoCloseable {
     }
 
     private void enfileirar(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
+        enfileirar(pedido, quem, contexto, aviso, false);
+    }
+
+    private void enfileirar(Pedido pedido, JsonObject quem, List<String> contexto, String aviso, boolean sozinho) {
         try {
-            fila.execute(() -> responder(pedido, quem, contexto, aviso));
+            fila.execute(() -> responder(pedido, quem, contexto, aviso, sozinho));
         } catch (RejectedExecutionException e) {
             System.out.println(idioma.t("log.queue", pedido.nome()));
         }
     }
 
-    private void responder(Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
-        // "pare" dito depois do pedido: o que estava na fila e descartado
-        if (aviso == null && pedido.geracao() != geracao.get()) return;
+    private void responder(Pedido pedido, JsonObject quem, List<String> contexto, String aviso, boolean sozinho) {
+        // "pare" dito depois do pedido: o que estava na fila e descartado (inclusive continuacoes sozinhas)
+        boolean param = aviso == null || sozinho;
+        if (param && pedido.geracao() != geracao.get()) return;
         Sessao s = pedido.sessaoDoDono() ? doDono : switch (pedido.papel()) {
             case DONO -> donoPeloNome;
             case AMIGO -> deAmigo;
             case JOGADOR -> publica;
         };
         Turno t = new Turno(pedido);
+        t.sozinho = sozinho;
         t.notas = s == doDono || s == donoPeloNome ? s.memoria : publica.memoria;
         try {
             if (s.pensador == null) {
                 s.pensador = fabrica.criar(s.rotulo, s.memoria, ferramentas.lista(s == doDono));
             }
             System.out.println(idioma.t("log.thinking", pedido.nome()));
-            String mensagem = montar(s, pedido, quem, contexto, aviso);
+            String mensagem = montar(s, pedido, quem, contexto, aviso, sozinho);
             turno = t;
             String fala = Texto.paraChat(s.pensador.perguntar(mensagem), jogo.info().nomeDoNpc());
             turno = null;
-            boolean parado = aviso == null && pedido.geracao() != geracao.get();
+            boolean parado = param && pedido.geracao() != geracao.get();
             if (!fala.isEmpty() && !parado) entregar(t, fala);
         } catch (Pensador.Falha e) {
             System.out.println(idioma.t("log.failed", e.getMessage()));
@@ -281,7 +316,8 @@ public final class Cerebro implements AutoCloseable {
         jogo.dizer(fala, p.uuid(), particular ? p.uuid() : null);
     }
 
-    private String montar(Sessao s, Pedido pedido, JsonObject quem, List<String> contexto, String aviso) {
+    private String montar(Sessao s, Pedido pedido, JsonObject quem, List<String> contexto, String aviso,
+            boolean turnoSozinho) {
         StringBuilder m = new StringBuilder();
         String notas = s.memoria.notas();
         if (s.pensador.processoNovo() || !notas.equals(s.notasEnviadas)) {
@@ -308,6 +344,7 @@ public final class Cerebro implements AutoCloseable {
         q.addProperty("canUsePc", permissoes.pode(pedido, Capacidade.PC));
         q.addProperty("canRestart", permissoes.pode(pedido, Capacidade.REINICIAR));
         if (aviso != null) {
+            if (turnoSozinho) q.addProperty("canUsePc", false);
             m.append("Game notice about something this person asked earlier: ").append(aviso)
                     .append("\nRequester: ").append(q).append("\nTell them briefly.");
         } else {
