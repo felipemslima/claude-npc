@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.25.0]
+
+Atualize o mod do servidor e o cérebro.
+
+### Adicionado
+- Consulta de Pokémon com os dados carregados pelo jogo (datapacks inclusos): onde e quando cada espécie nasce, o que solta, quem solta um item e o que pode nascer onde o jogador está.
+
 ## [0.24.0]
 
 O cérebro mudou; mod do servidor e mod de voz são os mesmos da 0.23.0.

@@ -57,3 +57,7 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 40. Scripts que funcionaram viram habilidades com nome e descrição (M)
 - [ ] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
 - [ ] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M)
+- [x] 43. Consulta de spawns e drops de Pokémon com os dados do jogo (P/M)
+- [ ] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (P/M)
+- [ ] 45. Gastar menos tokens: mandar só as linhas novas do chat e compactar sem pausa para os jogadores (M)
+- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G)

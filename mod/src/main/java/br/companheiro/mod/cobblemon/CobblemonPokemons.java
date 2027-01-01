@@ -58,6 +58,13 @@ public final class CobblemonPokemons implements Pokemons {
     private int capturas;
 
     @Override
+    public String pokedex(ServerLevel mundo, net.minecraft.core.BlockPos onde, String especie, String item) {
+        if (especie != null && !especie.isBlank()) return CobblemonDex.especie(especie);
+        if (item != null && !item.isBlank()) return CobblemonDex.quemSolta(item);
+        return CobblemonDex.aqui(mundo, onde);
+    }
+
+    @Override
     public int capturas() {
         return capturas;
     }

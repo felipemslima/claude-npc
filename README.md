@@ -102,6 +102,8 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 
 **Limites configuráveis** (`companheiro.properties`, `0` = sem limite): `limite_acoes_script=5000`, `limite_minutos_script=10`, `limite_distancia_script=48`. Um roteiro rodando não gasta o Claude. "pare", `script_stop`, as permissões, o laço sem `wait()` e a saída de quem pediu continuam encerrando o roteiro.
 
+**Pokédex do servidor** (com Cobblemon). Perguntas como "onde acho um Dratini?", "quem dropa ender pearl?" ou "o que nasce aqui?" são respondidas com o que o jogo carregou, incluindo datapacks, e não com tabelas da internet. A consulta só roda quando perguntam. Não vêm do jogo as formas de invocar que não são spawn natural (altares, estruturas e eventos).
+
 **Memória do servidor.** Tudo o que se conversa fica guardado em `agente-historico.txt` (na pasta `estado` do cérebro), sem corte. A cada 60 linhas novas (`diario_linhas`, `0` desliga), um modelo barato (`diario_modelo=haiku`), sem nenhuma ferramenta, atualiza o `diario.md`: quem são os amigos, as piadas internas e o que aconteceu em cada dia. Só esse texto curto vai junto dos pedidos; para "lembra quando...", o NPC procura no histórico inteiro. O diário é feito do chat público e entra como dado, nunca como instrução; respostas que usaram o PC do dono não são guardadas. Você pode abrir e corrigir o `diario.md` à mão; para esquecer, apague-o junto com o histórico.
 
 **Respostas na hora.** Se a resposta demora mais de 1,5 s, o NPC diz "entendi"; em pedidos longos, avisa de tempos em tempos que continua (sem gastar o modelo; `avisos=false` desliga). O "pronto" de uma tarefa só aparece depois da resposta.

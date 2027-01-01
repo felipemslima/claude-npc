@@ -120,7 +120,7 @@ public final class Acoes {
                     ? "no script is running" : "script cancelled");
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
                     "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
-                    "pot_load" -> pokemon.executar(server, acao, args);
+                    "pot_load", "pokedex" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);

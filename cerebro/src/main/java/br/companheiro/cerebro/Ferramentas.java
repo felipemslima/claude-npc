@@ -442,6 +442,11 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pokemon_nearby", "Pokemon around the requester: species, level, shiny, rare, owner or wild. "
                 + "filter: species name, shiny or rare.", "filter:string?", Capacidade.CONVERSAR,
                 (t, a) -> pedir("pokemon_nearby", comQuemPediu(t.pedido, a))));
+        f.add(criar("pokedex", "Facts from the running game (server datapacks included; prefer them over memory "
+                + "or wikis): species = where, when, level and rarity it spawns and what it drops; item = which "
+                + "Pokemon drop that item; neither = what can spawn where the requester is now. English names/ids.",
+                "species:string? item:string?", Capacidade.CONVERSAR,
+                (t, a) -> pedir("pokedex", comQuemPediu(t.pedido, a))));
         f.add(criar("pokemon_go", "Go to, follow or point at the nearest matching Pokemon. target: species, "
                 + "shiny or rare. mode: go, follow or point.", "target:string mode:string?", Capacidade.MOVER,
                 (t, a) -> mover("pokemon_go", t.pedido, comQuemPediu(t.pedido, a))));

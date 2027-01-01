@@ -39,6 +39,9 @@ public interface Pokemons {
     /** Batalha amistosa (com copias) entre quem pediu e a equipe do NPC. */
     String batalhar(NpcJogador npc, ServerPlayer adversario);
 
+    /** Consulta ao que o jogo carregou: especie, item que cai, ou o que nasce onde a pessoa esta. */
+    String pokedex(ServerLevel mundo, net.minecraft.core.BlockPos onde, String especie, String item);
+
     /** Arremessa uma pokebola num selvagem comum. */
     default String capturar(NpcJogador npc, Visto alvo) {
         return capturar(npc, alvo, false);

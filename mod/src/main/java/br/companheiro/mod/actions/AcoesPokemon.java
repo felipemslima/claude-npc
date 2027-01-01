@@ -138,6 +138,11 @@ public final class AcoesPokemon {
                             + (cacaFiltro.isEmpty() ? "" : " (only: " + cacaFiltro + ")")
                             + "; each one is worn down and caught with the best ball; say stop to end it");
                 }
+                case "pokedex" -> {
+                    var quemOlha = quem != null ? quem : corpo;
+                    yield Acoes.Resultado.ok(pokemons.pokedex(quemOlha.serverLevel(), quemOlha.blockPosition(),
+                            texto(args, "species"), texto(args, "item")));
+                }
                 case "pokemon_team" ->  Acoes.Resultado.ok(pokemons.equipe(corpo));
                 case "pokemon_send" -> Acoes.Resultado.ok(pokemons.soltar(corpo, texto(args, "species")));
                 case "pokemon_recall" -> Acoes.Resultado.ok(pokemons.recolher(corpo));
