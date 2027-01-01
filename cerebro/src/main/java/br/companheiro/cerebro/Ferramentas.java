@@ -69,6 +69,7 @@ public final class Ferramentas implements AutoCloseable {
         this.config = config;
         this.permissoes = permissoes;
         this.roteiros = new Roteiros(config.pastaRoteiros());
+        this.roteiros.instalarDeFabrica();
         this.jogo = jogo;
         this.confirmacao = confirmacao;
         this.idioma = idioma;
@@ -128,6 +129,8 @@ public final class Ferramentas implements AutoCloseable {
             conferirArea(t.pedido);
             return pedir("area_delete", a);
         }));
+        f.add(criar("manual", "Short manual of one topic: scripts, building, containers, pokemon, work, exp_candy.",
+                "topic:string", Capacidade.CONVERSAR, (t, a) -> manual(a.get("topic").getAsString())));
         f.add(criar("follow", "Keep following a player until told to stop.", "player:string?",
                 Capacidade.MOVER, this::seguir));
         f.add(criar("stop_moving", "Stop walking or following and stay where you are.", "",
@@ -305,7 +308,8 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("script_read", "The code of a saved script.", "name:string", Capacidade.CONVERSAR,
                 (t, a) -> naoConfiavel(existente(a.get("name").getAsString()).codigo())));
         f.add(criar("script_save", "Save a script in the library, or replace one (only its author or the owner; "
-                + "they confirm in the game).", "name:string description:string code:string",
+                + "they confirm in the game). params: how to fill args when running it.",
+                "name:string description:string code:string params:string?",
                 Capacidade.GRAVAR_ROTEIRO, this::gravarRoteiro));
         f.add(criar("script_delete", "Delete a saved script (only its author or the owner; they confirm).",
                 "name:string", Capacidade.GRAVAR_ROTEIRO, this::apagarRoteiro));
@@ -392,6 +396,10 @@ public final class Ferramentas implements AutoCloseable {
         return r;
     }
 
+    List<String> habilidades() {
+        return roteiros.curtos();
+    }
+
     private String listarRoteiros() throws IOException {
         StringBuilder s = new StringBuilder();
         for (Roteiros.Roteiro r : roteiros.todos()) {
@@ -420,7 +428,8 @@ public final class Ferramentas implements AutoCloseable {
         String codigo = a.get("code").getAsString();
         Roteiros.Roteiro antigo = roteiros.ler(nome);
         if (antigo != null) conferirAlteracao(t.pedido, antigo, "confirm.script_replace");
-        roteiros.gravar(nome, a.get("description").getAsString(), t.pedido.nome(), autorId(t.pedido), codigo);
+        roteiros.gravar(nome, a.get("description").getAsString(), a.has("params") ? a.get("params").getAsString() : "",
+                t.pedido.nome(), autorId(t.pedido), codigo);
         return "saved as " + nome;
     }
 
@@ -559,6 +568,12 @@ public final class Ferramentas implements AutoCloseable {
                     args.addProperty("owner", permissoes.donoConfirmado(t.pedido));
                     return pedir("pokemon_battle_stop", args);
                 }));
+        f.add(criar("pokemon_manage", "Care for YOUR OWN team only. action: heal (needs a healing machine within 8 blocks), "
+                + "swap (slot, other), give (slot, item from your inventory), take (slot), pc (list your PC), to_pc (slot), "
+                + "from_pc (item = species name). Slots are 1 to 6.", "action:string slot:number? other:number? item:string?",
+                Capacidade.CONSTRUIR, (t, a) -> pedir("pokemon_manage", comQuemPediu(t.pedido, a))));
+        f.add(criar("pokemon_gyms", "Trainer mod (read only): the requester's series, level cap and next key trainers with their teams.",
+                "", Capacidade.CONVERSAR, (t, a) -> pedir("pokemon_gyms", comQuemPediu(t.pedido, new JsonObject()))));
         f.add(criar("pokemon_raid", "Fight the raid boss of a Cobblemon Raid Dens raid you are already inside: first right-click the "
                 + "raid crystal (use_block) and wait for the host to accept you. pokemon is an optional team member name. "
                 + "The fight runs in local code and reports the result.",
@@ -594,6 +609,16 @@ public final class Ferramentas implements AutoCloseable {
         if (p.terminal()) a.remove("by");
         else a.addProperty("by", p.nome());
         return a;
+    }
+
+    static String manual(String assunto) throws java.io.IOException {
+        String a = assunto.strip().toLowerCase(java.util.Locale.ROOT);
+        if (!java.util.List.of("scripts", "building", "containers", "pokemon", "work", "exp_candy").contains(a)) {
+            throw new IllegalArgumentException("topics: scripts, building, containers, pokemon, work, exp_candy");
+        }
+        try (var entrada = Ferramentas.class.getResourceAsStream("/manuais/" + a + ".txt")) {
+            return new String(entrada.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     private void conferirArea(Pedido p) {

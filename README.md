@@ -18,7 +18,7 @@ Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execuç�
 - 0.29.0: issue #9.
 - 0.30.0: issue #10, raids.
 - 0.31.0: portas, mineração, fazenda, áreas marcadas e eventos.
-- 0.32.0: lote C, habilidades e Pokémon.
+- 0.32.0: manuais sob demanda, habilidades (roteiros com parâmetros), Exp Candy em vários potes, cuidado do time e guia de ginásios.
 
 ## Requisitos
 
@@ -228,6 +228,7 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 - O NPC não reduz artificialmente a vida do alvo. Não captura Pokémon de jogadores, shiny ou raros sem a permissão de dono configurada; não mexe em equipes de jogadores.
 - Trabalho no mundo: `mine` (escada e túnel), `farm` (colheita), áreas marcadas pelo dono e eventos opcionais (`eventos=` no `companheiro.properties`).
 - Raids (`cobblemonraiddens`): o NPC clica no cristal, o host aceita a entrada e, lá dentro, `pokemon_raid` desafia o chefe com um Pokémon do time. Ele escolhe o golpe mais forte, sem calcular vantagem de tipo.
+- Habilidades: o agente lê manuais curtos só quando precisa, guarda roteiros com parâmetros e chama pelo nome (`exp_candy` já vem pronto, com vários potes). Também cura, reordena e equipa o próprio time, e com o `rctmod` informa o nível máximo e os próximos líderes.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
 - Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.
