@@ -11,6 +11,15 @@ Projeto independente, sem vínculo com a Anthropic. Usa o [Claude Code](https://
 
 Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execução ([protocolo](docs/PROTOCOL.md)).
 
+## Plano de versões
+
+- 0.27.0: lote A, confiabilidade.
+- 0.28.0: issue #8.
+- 0.29.0: issue #9.
+- 0.30.0: issue #10.
+- 0.31.0: lote B, trabalho no mundo.
+- 0.32.0: lote C, habilidades e Pokémon.
+
 ## Requisitos
 
 - Servidor Minecraft 1.21.1 com Fabric Loader 0.16+ e Fabric API.
@@ -42,6 +51,7 @@ Mande no chat `claude, https://www.grabcraft.com/minecraft/wood-elf-house constr
 - Só são aceitos links `https` do GrabCraft. O que vem do site é tratado apenas como dado.
 - A obra não começa se já houver algo na área. Dá para pedir "constrói pulando o que já existe"; sobrescrever exige pedido explícito (e o "sim", quando se aplica).
 - No criativo, blocos de minério e de metal valioso ficam de fora; na sobrevivência, o NPC precisa ter os materiais.
+- Ao terminar, o NPC confere o volume todo com a planta: blocos errados, faltando e sobrando, inclusive dentro onde a planta pede ar. Ele informa o resumo e oferece corrigir as diferenças acessíveis.
 - Baús saem vazios, vasos sem flor e placas sem texto. Nomes antigos que não dizem a cor ou a madeira (cama, placa) usam um padrão. A orientação de alçapões segue o nome do site e pode sair diferente da foto.
 - O esquema para o Litematica fica em `config/companheiro/blueprints/NOME.litematic`, na pasta do servidor; copie para a pasta `schematics` do seu perfil.
 - Os modelos pertencem a quem os criou. Use para o seu jogo e não os redistribua (este repositório não inclui nenhum).
@@ -114,7 +124,13 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 
 ## Quebrar blocos
 
+Quando uma tarefa não consegue andar, quebrar, colocar ou mexer em um recipiente, o NPC explica o motivo, mostra a posição quando ela é conhecida e sugere o próximo passo. Isso também vale para ações chamadas por roteiros.
+
+Se uma fuga interromper um trabalho que um roteiro estava aguardando, o roteiro recebe `cancelled` e consegue tratar a falha; uma tarefa de movimento substituída também sempre informa seu cancelamento.
+
 Por padrão o NPC só quebra blocos naturais longe de construções (3 ou mais blocos construídos encostados), plantas, tochas e o que o próprio roteiro colocou. Para minerar e trabalhar ao lado de construções, o dono pode pôr `proteger_construcoes=false` em `config/companheiro/config.properties` e reiniciar o servidor. Aí o NPC quebra o que quem pediu poderia quebrar; um roteiro com erro pode estragar construções, então faça backup. Terrenos protegidos continuam valendo, e blocos com inventário ou dados (baú com itens, fornalha em uso, mochila, armazenamento de mods) não são quebrados.
+
+Ao quebrar, o NPC usa uma ferramenta correta que esteja na barra rápida, no inventário principal ou na mão secundária. Os drops respeitam Fortuna e Toque Suave; a ferramenta sofre desgaste, e o intervalo entre blocos acompanha a velocidade de quebra. Armaduras não são tratadas como ferramentas.
 
 | Chamada | O que faz |
 |---|---|
@@ -155,7 +171,7 @@ while true do
 end
 ```
 
-**Memória de obras e desfazer.** Cada obra (`build`, ou o que um roteiro põe com `place`) guarda os blocos que mudou: posição e estado antigo (por exemplo `minecraft:oak_stairs[facing=north]`). Ficam as últimas 5 obras e no máximo 20000 blocos no total (as mais antigas saem), em `config/companheiro/obras.json`, e sobrevivem a reinício. **Só o estado do bloco é guardado: o conteúdo de baús e outras entidades de bloco não** (desfazer um baú devolve o baú vazio). `undo_build` (ferramenta e Lua) restaura do último bloco para o primeiro, só o que ainda está como foi posto, onde o terreno deixa e a até 64 blocos do NPC; o que ficou longe volta ao histórico para você chegar perto e repetir. O NPC não anda até a obra. `build_history` lista o que está guardado. O que `mine` e `gather` quebram não entra no histórico (restaurar duplicaria os itens).
+**Memória de obras e desfazer.** Cada obra (`build`, ou o que um roteiro põe com `place`) guarda os blocos que mudou: posição, estado antigo e se o material foi consumido ao colocar (por exemplo `minecraft:oak_stairs[facing=north]`). Ficam as últimas 5 obras e no máximo 20000 blocos no total (as mais antigas saem), em `config/companheiro/obras.json`, e sobrevivem a reinício. **Só o estado do bloco é guardado: o conteúdo de baús e outras entidades de bloco não** (desfazer um baú devolve o baú vazio). `undo_build` (ferramenta e Lua) restaura do último bloco para o primeiro, só o que ainda está como foi posto, onde o terreno deixa e a até 64 blocos do NPC; o que ficou longe volta ao histórico para você chegar perto e repetir. O reembolso segue o modo da obra: só blocos cujos materiais foram gastos na colocação voltam ao inventário, mesmo que o modo atual tenha mudado; a sobra cai no chão. Obras antigas sem esse registro não geram reembolso. O NPC não anda até a obra. `build_history` lista o que está guardado. O que `mine` e `gather` quebram não entra no histórico (restaurar duplicaria os itens).
 
 **Ensaio de comando.** `server_command` com `dry_run=true` não executa nada: mostra o comando normalizado, se passa na validação e, para `fill`, `setblock`, `clone`, `kill` e `tp`, o alcance (o volume do `fill` e do `clone` sai só das coordenadas escritas; o jogo recusa mais de 32768 blocos).
 
@@ -228,7 +244,8 @@ Cada pedido que chama o NPC vira uma rodada do Claude Code, que pode fazer vári
 
 ## Configuração
 
-- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`, `teleporte_seguir` (`true` por padrão: sem caminho, aparece junto de quem segue, num lugar firme e livre; `false`: só anda).
+- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`, `teleporte_seguir` (`true` por padrão: sem caminho, aparece junto de quem segue, num lugar firme e livre; `false`: só anda), `modo_sem_trapaca` (`false` por padrão).
+- Com `modo_sem_trapaca=true`, a ferramenta de comando do NPC recusa `give`, `item`, `data`, `clear`, `loot` e `replaceitem`, inclusive dentro de `execute`. Também recusa `function`, `schedule`, `summon`, `clone`, `fill` e `setblock`, que podem criar ou transferir itens por caminhos indiretos. A lista é conservadora e não é um filtro universal para comandos customizados de mods.
 - `companheiro.properties` (cérebro): comentado no próprio arquivo de exemplo.
 - Reinício pelo jogo precisa de `iniciar_servidor=` apontando para o script que liga o servidor.
 

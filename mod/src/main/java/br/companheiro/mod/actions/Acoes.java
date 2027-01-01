@@ -5,6 +5,7 @@ import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.blueprint.Litematic;
 import br.companheiro.mod.blueprint.Projeto;
+import br.companheiro.mod.blueprint.VerificacaoPlanta;
 import br.companheiro.mod.npc.NpcJogador;
 import br.companheiro.mod.npc.Recipientes;
 import br.companheiro.mod.npc.Planta;
@@ -97,7 +98,7 @@ public final class Acoes {
             case "follow" -> seguir(server, args);
             case "stop_moving" -> {
                 NpcJogador montado = npc.corpo(server);
-                npc.movimento.parar(montado, "cancelled");
+                npc.movimento.interromper(montado, "cancelled");
                 if (montado != null && montado.isPassenger()) montado.stopRiding();
                 yield Resultado.ok("stopped");
             }
@@ -159,6 +160,9 @@ public final class Acoes {
     }
 
     private Resultado comando(MinecraftServer server, String comando) {
+        if (npc.modoSemTrapaca() && br.companheiro.mod.config.ComandosProtegidos.contemComandoDeItens(comando)) {
+            return Resultado.erro("command refused: modo_sem_trapaca blocks commands that create or edit items");
+        }
         List<String> saida = new ArrayList<>();
         CommandSource coletor = new CommandSource() {
             @Override
@@ -451,7 +455,7 @@ public final class Acoes {
                 }
             }
             if (pecas.isEmpty()) return Resultado.erro("nothing to build");
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             int tarefa = npc.construtor.comecar(npc.movimento.novoNumero(), autor, pedinte, corpo, pecas);
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
@@ -609,12 +613,14 @@ public final class Acoes {
             // o proprio NPC nao pode estar no caminho
             var caixa = new net.minecraft.world.phys.AABB(canto.getX(), canto.getY(), canto.getZ(), fim.getX() + 1,
                     fim.getY() + 1, fim.getZ() + 1);
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             if (caixa.intersects(corpo.getBoundingBox())) {
                 BlockPos fora = base != corpo ? base.blockPosition() : canto.offset(-2, chao ? 1 : 0, -2);
                 corpo.teleportTo(fora.getX() + 0.5, fora.getY(), fora.getZ() + 0.5);
             }
             int tarefa = npc.construtor.comecarModelo(npc.movimento.novoNumero(), autor, pedinte, corpo, obra, trocaveis);
+            npc.construtor.verificarModelo(tarefa, new VerificacaoPlanta(mundo, canto, medidas[0], p.altura,
+                    medidas[1], alvo));
             int total = obra.stream().mapToInt(List::size).sum();
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
@@ -716,7 +722,7 @@ public final class Acoes {
         if (corpo == null) return Resultado.erro("NPC is not in the world");
         Set<String> pode = new HashSet<>();
         args.getAsJsonArray("may").forEach(e -> pode.add(e.getAsString()));
-        npc.movimento.parar(corpo, "cancelled");
+        npc.movimento.interromper(corpo, "cancelled");
         npc.construtor.parar();
         try {
             npc.roteiro.limitar(args.has("max_actions") ? args.get("max_actions").getAsInt() : -1,
@@ -764,7 +770,7 @@ public final class Acoes {
             if (Recipientes.perto(corpo, irAte)) return Resultado.ok(op.get().texto());
             npc.roteiro.parar(corpo);
             npc.trabalho.parar(corpo);
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             pokemon.pararCaca(corpo);
             JsonObject dados = new JsonObject();
             dados.addProperty("wait", npc.trabalho.noRecipiente(corpo, irAte, op));
@@ -806,15 +812,17 @@ public final class Acoes {
         if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
         String item = args.has("item") ? args.get("item").getAsString() : null;
         int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
+        BlockPos posicaoBau = null;
         try {
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             if (args.has("x") && args.has("y") && args.has("z")) {
-                BlockPos escolhido = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+                posicaoBau = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
                         args.get("z").getAsDouble());
-                if (escolhido.distSqr(corpo.blockPosition()) > 64 * 64) {
-                    return Resultado.erro("that chest is more than 64 blocks away");
+                if (posicaoBau.distSqr(corpo.blockPosition()) > 64 * 64) {
+                    return Resultado.erro("O baú em " + posicaoBau.toShortString()
+                            + " está a mais de 64 blocos; aproxime o NPC ou escolha outro recipiente.");
                 }
-                Trabalho.bauPedido(escolhido);
+                Trabalho.bauPedido(posicaoBau);
             }
             int tarefa;
             if (acao.equals("gather")) {
@@ -857,7 +865,11 @@ public final class Acoes {
             dados.addProperty("task", tarefa);
             return new Resultado(true, "working (task " + tarefa + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return Resultado.erro(e.getMessage());
+            String motivo = e.getMessage();
+            if (acao.equals("chest")) motivo = "Falha ao acessar o baú"
+                    + (posicaoBau == null ? " mais próximo" : " em " + posicaoBau.toShortString()) + ": " + motivo
+                    + ". Confira se ele existe, está carregado e está acessível.";
+            return Resultado.erro(motivo);
         } finally {
             Trabalho.bauPedido(null);
         }
@@ -871,7 +883,7 @@ public final class Acoes {
                 ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
         if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
         try {
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             int tarefa;
             if (acao.equals("mount") && args.has("x") && args.has("y") && args.has("z")) {
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(ponto(corpo, args)));

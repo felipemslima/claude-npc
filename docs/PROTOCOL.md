@@ -29,7 +29,7 @@ A change that breaks compatibility increments `protocol`.
 |---|---|---|
 | `status` | | position, players, mobs nearby, inventory, time |
 | `look` | `player` or `x`,`y`,`z` | |
-| `command` | `command` | runs with permission level 4; returns the output. (`server_command` with `dry_run` is answered by the brain and never reaches the mod) |
+| `command` | `command` | runs with permission level 4; returns the output. With `modo_sem_trapaca=true`, item-changing commands and conservative indirect forms are refused by the mod. (`server_command` with `dry_run` is answered by the brain and never reaches the mod) |
 | `backup_begin` | | saves, flushes and pauses autosave; `data.worldDir`. Autosave resumes after 15 minutes or if the brain disconnects |
 | `backup_end` | | resumes autosave |
 | `server_stop` | | stops the server |
@@ -47,6 +47,7 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
 | `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |
+| `blueprint_build` | `name`, `facing?`, `x?`,`y?`,`z?`, `base?`, `occupied?`, `by?` | builds an imported blueprint gradually; on completion the task message includes `report` with wrong, missing and extra block counts (extra includes blocks in blueprint air); verification skips unloaded chunks and continues across ticks |
 | `undo_build` | `by?`, `count?` (1-5, default 1; `times` is accepted too) | puts back, last block first, the blocks of the latest builds (kept in `config/companheiro/obras.json`: 5 builds, 20000 blocks, only block states, never chest contents). Only blocks still as placed, within 64 blocks of the NPC, in loaded chunks and where the terrain allows; the rest of a far build stays in the history. Error if the history is empty |
 | `build_history` | `by?` | the kept builds, newest first; `data.builds`: `index`, `when` (epoch ms), `author`, `blocks`, `x`,`y`,`z` (center), `dimension`. `by` limits to that author |
 | `eat` | | error if not hungry or no food |
@@ -70,4 +71,4 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `protect` | `player` | follows and attacks hostiles near that player |
 | `clear_area` | `near?` (player), `radius?` (2-24), `type?`, `one?` | ends with `cleared`, `unreachable` or `timeout` |
 
-The mod sends `{type:"task", task, kind, ok, reason}` when walking ends. `reason`: `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A newer request replaces the current one without a `task` message.
+The mod sends `{type:"task", task, kind, ok, reason, detail?}` when a task ends. `detail` is optional context with a location, a concrete cause, or a suggestion; the brain includes it in the player's result. Movement reasons include `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A movement replaced by another one sends `cancelled` for the old task before the new one can finish. A survival flee also returns the cancelled work result so a waiting script receives the failure. `blueprint_build` may also include `report` with its verification summary.

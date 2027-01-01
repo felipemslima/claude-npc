@@ -248,7 +248,9 @@ public final class Executor {
 
     private Movimento.Fim falhar(String motivo, NpcJogador corpo) {
         if (corpo != null) soltar(corpo);
-        ultimaMensagem = motivo;
+        BlockPos local = corpo == null ? origem : corpo.blockPosition();
+        ultimaMensagem = motivo + (local == null ? "" : " (falha perto de " + local.getX() + " " + local.getY()
+                + " " + local.getZ() + "; confira o alvo ou ajuste o roteiro)");
         return fechar(false, "script_error");
     }
 
@@ -515,7 +517,8 @@ public final class Executor {
                 BlockPos p = bloco(a);
                 contarAcao();
                 if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, p)) {
-                    throw new IllegalStateException("this block is protected");
+                    throw new IllegalStateException("bloco protegido em " + xyz(p)
+                            + "; peça ao dono para liberar o terreno.");
                 }
                 trabalhar(trabalho.quebrarEm(corpo, p, mundo.getBlockState(p).is(meus.get(p))));
                 return r();
@@ -730,7 +733,7 @@ public final class Executor {
             try {
                 return resposta(op.get());
             } catch (IllegalStateException e) {
-                return r(false, e.getMessage());
+                return r(false, recipienteFalha(alvo, e.getMessage()));
             }
         }
         int numero = trabalho.noRecipiente(corpo, alvo, op);
@@ -755,7 +758,7 @@ public final class Executor {
         espera = c -> {
             if (fimEsperado == null) return null;
             esperandoDe = 0;
-            return fimEsperado.ok() ? depois.apply(c) : r(false, fimEsperado.motivo());
+            return fimEsperado.ok() ? depois.apply(c) : r(false, motivo(fimEsperado));
         };
     }
 
@@ -767,6 +770,16 @@ public final class Executor {
             esperandoDe = 0;
             return fimEsperado.ok() ? r(true) : r(false, trabalho.detalhe(fimEsperado.motivo()));
         };
+    }
+
+    private static String motivo(Movimento.Fim fim) {
+        return fim.detalhe() == null ? fim.motivo() : fim.motivo() + " (" + fim.detalhe() + ")";
+    }
+
+    private static String recipienteFalha(BlockPos alvo, String motivo) {
+        if (alvo == null) return motivo;
+        return "Falha no recipiente em " + xyz(alvo) + ": " + motivo
+                + ". Confira se ele existe, está carregado e está acessível.";
     }
 
     /** Chega perto antes de mexer num bloco. */
@@ -795,17 +808,23 @@ public final class Executor {
         }
         contarAcao();
         return perto(corpo, p, () -> {
-            if (!estado.canSurvive(mundo, p)) return r(false, id + " cannot stay there");
+            if (!estado.canSurvive(mundo, p)) return r(false, id + " não pode ficar em " + xyz(p)
+                    + "; coloque o apoio necessário ou escolha outra posição.");
             if (!corpo.isCreative() && corpo.getInventory().countItem(estado.getBlock().asItem()) == 0) {
-                return r(false, "I have no " + id + " left");
+                return r(false, "Falta " + id + " no inventário para colocar em " + xyz(p) + ". Entregue o bloco e tente de novo.");
             }
             Construtor.Colocado c = Construtor.por(mundo, corpo, pedinte != null ? pedinte : corpo,
                     new Construtor.Peca(p, estado));
-            if (c == null) return r(false, "no room there, or it is protected");
+            if (c == null) return r(false, "Não consegui colocar " + id + " em " + xyz(p)
+                    + "; a posição pode estar ocupada ou protegida. Confira o local ou escolha outro.");
             colocados.add(c);
             meus.put(p, estado.getBlock());
             return r(true);
         });
+    }
+
+    private static String xyz(BlockPos p) {
+        return p.getX() + " " + p.getY() + " " + p.getZ();
     }
 
     private Object[] arar(NpcJogador corpo, ServerPlayer pedinte, BlockPos p) {

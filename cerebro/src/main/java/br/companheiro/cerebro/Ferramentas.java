@@ -133,7 +133,9 @@ public final class Ferramentas implements AutoCloseable {
                 + "facing them. facing: where the entrance points (north, south, east, west). x y z: lowest corner, "
                 + "instead of in front. base=false leaves out the model's grass and dirt ground. occupied: stop "
                 + "(default: refuses if anything is already there), skip (builds around it) or overwrite (replaces "
-                + "existing blocks: only when the requester explicitly asked to). undo_build and stop work.",
+                + "existing blocks: only when the requester explicitly asked to). After building, the whole volume "
+                + "is checked against the blueprint, including extra blocks in cells meant to be air; report the "
+                + "counts and offer to correct the remaining differences. undo_build and stop work.",
                 "name:string facing:string? x:number? y:number? z:number? base:boolean? occupied:string?",
                 Capacidade.CONSTRUIR, this::construirModelo));
         f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
@@ -238,7 +240,8 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONVERSAR, this::abrirPagina));
         f.add(criar("server_command", "Run a Minecraft server command and get its output (owner only). "
                 + "Runs immediately for the owner; never ask for permission. dry_run=true runs nothing: it shows the "
-                + "normalized command, whether it is allowed and, for fill/setblock/clone/kill/tp, how much it would touch.",
+                + "normalized command, whether it is allowed and, for fill/setblock/clone/kill/tp, how much it would touch. "
+                + "The server may refuse give/item/data/clear/loot commands, including through execute, when modo_sem_trapaca is enabled.",
                 "command:string dry_run:boolean?",
                 Capacidade.COMANDO, this::comando));
         f.add(criar("backup", "Zip the world folder safely while the server runs (owner only). "

@@ -16,12 +16,14 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.world.level.block.entity.BedBlockEntity;
@@ -53,7 +55,6 @@ public final class Trabalho {
     private static final int RAIO = 16;
     private static final int TRONCOS_MAXIMOS = 64;
     private static final int COLETA_MAXIMA = 64;
-    private static final int TICKS_POR_BLOCO = 8;
     private static final int DURACAO_MAXIMA = 20 * 120;
 
     /** Blocos que dizem "isto foi feito por alguem": nao se coleta encostado neles. */
@@ -774,29 +775,49 @@ public final class Trabalho {
                     }
                     throw new IllegalStateException("I cannot reach or see " + descrever(mundo, alvo));
                 }
-                if (!corpo.isCreative() && estado.requiresCorrectToolForDrops() && !estado.canBeReplaced()
-                        && !corpo.getMainHandItem().isCorrectToolForDrops(estado) && !pegarFerramenta(corpo, estado)) {
-                    throw new IllegalStateException("I have no tool that can collect " + descrever(mundo, alvo));
+                int slotFerramenta = prepararFerramenta(corpo, estado);
+                try {
+                    boolean temFerramenta = corpo.getMainHandItem().isCorrectToolForDrops(estado);
+                    if (!corpo.isCreative() && estado.requiresCorrectToolForDrops() && !estado.canBeReplaced()
+                            && !temFerramenta) {
+                        throw new IllegalStateException("I have no tool that can collect " + descrever(mundo, alvo));
+                    }
+                    BlockEntity entidade = mundo.getBlockEntity(alvo);
+                    // respeita protecao do spawn e mods de terreno, do NPC e de quem pediu
+                    if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, alvo)) {
+                        throw new IllegalStateException("this block is protected");
+                    }
+                    if (!mundo.mayInteract(corpo, alvo) || !PlayerBlockBreakEvents.BEFORE.invoker()
+                            .beforeBlockBreak(mundo, corpo, alvo, estado, entidade)) {
+                        throw new IllegalStateException("this block is protected");
+                    }
+                    if (mundo.getBlockState(alvo) != estado) {
+                        throw new IllegalStateException("that block changed");
+                    }
+                    corpo.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getCenter());
+                    corpo.swing(InteractionHand.MAIN_HAND, true);
+                    var area = new net.minecraft.world.phys.AABB(alvo).inflate(1.5);
+                    Set<ItemEntity> jaEstavam = new HashSet<>(mundo.getEntitiesOfClass(ItemEntity.class, area));
+                    float progresso = estado.getDestroyProgress(corpo, mundo, alvo);
+                    int tempoQuebra = Math.max(1, (int) Math.ceil(progresso > 0 ? 1.0 / progresso : 1));
+                    ItemStack ferramenta = corpo.getMainHandItem();
+                boolean podeDropar = !estado.requiresCorrectToolForDrops() || temFerramenta;
+                    boolean desgastavelUsada = ferramenta.isDamageableItem()
+                            && (ferramenta.isCorrectToolForDrops(estado) || ferramenta.getDestroySpeed(estado) > 1.0F);
+                    boolean quebrou = mundo.destroyBlock(alvo, false, corpo);
+                    if (quebrou) {
+                    if (podeDropar) Block.dropResources(estado, mundo, alvo, entidade, corpo, ferramenta);
+                        feitos++;
+                        if (desgastavelUsada) desgastarFerramenta(ferramenta, corpo);
+                        espera = tempoQuebra;
+                    }
+                    for (ItemEntity i : mundo.getEntitiesOfClass(ItemEntity.class, area)) {
+                        if (!jaEstavam.contains(i)) quedas.add(i);
+                    }
+                    return true;
+                } finally {
+                    restaurarFerramenta(corpo, slotFerramenta);
                 }
-                BlockEntity entidade = mundo.getBlockEntity(alvo);
-                // respeita protecao do spawn e mods de terreno, do NPC e de quem pediu
-                if (pedinte != null && !Terreno.podeUsar(mundo, pedinte, corpo, alvo)) {
-                    throw new IllegalStateException("this block is protected");
-                }
-                if (!mundo.mayInteract(corpo, alvo) || !PlayerBlockBreakEvents.BEFORE.invoker()
-                        .beforeBlockBreak(mundo, corpo, alvo, estado, entidade)) {
-                    throw new IllegalStateException("this block is protected");
-                }
-                corpo.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getCenter());
-                corpo.swing(InteractionHand.MAIN_HAND, true);
-                var area = new net.minecraft.world.phys.AABB(alvo).inflate(1.5);
-                Set<ItemEntity> jaEstavam = new HashSet<>(mundo.getEntitiesOfClass(ItemEntity.class, area));
-                if (mundo.destroyBlock(alvo, true, corpo)) feitos++;
-                for (ItemEntity i : mundo.getEntitiesOfClass(ItemEntity.class, area)) {
-                    if (!jaEstavam.contains(i)) quedas.add(i);
-                }
-                espera = TICKS_POR_BLOCO;
-                return true;
             }
         };
     }
@@ -958,7 +979,10 @@ public final class Trabalho {
         if (!ativo || movimentoFim == null || movimentoFim.tarefa() != andando) return movimentoFim;
         andando = 0;
         // uma aproximacao sem caminho nao derruba o trabalho: o passo diz o que nao alcanca
-        if (!movimentoFim.ok() && prazoDaAproximacao == 0) falha = movimentoFim.motivo();
+        if (!movimentoFim.ok() && prazoDaAproximacao == 0) {
+            falha = movimentoFim.motivo();
+            detalhe = movimentoFim.detalhe();
+        }
         prazoDaAproximacao = 0;
         return null;
     }
@@ -991,7 +1015,7 @@ public final class Trabalho {
         try {
             if (passo.agir(corpo)) passos.poll();
         } catch (IllegalStateException e) {
-            detalhe = e.getMessage();
+            detalhe = detalheFalha(e.getMessage(), onde);
             return encerrar(false, e.getMessage().contains("tool") ? "no_tool" : "blocked");
         }
         return null;
@@ -1002,12 +1026,43 @@ public final class Trabalho {
         return detalhe != null && (motivo.equals("blocked") || motivo.equals("no_tool")) ? detalhe : motivo;
     }
 
+    static String detalheFalha(String original, Vec3 onde) {
+        String causa = original == null ? "" : original.replaceAll("[\\r\\n\\p{Cntrl}]", " ");
+        if (causa.length() > 120) causa = causa.substring(0, 117) + "...";
+        String lower = causa.toLowerCase(java.util.Locale.ROOT);
+        String texto;
+        if (lower.contains("tool") || lower.contains("pickaxe") || lower.contains("axe")) {
+            texto = "Falta a ferramenta adequada; entregue uma ferramenta compatível e tente de novo.";
+        } else if (lower.contains("protect")) {
+            texto = "O terreno protege esse bloco; peça ao dono para liberar a área.";
+        } else if (lower.contains("chest is gone") || lower.contains("container is gone")) {
+            texto = "O recipiente não está mais ali; indique outro baú ou recipiente.";
+        } else if (lower.contains("nothing was moved")) {
+            texto = "Nada foi movido; confira se há o item, espaço no destino e espaço livre no inventário.";
+        } else if (lower.contains("cannot reach") || lower.contains("cannot see") || lower.contains("can't reach")) {
+            texto = "Não consigo alcançar ou ver o alvo; remova o obstáculo ou escolha uma posição mais próxima.";
+        } else if (lower.contains("cannot be broken") || lower.contains("cannot break")) {
+            texto = "Esse bloco não pode ser quebrado; escolha outro bloco permitido.";
+        } else if (lower.contains("changed")) {
+            texto = "O bloco mudou antes da ação; confira o estado atual e tente de novo.";
+        } else if (lower.contains("no chest nearby") || lower.contains("no container")) {
+            texto = "Não encontrei um recipiente por perto; use find_blocks para localizar um baú ou barril.";
+        } else {
+            texto = "Não consegui concluir a ação: " + causa + ". Confira o bloco e tente outra posição.";
+        }
+        if (onde != null) texto += " Local: " + (int) Math.floor(onde.x) + " " + (int) Math.floor(onde.y) + " "
+                + (int) Math.floor(onde.z) + ".";
+        return texto;
+    }
+
     private Movimento.Fim encerrar(boolean ok, String motivo) {
         if (!ativo) return null;
         ativo = false;
         passos.clear();
         andando = 0;
-        return new Movimento.Fim(tarefa, "work", ok, motivo);
+        String contexto = motivo.equals("blocked") || motivo.equals("no_tool") ? detalhe(motivo)
+                : motivo.equals("no_path") || motivo.equals("stuck") ? detalhe : null;
+        return new Movimento.Fim(tarefa, "work", ok, motivo, contexto);
     }
 
     public Movimento.Fim parar(NpcJogador corpo) {
@@ -1117,15 +1172,62 @@ public final class Trabalho {
                 .orElseThrow(() -> new IllegalStateException("no chest nearby"));
     }
 
-    private static boolean pegarFerramenta(NpcJogador corpo, BlockState estado) {
-        var inv = corpo.getInventory();
-        for (int i = 0; i < 9; i++) {
-            if (inv.getItem(i).isCorrectToolForDrops(estado)) {
-                inv.selected = i;
-                return true;
-            }
+    private static final int SLOT_MAO_SECUNDARIA = 40;
+
+    /** Slots normais (0-35) e mao secundaria; armadura nao e ferramenta de quebra. */
+    static int indiceFerramenta(Container inv, BlockState estado) {
+        return indiceFerramenta(inv, stack -> stack.isCorrectToolForDrops(estado)
+                || stack.getDestroySpeed(estado) > 1.0F);
+    }
+
+    /** Extracao pura para testar a busca sem precisar carregar as tags de ferramentas do Minecraft. */
+    static int indiceFerramenta(Container inv, Predicate<ItemStack> correta) {
+        int fim = Math.min(36, inv.getContainerSize());
+        for (int i = 0; i < fim; i++) {
+            if (correta.test(inv.getItem(i))) return i;
         }
-        return false;
+        if (inv.getContainerSize() > SLOT_MAO_SECUNDARIA
+                && correta.test(inv.getItem(SLOT_MAO_SECUNDARIA))) return SLOT_MAO_SECUNDARIA;
+        return -1;
+    }
+
+    /** Põe a ferramenta na mão principal sem alterar sua casa original. */
+    private static int prepararFerramenta(NpcJogador corpo, BlockState estado) {
+        Inventory inv = corpo.getInventory();
+        if (corpo.getMainHandItem().isCorrectToolForDrops(estado)) return -1;
+        int slot = indiceFerramenta(inv, estado);
+        if (slot < 0) return -1;
+        int mao = inv.selected;
+        ItemStack ferramenta = inv.getItem(slot);
+        ItemStack atual = inv.getItem(mao);
+        inv.setItem(slot, atual);
+        inv.setItem(mao, ferramenta);
+        return slot;
+    }
+
+    private static void restaurarFerramenta(NpcJogador corpo, int slot) {
+        if (slot < 0) return;
+        Inventory inv = corpo.getInventory();
+        int mao = inv.selected;
+        ItemStack ferramenta = inv.getItem(mao);
+        inv.setItem(mao, inv.getItem(slot));
+        inv.setItem(slot, ferramenta);
+    }
+
+    private static void desgastarFerramenta(ItemStack ferramenta, NpcJogador corpo) {
+        if (ferramenta.isEmpty() || !ferramenta.isDamageableItem()) return;
+        if (!corpo.isCreative()) {
+            ferramenta.hurtAndBreak(1, corpo, EquipmentSlot.MAINHAND);
+            return;
+        }
+        // hurtAndBreak ignora entidades em criativo; o NPC precisa gastar a ferramenta usada.
+        int dano = ferramenta.getDamageValue() + 1;
+        if (dano >= ferramenta.getMaxDamage()) {
+            ferramenta.shrink(1);
+            if (!ferramenta.isEmpty()) ferramenta.setDamageValue(0);
+        } else {
+            ferramenta.setDamageValue(dano);
+        }
     }
 
     private static Predicate<Item> filtro(String item) {

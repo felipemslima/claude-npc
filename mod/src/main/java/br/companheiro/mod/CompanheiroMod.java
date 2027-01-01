@@ -77,7 +77,8 @@ public final class CompanheiroMod implements ModInitializer {
             avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server)))));
             avisarFim(npc.roteiro.consumir(npc.trabalho.tick(server, npc.corpo(server))));
             avisarFim(npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so)));
-            npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
+            avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(
+                    npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho))));
             avisarFim(npc.construtor.tick(npc.corpo(server)));
             // trocado por outro pedido antes de acabar: quem esperava precisa saber
             esperando.entrySet().removeIf(e -> {
@@ -273,6 +274,10 @@ public final class CompanheiroMod implements ModInitializer {
         m.addProperty("kind", fim.tipo());
         m.addProperty("ok", fim.ok());
         m.addProperty("reason", fim.motivo());
+        if (fim.detalhe() != null && !fim.detalhe().isBlank()) m.addProperty("detail", fim.detalhe());
+        else if (fim.tipo().equals("work") && !fim.ok()) m.addProperty("detail", npc.trabalho.detalhe(fim.motivo()));
+        String relatorioPlanta = npc.construtor.consumirRelatorioPlanta(fim.tarefa());
+        if (relatorioPlanta != null) m.addProperty("report", relatorioPlanta);
         // o cerebro chama o agente com o resultado, menos se mandaram parar ou quem pediu saiu
         if (fim.tipo().equals("script") && !fim.motivo().equals("cancelled") && npc.roteiro.relatorio() != null) {
             m.addProperty("report", npc.roteiro.relatorio());

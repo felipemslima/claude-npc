@@ -14,6 +14,8 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +28,9 @@ import java.util.function.Supplier;
  */
 public final class Movimento {
     /** Fim de uma tarefa. reason: arrived, no_path, stuck, other_dimension, target_left, gone, cancelled, cleared, unreachable, timeout. */
-    public record Fim(int tarefa, String tipo, boolean ok, String motivo) {}
+    public record Fim(int tarefa, String tipo, boolean ok, String motivo, String detalhe) {
+        public Fim(int tarefa, String tipo, boolean ok, String motivo) { this(tarefa, tipo, ok, motivo, null); }
+    }
 
     private static final int REPLANEJAR_TICKS = 20;
     private static final int TICKS_SEM_ANDAR = 40;
@@ -36,6 +40,8 @@ public final class Movimento {
     private static final double DISTANCIA_SEGUINDO = 3;
 
     private int numero;
+    /** Fins de tarefas substituidas; drenados um por tick para que nenhum esperador fique preso. */
+    private final Deque<Fim> interrompidos = new ArrayDeque<>();
     private int tarefa;
     private String tipo;
     private Vec3 destino;
@@ -120,6 +126,7 @@ public final class Movimento {
     }
 
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
+        if (tipo != null) interrompidos.addLast(new Fim(tarefa, tipo, false, "cancelled"));
         pausa = 0;
         tipo = novoTipo;
         destino = ponto;
@@ -148,9 +155,19 @@ public final class Movimento {
         return terminar(false, motivo);
     }
 
+    /** Interrompe e agenda a notificacao quando o chamador nao consome o fim diretamente. */
+    public void interromper(NpcJogador corpo, String motivo) {
+        Fim fim = parar(corpo, motivo);
+        if (fim != null) interrompidos.addLast(fim);
+    }
+
     private Fim terminar(boolean ok, String motivo) {
+        return terminar(ok, motivo, null);
+    }
+
+    private Fim terminar(boolean ok, String motivo, String detalhe) {
         if (tipo == null) return null;
-        Fim fim = new Fim(tarefa, tipo, ok, motivo);
+        Fim fim = new Fim(tarefa, tipo, ok, motivo, detalhe);
         tipo = null;
         rota = null;
         return fim;
@@ -165,6 +182,8 @@ public final class Movimento {
 
     /** Um passo. Devolve o fim da tarefa quando ela acaba. */
     public Fim tick(MinecraftServer server, Supplier<NpcJogador> corpoAtual) {
+        Fim interrompido = interrompidos.pollFirst();
+        if (interrompido != null) return interrompido;
         if (tipo == null) {
             boiar(corpoAtual.get());
             return null;
@@ -350,7 +369,16 @@ public final class Movimento {
 
     private Fim fim(NpcJogador corpo, boolean ok, String motivo) {
         soltar(corpo);
-        return terminar(ok, motivo);
+        String detalhe = null;
+        if (motivo.equals("no_path") || motivo.equals("stuck")) {
+            BlockPos local = corpo.blockPosition();
+            detalhe = local.getX() + " " + local.getY() + " " + local.getZ();
+            if (destino != null) {
+                BlockPos alvo = BlockPos.containing(destino);
+                detalhe += " -> destino " + alvo.getX() + " " + alvo.getY() + " " + alvo.getZ();
+            }
+        }
+        return terminar(ok, motivo, detalhe);
     }
 
     /** Um lugar firme e livre junto de quem ele segue. So com teleporte_seguir=true. */
