@@ -16,7 +16,7 @@ Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execuç�
 - 0.27.0: lote A, confiabilidade.
 - 0.28.0: issue #8.
 - 0.29.0: issue #9.
-- 0.30.0: issue #10.
+- 0.30.0: avaliação de compatibilidade de raids; sem funcionalidade nova de raid.
 - 0.31.0: lote B, trabalho no mundo.
 - 0.32.0: lote C, habilidades e Pokémon.
 
@@ -226,6 +226,7 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 - Para capturar, o NPC entra numa batalha real contra um Pokémon selvagem elegível, tenta enfraquecê-lo sem derrubá-lo e usa suas próprias bolas. Pode dizer “pare” para cancelar a tarefa com segurança. A escolha de golpes roda em código local, sem chamada ao modelo por turno. O resultado informa se capturou, se o selvagem fugiu ou desmaiou, se o time caiu, se as bolas acabaram ou se houve outra falha.
 - Na QA com Cobblemon 1.8.4, um selvagem nível 5 foi capturado com Ultra Ball. Um selvagem nível 15 fez a tarefa expirar em 120 s sem lançar bola; nesse caso o NPC informou falha e preservou o servidor. Batalhas contra alvos mais fortes ainda precisam de validação.
 - O NPC não reduz artificialmente a vida do alvo. Não captura Pokémon de jogadores, shiny ou raros sem a permissão de dono configurada; não mexe em equipes de jogadores.
+- Não há suporte a `cobblemonraiddens` 0.13.5. O NPC pode interagir normalmente com o cristal, e o host precisa aceitar sua entrada pela interface. Depois de admitido, o participante precisa enviar `RaidChallengePacket` para desafiar o chefe; esse pacote depende do cliente do participante, que o NPC não tem. Não há caminho de servidor suportado para esse passo, então ele não é forjado nem simulado.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
 - Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.

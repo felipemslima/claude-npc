@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.30.0]
+
+Versão reservada à avaliação de compatibilidade com `cobblemonraiddens` 0.13.5. Não adiciona funcionalidade de raids; não é necessário instalar esta versão para usar o mod.
+
+### Investigado
+- O `NpcJogador` pode interagir normalmente com o cristal; o host precisa aceitar a entrada pela interface.
+- Depois de admitido, o participante precisa enviar `RaidChallengePacket` para desafiar o chefe. Esse pacote é enviado pelo cliente do participante; como o NPC não tem cliente, o servidor não oferece uma API pública suportada para esse passo. Simular o pacote ou replicar sua validação seria frágil e foi descartado.
+- O item 51 continua sem implementação. A integração só será retomada se o mod de raids expuser um fluxo de servidor suportado.
+
 ## [0.29.0]
 
 Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e captura.

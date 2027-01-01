@@ -65,13 +65,13 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
 - [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)
 - [ ] 50. Batalha por turnos de verdade contra selvagem e captura (QA final 0.29: Eevee nível 5 capturado com Ultra Ball; Eevee nível 15 expirou após 120 s sem lançar bola, selvagem vivo e time do NPC em 1/20 e 21/21 HP; sem erro de escolha nem crash; decisões são locais, sem chamadas ao modelo)
-- [ ] 51. Entrar em raids do cobblemonraiddens com o dono
+- [ ] 51. Entrar em raids do cobblemonraiddens com o dono (pendente: o host pode aceitar a entrada, mas após admissão o NPC participante precisa enviar `RaidChallengePacket` para desafiar o chefe; o pacote depende do cliente do participante e não há API de servidor suportada)
 
 ## Plano até a 0.32.0 (aprovado)
 
 - 0.27.0: lote A, confiabilidade (38, 41, 11, 6, 7, 8, 36; modo sem trapaça desligado por padrão).
 - 0.28.0: issue #8.
 - 0.29.0: issue #9.
-- 0.30.0: issue #10.
+- 0.30.0: avaliação de compatibilidade de raids; issue #10 permanece pendente.
 - 0.31.0, andar e trabalhar: 10, 22, 25, 26, 29, 42.
 - 0.32.0, habilidades e Pokémon: 39, 40, 30, 33, 35.
