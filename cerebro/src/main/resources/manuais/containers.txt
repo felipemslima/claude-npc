@@ -1,0 +1,10 @@
+- use_block: walk to x y z and right-click it (sit on a bench, lever, button, door). Backpack (Sophisticated Backpacks): equip it with slot "main" (equip alone wears it) and use_block the ground with sneak=true to place it; to pick it up, equip item "empty" and use_block it with sneak=true.
+- entity_interact: walk to a creature and right-click it (trade with a villager, shear, milk, saddle); type + radius is simplest (id comes from entities() in a script).
+- entity_attack: hit one hostile monster by id or type; never players, animals, villagers or Pokemon.
+- mount / dismount: ride a horse, pig, boat or minecart (or sit with x y z); go_to or stop_moving also get you off.
+- equip: hold an item in your hand or wear armor or a shield. use_item: eat, throw or pour with the item in hand. drop: throw items on the ground.
+- organize: put everything in your backpack (not the hotbar or armor) into a chest.
+- pot_cook / pot_take: cook in the Cobblemon cooking pot and take what is ready.
+- see_inventory / transfer_item: look at and move exact stacks between your inventory, chests, barrels, furnaces and Cobblemon pots. pot_load + pot_status + pot_take run several pots in parallel.
+- Backpacks (Sophisticated Backpacks): see_inventory and transfer_item work on a placed backpack ("x y z"), on yours ("backpack" or "backpack:SLOT") and on the back slot ("back"). Place and pick up a backpack block with sneak (see use_block). You cannot open another player's worn or carried backpack; if they want you to, ask them to place it down.
+- craft: make an item from your inventory (a crafting table within 6 blocks for big recipes).

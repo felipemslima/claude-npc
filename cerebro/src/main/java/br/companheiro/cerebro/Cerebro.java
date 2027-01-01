@@ -295,6 +295,12 @@ public final class Cerebro implements AutoCloseable {
         quem.addProperty("text", texto);
         if (voz) quem.addProperty("viaVoice", true);
         if (m.has("online")) quem.add("playersOnline", m.get("online"));
+        var habilidades = ferramentas.habilidades();
+        if (!habilidades.isEmpty()) {
+            var lista = new com.google.gson.JsonArray();
+            habilidades.forEach(lista::add);
+            quem.add("savedScripts", lista);
+        }
         List<String> contexto = new ArrayList<>(naoVisto);
         naoVisto.clear();
         continuacoes = 0;

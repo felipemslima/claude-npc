@@ -2,6 +2,17 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.32.0]
+
+Atualize o mod do servidor e o cérebro.
+
+### Adicionado
+- Manuais sob demanda (`manual`): as instruções fixas do agente ficaram bem menores; scripts, construção, recipientes, Pokémon, trabalho e Exp Candy são lidos só quando o assunto aparece.
+- Roteiros salvos viram habilidades: têm parâmetros (`script_save` com `params`) e a lista curta vai junto de cada pedido, para chamar pelo nome.
+- Roteiro de fábrica `exp_candy`: usa vários potes em paralelo, em etapas, pode guardar no baú e diz o que produziu.
+- `pokemon_manage`: o NPC cuida só do próprio time (curar numa máquina de cura, reordenar, item segurado, PC).
+- `pokemon_gyms`: com o rctmod, mostra o nível máximo de quem pediu e os próximos treinadores importantes e seus times (só leitura).
+
 ## [0.31.0]
 
 Atualize o mod do servidor e o cérebro.

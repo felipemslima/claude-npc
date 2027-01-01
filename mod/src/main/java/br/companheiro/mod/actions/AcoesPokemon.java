@@ -166,6 +166,11 @@ public final class AcoesPokemon {
                     yield Acoes.Resultado.ok(pokemons.pararBatalhaAmistosa(corpo, quem,
                             args.has("owner") && args.get("owner").getAsBoolean()));
                 }
+                case "pokemon_manage" -> Acoes.Resultado.ok(pokemons.cuidarDoTime(corpo, texto(args, "action"),
+                        args.has("slot") ? args.get("slot").getAsInt() : 0, args.has("other") ? args.get("other").getAsInt() : 0,
+                        texto(args, "item")));
+                case "pokemon_gyms" -> quem == null ? Acoes.Resultado.erro("only a player has gym progress")
+                        : Acoes.Resultado.ok(pokemons.ginasios(quem));
                 case "pokemon_raid" -> {
                     if (cacando) pararCaca(corpo);
                     if (capturaId != null) yield Acoes.Resultado.erro("a battle is already in progress");

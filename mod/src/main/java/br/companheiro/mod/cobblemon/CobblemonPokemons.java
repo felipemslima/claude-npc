@@ -300,6 +300,104 @@ public final class CobblemonPokemons implements Pokemons {
                 + "that Pokemon not allowed, or too far from the boss)");
     }
 
+    private static final int ALCANCE_DA_MAQUINA = 8;
+
+    @Override
+    public String ginasios(ServerPlayer quem) {
+        return GuiaDeGinasios.para(quem);
+    }
+
+    @Override
+    public String cuidarDoTime(NpcJogador npc, String acao, int vaga, int outra, String nome) {
+        var time = equipeDe(npc);
+        var pc = Cobblemon.INSTANCE.getStorage().getPC(npc);
+        if (acao.equals("pc")) {
+            List<String> guardados = new ArrayList<>();
+            pc.iterator().forEachRemaining(p -> guardados.add(p.getSpecies().getName() + " level " + p.getLevel()));
+            return guardados.isEmpty() ? "your PC box is empty" : String.join(", ",
+                    guardados.subList(0, Math.min(60, guardados.size()))) + " (" + guardados.size() + " in total)";
+        }
+        if (BattleRegistry.getBattleByParticipatingPlayer(npc) != null) throw new IllegalStateException("not during a battle");
+        switch (acao) {
+            case "heal" -> {
+                // como um jogador: so numa maquina de cura
+                boolean maquina = net.minecraft.core.BlockPos.betweenClosedStream(
+                        npc.blockPosition().offset(-ALCANCE_DA_MAQUINA, -3, -ALCANCE_DA_MAQUINA),
+                        npc.blockPosition().offset(ALCANCE_DA_MAQUINA, 3, ALCANCE_DA_MAQUINA))
+                        .anyMatch(p -> BuiltInRegistries.BLOCK.getKey(npc.serverLevel().getBlockState(p).getBlock())
+                                .toString().equals("cobblemon:healing_machine"));
+                if (!maquina) throw new IllegalStateException("walk to a healing machine first (within 8 blocks)");
+                time.heal();
+                return "team healed";
+            }
+            case "swap" -> {
+                membro(time, vaga);
+                if (outra < 1 || outra > 6 || outra == vaga) throw new IllegalStateException("say two different slots from 1 to 6");
+                time.swap(vaga - 1, outra - 1);
+                return "slots " + vaga + " and " + outra + " swapped";
+            }
+            case "give" -> {
+                Pokemon p = membro(time, vaga);
+                String id = nome.contains(":") ? nome : "cobblemon:" + nome;
+                for (ItemStack s : npc.getInventory().items) {
+                    String deste = BuiltInRegistries.ITEM.getKey(s.getItem()).toString();
+                    if (s.isEmpty() || !deste.equals(id) && !deste.equals("minecraft:" + nome)) continue;
+                    devolver(npc, p.swapHeldItem(s, true, false));
+                    return p.getSpecies().getName() + " now holds " + deste;
+                }
+                throw new IllegalStateException("you do not have " + nome);
+            }
+            case "take" -> {
+                Pokemon p = membro(time, vaga);
+                ItemStack item = p.removeHeldItem();
+                if (item.isEmpty()) throw new IllegalStateException(p.getSpecies().getName() + " holds nothing");
+                String texto = "took " + BuiltInRegistries.ITEM.getKey(item.getItem()) + " from " + p.getSpecies().getName();
+                devolver(npc, item);
+                return texto;
+            }
+            case "to_pc" -> {
+                Pokemon p = membro(time, vaga);
+                if (membros(npc).size() < 2) throw new IllegalStateException("that is your only Pokemon");
+                if (p.getEntity() != null) p.recall();
+                if (!time.remove(p)) throw new IllegalStateException("could not take it out of the team");
+                if (!pc.add(p)) {
+                    time.add(p);
+                    throw new IllegalStateException("the PC box is full");
+                }
+                return p.getSpecies().getName() + " moved to the PC";
+            }
+            case "from_pc" -> {
+                if (membros(npc).size() >= 6) throw new IllegalStateException("the team is full; move one to the PC first");
+                Pokemon achado = null;
+                var todos = pc.iterator();
+                while (todos.hasNext() && achado == null) {
+                    Pokemon p = todos.next();
+                    if (Pokemons.simples(p.getSpecies().getName()).equals(Pokemons.simples(nome))) achado = p;
+                }
+                if (achado == null) throw new IllegalStateException("no " + nome + " in your PC");
+                if (!pc.remove(achado)) throw new IllegalStateException("could not take it out of the PC");
+                if (!time.add(achado)) {
+                    pc.add(achado);
+                    throw new IllegalStateException("the team is full");
+                }
+                return achado.getSpecies().getName() + " joined the team";
+            }
+            default -> throw new IllegalStateException("action must be heal, swap, give, take, pc, to_pc or from_pc");
+        }
+    }
+
+    private static Pokemon membro(PlayerPartyStore time, int vaga) {
+        Pokemon p = vaga >= 1 && vaga <= 6 ? time.get(vaga - 1) : null;
+        if (p == null) throw new IllegalStateException("there is no Pokemon in slot " + vaga);
+        return p;
+    }
+
+    private static void devolver(NpcJogador npc, ItemStack item) {
+        if (item.isEmpty()) return;
+        br.companheiro.mod.npc.Transferencia.guardar(npc.getInventory(), 36, item);
+        if (!item.isEmpty()) npc.drop(item, false);
+    }
+
     private static void responderNpc(Captura c,
             com.cobblemon.mod.common.battles.ShowdownActionRequest pedido) {
         if (c.atorNpc.getRequest() != pedido || !c.atorNpc.getMustChoose()) return;

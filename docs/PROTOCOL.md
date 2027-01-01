@@ -88,3 +88,8 @@ Mod to brain: `{"type":"event","kind":...,"detail":...}` with kind `apanhando`, 
 | `clear_area` | `near?` (player), `radius?` (2-24), `type?`, `one?` | ends with `cleared`, `unreachable` or `timeout` |
 
 The mod sends `{type:"task", task, kind, ok, reason, detail?}` when a task ends. `detail` is optional context with a location, a concrete cause, or a suggestion; the brain includes it in the player's result. Movement reasons include `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A movement replaced by another one sends `cancelled` for the old task before the new one can finish. A body action response that replaces an active script includes `data.replacedTasks` with the cancelled task numbers; the brain passes that fact to the current agent in the same tool result, without another model call. A survival flee also returns the cancelled work result so a waiting script receives the failure. `blueprint_build` may also include `report` with its verification summary. A script completion includes `kind:"script"`, its task number, `report`, and `notify` (the combined `script_run.notify_on_end` / Lua `notify_on_end()` request); each script completion is handled independently. `pokemon_catch` ends with `kind:"capture"`; its `reason` and Portuguese `report` describe the outcome (`captured`, `fled`, `fainted`, `team_down`, `no_balls`, `failed`, or `cancelled`). `pokemon_battle_stop` safely ends a friendly battle without changing either real team.
+
+## Team care and gym guide (0.32.0)
+
+- `pokemon_manage` `{action: heal|swap|give|take|pc|to_pc|from_pc, slot?, other?, item?}`: only the NPC's own team.
+- `pokemon_gyms` `{}`: the requester's series, level cap and next key trainers (rctmod, read only).

@@ -52,6 +52,14 @@ public interface Pokemons {
     default CapturaIniciada desafiarRaid(NpcJogador npc, String qual) {
         throw new IllegalStateException("raids are unavailable");
     }
+    /** Cuida so do time do proprio NPC: heal, swap, give, take, to_pc, from_pc, pc. */
+    default String cuidarDoTime(NpcJogador npc, String acao, int vaga, int outra, String nome) {
+        throw new IllegalStateException("team care is unavailable");
+    }
+    /** Nivel maximo e proximos lideres de quem pediu (rctmod), so leitura. */
+    default String ginasios(ServerPlayer quem) {
+        throw new IllegalStateException("there is no gym guide without the trainer mod");
+    }
     default ResultadoCaptura resultadoCaptura(UUID id) { return ResultadoCaptura.FALHA; }
     default void cancelarCaptura(UUID id) {}
     default String pararBatalhaAmistosa(NpcJogador npc, ServerPlayer quem, boolean dono) {
