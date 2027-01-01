@@ -114,6 +114,7 @@ public final class Cerebro implements AutoCloseable {
         diario = new Diario(config.estado(), publica.memoria);
         ferramentas = new Ferramentas(config, permissoes, jogo, confirmacao, idioma, publica.memoria,
                 () -> turno, this::avisar, tarefas, geracao::get, marcaDoPc, autoMod);
+        ferramentas.vigiar = this::vigiarRoteiro;
     }
 
     /** Mensagem do mod. Roda na thread da conexao: nada aqui pode esperar. */
@@ -191,6 +192,33 @@ public final class Cerebro implements AutoCloseable {
                 + "\nCheck the result. If what they asked for is not finished and the next step is clear, do it now; "
                 + "do not repeat a step that failed the same way.";
         enfileirar(p, null, List.of(), aviso, true);
+    }
+
+    /** Quantos milissegundos vale um "segundo" do prazo dos roteiros; os testes encurtam. */
+    long milisPorSegundo = 1000;
+
+    /** Chama o agente se o roteiro ainda estiver rodando quando o prazo dele vencer, e volta a contar. */
+    private void vigiarRoteiro(int task, int segundos) {
+        relogio.schedule(() -> {
+            Pedido p = tarefas.roteiro(task);
+            if (p == null) return;   // acabou ou mandaram parar
+            String relato = ferramentas.roteiroRodando(task, p);
+            if (relato == null) return;
+            if (prazoVencido(p, task, segundos, relato)) vigiarRoteiro(task, segundos);
+        }, segundos * milisPorSegundo, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized boolean prazoVencido(Pedido p, int task, int segundos, String relato) {
+        // o mesmo teto dos fins de roteiro: nada de chamar para sempre sem ninguem falar
+        if (p.geracao() != geracao.get() || continuacoes >= config.continuacoesPorPedido()
+                || !limiteTotal.permitir("todos")) return false;
+        continuacoes++;
+        String aviso = "script task " + task + " is still running after " + segundos + " seconds. "
+                + Ferramentas.naoConfiavel(relato)
+                + "\nIf it is stuck or not making progress, stop it with script_stop task " + task
+                + ", fix the cause and run it again. If it is doing fine, do nothing and say nothing long.";
+        enfileirar(p, null, List.of(), aviso, true);
+        return true;
     }
 
     /** "claude, mod: faz tal coisa" (com o "mod:" logo no comeco). */

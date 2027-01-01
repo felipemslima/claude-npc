@@ -20,6 +20,13 @@ Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e ca
 ### Investigado
 - A batalha amistosa travada não foi reproduzida na QA sem um cliente selecionando golpes; a causa continua desconhecida. Foi adicionada uma ferramenta para encerrar com segurança uma batalha presa.
 
+## 0.28.1
+
+- O aviso de espera agora é "Pensando...".
+- Script que passa do prazo (`timeout_seconds`, 180 s por padrão) volta para o agente decidir.
+- Apoio temporário: ele sobe pondo blocos para alcançar um destino alto e desmonta depois.
+- Cortar um tronco de árvore natural derruba junto os de cima; árvores grandes (até 320 troncos).
+
 ## [0.28.0]
 
 Roteiros simultâneos e conversa sem interromper tarefas.

@@ -265,6 +265,18 @@ class CerebroTest {
     }
 
     @Test
+    void roteiroQuePassaDoPrazoChamaOAgente(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, false, java.util.Map.of("continuacoes_script", "2"));
+        c.jogo.roteiro = 7;
+        c.cerebro.milisPorSegundo = 10;
+        usar(c, "Dono", DONO, "script_run {\"code\":\"x=1\",\"timeout_seconds\":30}");
+        Thread.sleep(6000);   // cada vez do agente leva 1,5 s;: o teto corta no segundo aviso
+        assertEquals(2, c.agentes.stream().flatMap(g -> g.perguntas.stream()).filter(q -> q.contains("still running")).count());
+        assertTrue(c.agentes.get(0).perguntas.get(1).contains("still running after 30 seconds"));
+        c.cerebro.esperar();
+    }
+
+    @Test
     void semPedirAvisoOFimNaoCustaChamadaMasErroChama(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.jogo.roteiro = 7;

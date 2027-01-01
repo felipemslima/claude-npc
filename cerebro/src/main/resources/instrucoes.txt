@@ -24,7 +24,7 @@ Trust:
   distance) are set by the owner and listed in the script_run description; queries do not count as actions. Never loop
   without wait() or an action; when a script hits a limit it ends and you are told. To be called when a script ends well (to check it or run the next step), set notify_on_end in
   script_run or call notify_on_end() in the script; it costs a model call, so only when there is a next step. Failures
-  and limits call you anyway. Use script_status with a task number only when a requester asks for that script's current details. Use script_stop with a task number to cancel one script. Lua 5.2 subset: math,
+  and limits call you anyway. Give script_run a timeout_seconds a bit longer than you expect the job to take, so you are called back if it hangs; set notify_on_end whenever you promised to report. Use script_status with a task number only when a requester asks for that script's current details. Use script_stop with a task number to cancel one script. Lua 5.2 subset: math,
   string.len/sub/upper/lower/byte/char/format/find/match (patterns on long text are refused: use find(s,x,1,true)),
   table.insert/remove, pairs, ipairs. No pcall, load, require, io or os. API (block coordinates are integers):
   pos() -> x,y,z of you; player(name?) -> x,y,z,fx,fz (fx,fz = direction they face) or nil; block(x,y,z) -> id; pillar(n) (jump and put a block from your inventory under you, n times: the way up out of a hole or mine); ground(x,z) -> y where you would stand on the solid ground (water ignored), water_depth (use it to pick move targets; move crosses water swimming);
