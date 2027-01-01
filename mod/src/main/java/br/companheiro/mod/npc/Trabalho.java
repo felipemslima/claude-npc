@@ -102,6 +102,7 @@ public final class Trabalho {
     private int prazoDaAproximacao;
     private int espera;
     private int duracao;
+    private int limite = DURACAO_MAXIMA;
     private int feitos;
     private String falha;
     /** Por que o ultimo passo falhou (texto do jogo), para o roteiro ler. */
@@ -123,6 +124,7 @@ public final class Trabalho {
         andando = 0;
         espera = 0;
         duracao = 0;
+        limite = DURACAO_MAXIMA;
         feitos = 0;
         falha = null;
         detalhe = null;
@@ -187,8 +189,295 @@ public final class Trabalho {
         arvore.stream().sorted(Comparator.comparingInt(BlockPos::getY))
                 .forEach(p -> passos.add(quebrar(base, p, true)));
         passos.add(recolher());
+        replantar(base, mundo.getBlockState(base).getBlock());
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
+    }
+
+    /** Depois de cortar, planta a muda daquela madeira, se ele tiver uma. Carvalho escuro pede quatro: fica. */
+    private void replantar(BlockPos base, Block tronco) {
+        String madeira = BuiltInRegistries.BLOCK.getKey(tronco).getPath().replace("_log", "");
+        if (madeira.equals("dark_oak")) return;
+        passos.add(new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(base);
+            }
+
+            public boolean agir(NpcJogador c) {
+                ServerLevel mundo = c.serverLevel();
+                for (ItemStack s : c.getInventory().items) {
+                    if (!(s.getItem() instanceof net.minecraft.world.item.BlockItem item)) continue;
+                    String nome = BuiltInRegistries.BLOCK.getKey(item.getBlock()).getPath();
+                    if (!nome.equals(madeira + "_sapling") && !nome.equals(madeira + "_propagule")) continue;
+                    BlockState muda = item.getBlock().defaultBlockState();
+                    if (mundo.getBlockState(base).isAir() && muda.canSurvive(mundo, base)
+                            && Terreno.podeAlterar(mundo, pedinte, c, base) && mundo.setBlockAndUpdate(base, muda)) {
+                        s.shrink(1);
+                    }
+                    break;
+                }
+                return true;
+            }
+        });
+    }
+
+    /* ---------- fazenda ---------- */
+
+    private static final int RAIO_DA_FAZENDA = 16;
+    private static final int COLHEITA_MAXIMA = 128;
+
+    /** Colhe so o maduro: plantacoes (replantando) e berries e apricorns do Cobblemon (clicando, sem quebrar). */
+    public int colher(NpcJogador corpo, ServerPlayer quem, String nome) {
+        novo();
+        pedinte = quem;
+        ServerLevel mundo = corpo.serverLevel();
+        BlockPos centro = corpo.blockPosition();
+        String filtro = nome == null ? "" : nome.replace("minecraft:", "").replace("cobblemon:", "");
+        List<BlockPos> maduros = BlockPos.betweenClosedStream(centro.offset(-RAIO_DA_FAZENDA, -4, -RAIO_DA_FAZENDA),
+                        centro.offset(RAIO_DA_FAZENDA, 8, RAIO_DA_FAZENDA)).map(BlockPos::immutable)
+                .filter(p -> maduro(mundo.getBlockState(p))
+                        && (filtro.isEmpty() || nomeDe(mundo.getBlockState(p)).contains(filtro))
+                        && !Terreno.protegida(mundo, p))
+                .sorted(Comparator.comparingDouble(p -> p.distSqr(centro))).limit(COLHEITA_MAXIMA).toList();
+        if (maduros.isEmpty()) throw new IllegalStateException("nothing ripe to harvest nearby");
+        limite = 20 * 60 * 10;
+        maduros.forEach(p -> passos.add(seDerParaVer(colherUm(p))));
+        passos.add(recolher());
+        return comecar(corpo);
+    }
+
+    private static boolean doCobblemon(BlockState estado) {
+        var chave = BuiltInRegistries.BLOCK.getKey(estado.getBlock());
+        return chave.getNamespace().equals("cobblemon")
+                && (chave.getPath().endsWith("_berry") || chave.getPath().endsWith("_apricorn"));
+    }
+
+    static boolean maduro(BlockState estado) {
+        if (estado.getBlock() instanceof net.minecraft.world.level.block.CropBlock plantacao) return plantacao.isMaxAge(estado);
+        if (estado.getBlock() != net.minecraft.world.level.block.Blocks.NETHER_WART && !doCobblemon(estado)) return false;
+        for (var p : estado.getProperties()) {
+            if (p instanceof net.minecraft.world.level.block.state.properties.IntegerProperty idade && p.getName().equals("age")) {
+                return estado.getValue(idade).equals(java.util.Collections.max(idade.getPossibleValues()));
+            }
+        }
+        return false;
+    }
+
+    private Passo colherUm(BlockPos p) {
+        return new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(p);
+            }
+
+            public boolean agir(NpcJogador c) {
+                ServerLevel mundo = c.serverLevel();
+                BlockState estado = mundo.getBlockState(p);
+                if (!maduro(estado)) return true;
+                if (!alcancaEVe(c, p, true)) throw new IllegalStateException("I cannot reach or see " + descrever(mundo, p));
+                if (!Terreno.podeAlterar(mundo, pedinte, c, p)) throw new IllegalStateException("this block is protected");
+                var area = new net.minecraft.world.phys.AABB(p).inflate(2.5);
+                Set<ItemEntity> jaEstavam = new HashSet<>(mundo.getEntitiesOfClass(ItemEntity.class, area));
+                c.lookAt(EntityAnchorArgument.Anchor.EYES, p.getCenter());
+                c.swing(InteractionHand.MAIN_HAND, true);
+                if (doCobblemon(estado)) {
+                    c.gameMode.useItemOn(c, mundo, c.getMainHandItem(), InteractionHand.MAIN_HAND,
+                            new BlockHitResult(p.getCenter(), net.minecraft.core.Direction.UP, p, false));
+                    feitos++;
+                } else if (PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(mundo, c, p, estado, null)) {
+                    ItemStack semente = estado.getBlock().getCloneItemStack(mundo, p, estado);
+                    if (mundo.destroyBlock(p, true, c)) {
+                        feitos++;
+                        for (ItemEntity i : mundo.getEntitiesOfClass(ItemEntity.class, area)) {
+                            if (!jaEstavam.contains(i)) {
+                                i.setNoPickUpDelay();
+                                i.playerTouch(c);
+                            }
+                        }
+                        // replanta com uma semente que ele tem: nunca do nada
+                        int casa = c.getInventory().findSlotMatchingItem(semente);
+                        BlockState nova = estado.getBlock().defaultBlockState();
+                        if (casa >= 0 && nova.canSurvive(mundo, p) && mundo.setBlockAndUpdate(p, nova)) {
+                            c.getInventory().removeItem(casa, 1);
+                        }
+                    }
+                }
+                for (ItemEntity i : mundo.getEntitiesOfClass(ItemEntity.class, area)) {
+                    if (!jaEstavam.contains(i)) quedas.add(i);
+                }
+                return true;
+            }
+        };
+    }
+
+    /* ---------- mineracao ---------- */
+
+    private static final int TUNEL_MAXIMO = 64;
+    private static final int DESCIDA_MAXIMA = 96;
+    private static final int TOCHA_A_CADA = 6;
+
+    /** A ultima mineracao que nao acabou, para retomar de onde parou. */
+    private Mina mina;
+
+    private static final class Mina {
+        net.minecraft.core.Direction rumo;
+        String dimensao;
+        BlockPos pe;
+        int alturaFinal;
+        int falta;
+        int passos;
+    }
+
+    /** Escada ate a altura y e depois tunel, so com o minerio que aparece. y null = continuar a ultima. */
+    public int minerar(NpcJogador corpo, ServerPlayer quem, Integer y, int comprimento, String direcao) {
+        novo();
+        pedinte = quem;
+        ServerLevel mundo = corpo.serverLevel();
+        String dimensao = mundo.dimension().location().toString();
+        Mina m = mina;
+        if (y != null || m == null || !m.dimensao.equals(dimensao)) {
+            if (y == null) throw new IllegalStateException("say the height (y) to mine to");
+            m = new Mina();
+            m.rumo = direcao == null || direcao.isBlank() ? (quem != null ? quem : corpo).getDirection()
+                    : net.minecraft.core.Direction.byName(direcao.toLowerCase(java.util.Locale.ROOT));
+            if (m.rumo == null || m.rumo.getAxis().isVertical()) {
+                throw new IllegalArgumentException("direction must be north, south, east or west");
+            }
+            m.dimensao = dimensao;
+            m.pe = corpo.blockPosition();
+            m.alturaFinal = Math.max(y, mundo.getMinBuildHeight() + 5);
+            if (m.alturaFinal > m.pe.getY()) throw new IllegalStateException("that height is above me; I only dig down or straight");
+            if (m.pe.getY() - m.alturaFinal > DESCIDA_MAXIMA) {
+                throw new IllegalStateException("too deep for one job: at most " + DESCIDA_MAXIMA + " blocks down");
+            }
+            m.falta = Math.clamp(comprimento <= 0 ? 16 : comprimento, 1, TUNEL_MAXIMO);
+            mina = m;
+        }
+        limite = 20 * 60 * 15;
+        if (corpo.blockPosition().distSqr(m.pe) > 2) passos.add(andarAte(m.pe));
+        passos.add(planejarMina(m));
+        return comecar(corpo);
+    }
+
+    private Passo andarAte(BlockPos p) {
+        return new Passo() {
+            public Vec3 onde() {
+                return Vec3.atBottomCenterOf(p);
+            }
+
+            public double alcance() {
+                return 0.3;
+            }
+
+            public boolean agir(NpcJogador c) {
+                if (c.blockPosition().distSqr(p) > 2) throw new IllegalStateException("I cannot reach the mine at " + p.toShortString());
+                return true;
+            }
+        };
+    }
+
+    /** Um degrau ou um bloco de tunel de cada vez: confere, quebra, anda e poe a si mesmo de novo na fila. */
+    private Passo planejarMina(Mina m) {
+        return new Passo() {
+            private int vezes;
+
+            public Vec3 onde() {
+                return null;
+            }
+
+            public boolean agir(NpcJogador c) {
+                ServerLevel mundo = c.serverLevel();
+                boolean descendo = m.pe.getY() > m.alturaFinal;
+                if (!descendo && m.falta <= 0) {
+                    mina = null;
+                    return true;
+                }
+                BlockPos frente = m.pe.relative(m.rumo);
+                BlockPos novoPe = descendo ? frente.below() : frente;
+                List<BlockPos> cavar = descendo ? List.of(frente.above(), frente, novoPe) : List.of(frente.above(), frente);
+                for (BlockPos p : cavar) semLiquido(mundo, p);
+                if (mundo.getBlockState(novoPe.below()).getCollisionShape(mundo, novoPe.below()).isEmpty()) {
+                    throw new IllegalStateException("there is a cave or a drop ahead at " + novoPe.below().toShortString());
+                }
+                List<BlockPos> cheios = cavar.stream()
+                        .filter(p -> !mundo.getBlockState(p).getCollisionShape(mundo, p).isEmpty()).toList();
+                if (!cheios.isEmpty()) {
+                    // cascalho e areia caem de novo no buraco: volta aqui ate ficar livre
+                    if (++vezes > 40) throw new IllegalStateException("the tunnel keeps filling up at " + frente.toShortString());
+                    cheios.forEach(p -> passos.add(quebrar(p, p, false)));
+                    passos.add(recolher());
+                    passos.add(this);
+                    // este passo sai da frente da fila ao voltar true; a copia no fim e a proxima vez
+                    return true;
+                }
+                passos.add(andarAte(novoPe));
+                passos.add(new Passo() {
+                    public Vec3 onde() {
+                        return null;
+                    }
+
+                    public boolean agir(NpcJogador corpo) {
+                        m.pe = novoPe;
+                        m.passos++;
+                        if (!descendo) m.falta--;
+                        if (m.passos % TOCHA_A_CADA == 0) tocha(corpo, novoPe);
+                        List<BlockPos> minerios = expostos(corpo, List.of(novoPe, novoPe.above()));
+                        minerios.forEach(p -> passos.add(seDerParaVer(quebrar(p, p, false))));
+                        if (!minerios.isEmpty()) passos.add(recolher());
+                        passos.add(planejarMina(m));
+                        return true;
+                    }
+                });
+                return true;
+            }
+        };
+    }
+
+    private static void semLiquido(ServerLevel mundo, BlockPos p) {
+        if (!mundo.getFluidState(p).isEmpty()) throw new IllegalStateException("stopped before liquid at " + p.toShortString());
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            BlockPos v = p.relative(d);
+            if (!mundo.getFluidState(v).isEmpty()) {
+                throw new IllegalStateException("stopped before liquid (water or lava) at " + v.toShortString());
+            }
+        }
+    }
+
+    /** Minerio encostado no vazio do tunel (nunca atras de parede) e sem liquido em volta. */
+    private List<BlockPos> expostos(NpcJogador corpo, List<BlockPos> vazios) {
+        ServerLevel mundo = corpo.serverLevel();
+        List<BlockPos> achados = new ArrayList<>();
+        for (BlockPos vazio : vazios) {
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                BlockPos p = vazio.relative(d).immutable();
+                String nome = nomeDe(mundo.getBlockState(p));
+                if (!nome.endsWith("_ore") && !nome.equals("ancient_debris") || achados.contains(p)
+                        || Terreno.protegida(mundo, p)) continue;
+                if (nome.contains("diamond")) achouDiamante = p;
+                // o chao onde ele pisa fica
+                if (p.equals(vazios.get(0).below())) continue;
+                if (java.util.Arrays.stream(net.minecraft.core.Direction.values())
+                        .allMatch(l -> mundo.getFluidState(p.relative(l)).isEmpty())) achados.add(p);
+            }
+        }
+        return achados;
+    }
+
+    /** Ultimo diamante visto, para o aviso de evento; consumido por quem avisa. */
+    private BlockPos achouDiamante;
+
+    public BlockPos diamanteVisto() {
+        BlockPos p = achouDiamante;
+        achouDiamante = null;
+        return p;
+    }
+
+    private void tocha(NpcJogador c, BlockPos p) {
+        ServerLevel mundo = c.serverLevel();
+        int casa = c.getInventory().findSlotMatchingItem(new ItemStack(net.minecraft.world.item.Items.TORCH));
+        var luz = net.minecraft.world.level.block.Blocks.TORCH.defaultBlockState();
+        if (casa < 0 || !mundo.getBlockState(p).isAir() || !luz.canSurvive(mundo, p)
+                || !Terreno.podeAlterar(mundo, pedinte, c, p)) return;
+        if (mundo.setBlockAndUpdate(p, luz)) c.getInventory().removeItem(casa, 1);
     }
 
     /** O bloco para o qual a pessoa esta olhando. */
@@ -215,7 +504,7 @@ public final class Trabalho {
         conferirQuebravel(mundo, p, estado);
         String id = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).getPath();
         boolean planta = estado.canBeReplaced() || estado.is(BlockTags.CROPS);
-        if (protegerConstrucoes && !foiOProprioRoteiro && !planta) {
+        if (protegerConstrucoes && !foiOProprioRoteiro && !planta && !Terreno.liberada(mundo, p)) {
             boolean luz = LUZ_SOLTA.matcher(id).matches();
             boolean natural = luz || NATURAIS.contains(id) || id.endsWith("_ore")
                     || (estado.is(BlockTags.LOGS) && arvore(mundo, p) != null);
@@ -285,7 +574,8 @@ public final class Trabalho {
         novo();
         pedinte = quem;
         String id = nome.replace("minecraft:", "");
-        if (protegerConstrucoes && !NATURAIS.contains(id) && !id.endsWith("_ore")) {
+        if (protegerConstrucoes && !NATURAIS.contains(id) && !id.endsWith("_ore")
+                && !Terreno.liberada(corpo.serverLevel(), corpo.blockPosition())) {
             throw new IllegalArgumentException("I only collect natural blocks (dirt, sand, gravel, stone, ores...). "
                     + "For wood use what=tree");
         }
@@ -297,7 +587,8 @@ public final class Trabalho {
                 .filter(p -> BuiltInRegistries.BLOCK.getKey(mundo.getBlockState(p).getBlock()).getPath().equals(id))
                 // exposto ao ar, sem estar em cima dele mesmo, e longe de construcao
                 .filter(p -> mundo.getBlockState(p.above()).canBeReplaced() && !p.equals(centro.below())
-                        && !(protegerConstrucoes && construcaoPerto(mundo, p) != null))
+                        && !Terreno.protegida(mundo, p)
+                        && !(protegerConstrucoes && !Terreno.liberada(mundo, p) && construcaoPerto(mundo, p) != null))
                 .sorted(Comparator.comparingDouble(p -> p.distSqr(centro))).limit(n).toList();
         if (achados.isEmpty()) throw new IllegalStateException("no " + id + " found nearby");
         for (BlockPos p : achados) {
@@ -376,6 +667,11 @@ public final class Trabalho {
                 BlockState estado = mundo.getBlockState(pos);
                 String nome = BuiltInRegistries.BLOCK.getKey(estado.getBlock()).toString();
                 if (estado.isAir()) throw new IllegalStateException("there is no block at " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+                var naMao = c.getMainHandItem().getItem();
+                if ((naMao instanceof net.minecraft.world.item.BlockItem || naMao instanceof net.minecraft.world.item.BucketItem)
+                        && Terreno.protegida(mundo, pos)) {
+                    throw new IllegalStateException("protected area: I place nothing there");
+                }
                 if (!Terreno.podeUsar(mundo, quem, c, pos)) throw new IllegalStateException("protected block (" + nome + ")");
                 c.lookAt(EntityAnchorArgument.Anchor.EYES, pos.getCenter());
                 Vec3 de = c.getEyePosition().subtract(pos.getCenter());
@@ -1004,7 +1300,7 @@ public final class Trabalho {
         if (!ativo) return null;
         servidor = server;
         if (corpo == null || corpo.morreu()) return encerrar(false, "gone");
-        if (++duracao > DURACAO_MAXIMA) return encerrar(false, "timeout");
+        if (++duracao > limite) return encerrar(false, "timeout");
         if (falha != null) return encerrar(false, falha);
         if (andando != 0) {
             if (prazoDaAproximacao == 0 || --prazoDaAproximacao > 0) return null;
@@ -1089,6 +1385,9 @@ public final class Trabalho {
             + "proteger_construcoes=false";
 
     private void conferirQuebravel(ServerLevel mundo, BlockPos p, BlockState estado) {
+        if (Terreno.protegida(mundo, p)) {
+            throw new IllegalStateException("protected area at " + p.getX() + " " + p.getY() + " " + p.getZ());
+        }
         if (estado.getDestroySpeed(mundo, p) < 0 || !estado.getFluidState().isEmpty()) {
             throw new IllegalStateException("that block cannot be broken");
         }

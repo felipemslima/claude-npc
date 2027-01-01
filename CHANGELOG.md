@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.31.0]
+
+Atualize o mod do servidor e o cérebro.
+
+### Adicionado
+- Portas e portões de madeira no caminho são abertos e fechados depois. Porta de ferro e terreno protegido pelo servidor ficam como estão.
+- `mine`: escada e túnel até uma altura, com tochas do inventário, só minério exposto, parando antes de água, lava ou caverna; `mine` sem altura retoma.
+- `farm`: colhe só o maduro (plantações com replantio, berries e apricorns do Cobblemon); pode guardar no baú. Cortar árvore agora replanta a muda, se houver no inventário.
+- Áreas marcadas (`area_save`, `area_list`, `area_delete`): `protected` impede quebrar e pôr; `dig` libera quebrar perto de construções.
+- Eventos do jogo para o agente (apanhando, vida baixa, inventário cheio, ferramenta quebrando, diamante), desligados por padrão.
+- Opções novas do cérebro: `eventos`, `eventos_intervalo_segundos`, `areas_amigos`.
+
+### Corrigido
+- Seguir alguém que está parado não faz mais o NPC descer da montaria.
+
 ## [0.30.0]
 
 Atualize o mod do servidor e o cérebro. Requer `cobblemonraiddens` (testado 0.13.5) para raids; sem ele nada muda.

@@ -138,7 +138,7 @@ public final class Construtor {
             if (mundo.isOutsideBuildHeight(p.pos()) || !livre && !troca
                     || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()),
                             e -> !e.isSpectator() && !p.estado().getCollisionShape(mundo, p.pos()).isEmpty()).isEmpty()
-                    || !Terreno.podeUsar(mundo, quem, corpo, p.pos())) {
+                    || !Terreno.podeAlterar(mundo, quem, corpo, p.pos())) {
                 if (detalhe == null) detalhe = "Não pude colocar o grupo em " + p.pos().getX() + " " + p.pos().getY()
                         + " " + p.pos().getZ() + "; confira espaço, proteção do terreno e altura do mundo.";
                 pulados += grupo.size();
@@ -258,7 +258,7 @@ public final class Construtor {
                 || !mundo.getEntitiesOfClass(Player.class, new AABB(p.pos()),
                         e -> !e.isSpectator() && (e != corpo || !p.estado().getCollisionShape(mundo, p.pos()).isEmpty()))
                         .isEmpty()
-                || !Terreno.podeUsar(mundo, quem, corpo, p.pos())) {
+                || !Terreno.podeAlterar(mundo, quem, corpo, p.pos())) {
             return null;
         }
         boolean materialConsumido = !corpo.isCreative();
@@ -336,7 +336,7 @@ public final class Construtor {
             // grama coberta vira terra sozinha: ainda e o que foi posto
             if (!(agora.equals(posto) || agora.equals("minecraft:dirt") && posto.equals("minecraft:grass_block"))
                     // o terreno pode ter sido protegido depois da obra
-                    || !Terreno.podeUsar(mundo, quem, corpo, pos)) {
+                    || !Terreno.podeAlterar(mundo, quem, corpo, pos)) {
                 pulados++;
                 continue;
             }

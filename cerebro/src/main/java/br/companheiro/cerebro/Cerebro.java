@@ -124,11 +124,30 @@ public final class Cerebro implements AutoCloseable {
             case "voice" -> chat(m, true);
             case "stop" -> parar(m);
             case "task" -> fimDeTarefa(m);
+            case "event" -> evento(m);
             default -> {}
         }
     }
 
     private int continuacoes;
+    /** Quem falou por ultimo: e na conversa dessa pessoa que um evento do jogo chega. */
+    private Pedido ultimoPedido;
+    private final java.util.Map<String, Long> ultimoEvento = new java.util.HashMap<>();
+
+    /** So o que foi ligado em "eventos", e no maximo um de cada tipo por intervalo. */
+    private synchronized void evento(JsonObject m) {
+        String tipo = m.get("kind").getAsString();
+        Pedido p = ultimoPedido;
+        if (p == null || p.geracao() != geracao.get() || !config.eventos().contains(tipo)) return;
+        long agora = System.currentTimeMillis();
+        Long antes = ultimoEvento.get(tipo);
+        if (antes != null && agora - antes < config.eventosIntervaloSegundos() * milisPorSegundo) return;
+        if (continuacoes >= config.continuacoesPorPedido() || !limiteTotal.permitir("todos")) return;
+        ultimoEvento.put(tipo, agora);
+        continuacoes++;
+        enfileirar(p, null, List.of(), "game event " + tipo + ": " + Ferramentas.naoConfiavel(m.get("detail").getAsString())
+                + "\nAct only if it matters for what you were asked; otherwise answer very briefly.", true);
+    }
 
     /** O mod avisa quando um andar acaba. So os fracassos sao contados no chat, sem gastar o modelo. */
     private void fimDeTarefa(JsonObject m) {
@@ -279,6 +298,7 @@ public final class Cerebro implements AutoCloseable {
         List<String> contexto = new ArrayList<>(naoVisto);
         naoVisto.clear();
         continuacoes = 0;
+        ultimoPedido = pedido;
         // ha outro pedido sendo atendido: avisa ja que este ficou na fila
         if (config.avisos() && (turno != null || !fila.getQueue().isEmpty()) && entendi(pedido, "ack.queued")) {
             jaAvisados.add(pedido);

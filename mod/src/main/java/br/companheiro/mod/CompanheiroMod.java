@@ -66,6 +66,7 @@ public final class CompanheiroMod implements ModInitializer {
     private final Pokemons pokemons = Pokemons.carregar();
     private AcoesPokemon pokemon;
     private Ponte ponte;
+    private final br.companheiro.mod.npc.Eventos eventos = new br.companheiro.mod.npc.Eventos();
 
     @Override
     public void onInitialize() {
@@ -87,6 +88,13 @@ public final class CompanheiroMod implements ModInitializer {
                 return true;
             });
             acoes.tick(server);
+            eventos.tick(npc.corpo(server), npc.trabalho, (tipo, detalhe) -> {
+                if (ponte == null) return;
+                JsonObject e = mensagem("event");
+                e.addProperty("kind", tipo);
+                e.addProperty("detail", detalhe);
+                ponte.enviar(e);
+            });
             pokemon.tick(server, (jogador, texto) -> dizer(server, texto, jogador), idioma);
         });
         // fala vinda do mod de voz do jogador (quem nao tem o mod simplesmente nunca manda)

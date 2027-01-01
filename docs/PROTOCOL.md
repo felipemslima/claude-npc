@@ -40,6 +40,17 @@ A change that breaks compatibility increments `protocol`.
 
 The mod trusts the authenticated brain for requester identity and the `owner` authorization bit. It also checks script ownership on status and stop actions; it never trusts a model-supplied UUID.
 
+## World work and events (0.31.0)
+
+| action | args | notes |
+|---|---|---|
+| `mine` | `y?`, `length?`, `direction?`, `by?` | staircase down to `y`, then a tunnel; without `y` resumes; `data.task` |
+| `farm` | `what?`, `store?`, `by?` | harvests ripe crops, berries and apricorns within 16 blocks; `data.task` |
+| `area_save` | `name`, `type` (dig, protected), `x1`,`z1`,`x2`,`z2`,`y1?`,`y2?` or `radius?`, `by?` | saved in `config/companheiro/areas.json`; the brain checks who may |
+| `area_list`, `area_delete` | `name` | |
+
+Mod to brain: `{"type":"event","kind":...,"detail":...}` with kind `apanhando`, `vida_baixa`, `inventario_cheio`, `ferramenta` or `diamante`, sent only when the state changes. The brain forwards only the kinds listed in `eventos`.
+
 ## Movement and combat (added in 0.3.0 and 0.4.0, compatible with version 1)
 
 | action | args | notes |

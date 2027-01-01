@@ -28,6 +28,13 @@ permitir_pc=false
 # true: the owner (only) may have the NPC catch shiny and rare Pokemon that already exist (never spawns them).
 # Friends and players are still refused. / true: so o dono pode pedir captura de shiny e raro que ja existem.
 capturar_raros_dono=false
+
+# Eventos do jogo que chamam o agente (cada chamada gasta tokens). Vazio = nenhum.
+# Opcoes, separadas por virgula: apanhando,vida_baixa,inventario_cheio,ferramenta,diamante
+eventos=
+eventos_intervalo_segundos=120
+# true: amigos tambem podem marcar e apagar areas (o dono sempre pode)
+areas_amigos=false
 # false: o dono nunca precisa digitar "sim", nem por voz (ouvir errado pode executar um comando).
 # false: the owner is never asked to confirm, even by voice (a misheard order may run a command).
 confirmar_dono=true
