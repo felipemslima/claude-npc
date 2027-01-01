@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -63,7 +64,7 @@ public final class Fabricar {
                 continue;
             }
             int feitas = 0;
-            ItemStack resultado = receita.getResultItem(mundo.registryAccess());
+            int itens = 0;
             for (int v = 0; v < quantas; v++) {
                 int[] resta = new int[36];
                 for (int k = 0; k < 36; k++) {
@@ -90,22 +91,42 @@ public final class Fabricar {
                     }
                 }
                 if (!cabe) break;
-                for (int a = 0; a < ings.size(); a++) {
-                    ItemStack s = inv.getItem(usa[a]);
-                    Item sobra = s.getItem().getCraftingRemainingItem();
-                    s.shrink(1);
-                    if (sobra != null) giveOuDrop(corpo, new ItemStack(sobra));
+                // a grade de verdade, com os itens usados: o resultado herda o que eles carregam (o conteudo
+                // de uma mochila melhorada, por exemplo), como na mesa
+                CraftingInput grade = grade(receita, ings, usa, inv);
+                if (!receita.matches(grade, mundo)) break;
+                ItemStack saida = receita.assemble(grade, mundo.registryAccess());
+                if (saida.isEmpty()) break;
+                List<ItemStack> sobras = receita.getRemainingItems(grade);
+                for (int a = 0; a < ings.size(); a++) inv.getItem(usa[a]).shrink(1);
+                for (ItemStack sobra : sobras) {
+                    if (!sobra.isEmpty()) giveOuDrop(corpo, sobra.copy());
                 }
-                giveOuDrop(corpo, resultado.copy());
+                itens += saida.getCount();
+                giveOuDrop(corpo, saida);
                 feitas++;
             }
             if (feitas > 0) {
-                return "crafted " + feitas + "x " + BuiltInRegistries.ITEM.getKey(alvo) + " (" + (feitas * resultado.getCount())
+                return "crafted " + feitas + "x " + BuiltInRegistries.ITEM.getKey(alvo) + " (" + itens
                         + " items)" + (feitas < quantas ? "; ran out of ingredients after " + feitas : "");
             }
         }
         if (faltouMesa) throw new IllegalStateException("this needs a crafting table within 6 blocks (find one with find_blocks and go_to it)");
         throw new IllegalStateException("I do not have the ingredients" + (faltou.isEmpty() ? "" : " (missing e.g. " + faltou + ")"));
+    }
+
+    /** Poe os itens escolhidos nas posicoes da receita. */
+    private static CraftingInput grade(net.minecraft.world.item.crafting.CraftingRecipe receita,
+                                       List<Ingredient> ings, int[] usa, net.minecraft.world.entity.player.Inventory inv) {
+        int largura = receita instanceof ShapedRecipe s ? s.getWidth() : Math.min(3, ings.size());
+        int altura = receita instanceof ShapedRecipe s ? s.getHeight() : (ings.size() + largura - 1) / largura;
+        List<ItemStack> casas = new ArrayList<>();
+        int proximo = 0;
+        for (int i = 0; i < largura * altura; i++) {
+            boolean vazia = receita instanceof ShapedRecipe s ? s.getIngredients().get(i).isEmpty() : i >= ings.size();
+            casas.add(vazia ? ItemStack.EMPTY : inv.getItem(usa[proximo++]).copyWithCount(1));
+        }
+        return CraftingInput.of(largura, altura, casas);
     }
 
     private static void giveOuDrop(NpcJogador corpo, ItemStack s) {

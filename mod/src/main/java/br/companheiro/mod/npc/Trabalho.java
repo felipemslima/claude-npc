@@ -33,6 +33,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -96,6 +97,8 @@ public final class Trabalho {
     private int tarefa;
     private boolean ativo;
     private int andando;
+    /** Ticks que resta para a ida ate um bloco que ele ainda nao ve; 0 = andar sem prazo. */
+    private int prazoDaAproximacao;
     private int espera;
     private int duracao;
     private int feitos;
@@ -124,14 +127,21 @@ public final class Trabalho {
         detalhe = null;
         resultado = null;
         pedinte = null;
+        quedas.clear();
+        prazoDaAproximacao = 0;
     }
 
     /** O que ja tinha no inventario antes: so o que entrar depois e entregue. */
-    private final Map<Item, Integer> antes = new HashMap<>();
+    private final List<ItemStack> antes = new ArrayList<>();
+    /** O que caiu dos blocos que ele quebrou neste trabalho: so isso e puxado. */
+    private final Set<ItemEntity> quedas = new HashSet<>();
+
+    /** Das casas 36 em diante ficam a armadura e a outra mao. */
+    private static final int CASAS_COMUNS = 36;
 
     private int comecar(NpcJogador corpo) {
         antes.clear();
-        antes.putAll(inventario(corpo));
+        antes.addAll(inventario(corpo));
         ativo = true;
         return tarefa = movimento.novoNumero();
     }
@@ -154,7 +164,7 @@ public final class Trabalho {
         BlockPos base = arvore.stream().min(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
         arvore.stream().sorted(Comparator.comparingInt(BlockPos::getY))
                 .forEach(p -> passos.add(quebrar(base, p, true)));
-        passos.add(recolher(base));
+        passos.add(recolher());
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
     }
@@ -169,7 +179,7 @@ public final class Trabalho {
         BlockState estado = mundo.getBlockState(p);
         conferirQuebravel(mundo, p, estado);
         passos.add(quebrar(p, p, false));
-        passos.add(recolher(p));
+        passos.add(recolher());
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
     }
@@ -198,8 +208,26 @@ public final class Trabalho {
             }
         }
         passos.add(seContinuar(p, estado.getBlock(), quebrar(p, p, false)));
-        passos.add(recolher(p));
+        passos.add(recolher());
         return comecar(corpo);
+    }
+
+    /** Numa coleta, o bloco que nao da para alcancar fica para tras em vez de parar tudo. */
+    private Passo seDerParaVer(Passo passo) {
+        return new Passo() {
+            public Vec3 onde() {
+                return passo.onde();
+            }
+
+            public boolean agir(NpcJogador corpo) {
+                try {
+                    return passo.agir(corpo);
+                } catch (IllegalStateException e) {
+                    if (String.valueOf(e.getMessage()).startsWith("I cannot reach")) return true;
+                    throw e;
+                }
+            }
+        };
     }
 
     /** Se trocaram o bloco enquanto o NPC andava ate ele, nao quebra o que puseram no lugar. */
@@ -238,8 +266,8 @@ public final class Trabalho {
                 .sorted(Comparator.comparingDouble(p -> p.distSqr(centro))).limit(n).toList();
         if (achados.isEmpty()) throw new IllegalStateException("no " + id + " found nearby");
         for (BlockPos p : achados) {
-            passos.add(quebrar(p, p, false));
-            passos.add(recolher(p));
+            passos.add(seDerParaVer(quebrar(p, p, false)));
+            passos.add(recolher());
         }
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
@@ -248,14 +276,7 @@ public final class Trabalho {
     /** Acrescenta ao trabalho atual: guardar no bau o que ele juntar. */
     public void guardarNoFim(NpcJogador corpo, ServerPlayer quem) {
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, quem, (c, corpo2) -> {
-            int[] n = {0};
-            inventario(corpo2).forEach((item, agora) -> {
-                int novos = agora - antes.getOrDefault(item, 0);
-                if (novos > 0) n[0] += mover(corpo2.getInventory(), c, i -> i == item, novos);
-            });
-            return n[0];
-        }));
+        passos.add(noBau(bau, quem, (c, corpo2) -> moverNovos(corpo2, c)));
     }
 
     public int recolherItens(NpcJogador corpo) {
@@ -272,17 +293,20 @@ public final class Trabalho {
     public int entregarItens(NpcJogador corpo, UUID para, String item, int quantos) {
         novo();
         Predicate<Item> qual = filtro(item);
-        if (contar(corpo, qual) == 0) throw new IllegalStateException(semItem(item));
-        passos.add(entregar(para, qual, quantos));
+        int ate = ate(item);
+        if (contar(corpo, qual, ate) == 0) throw new IllegalStateException(semItem(item));
+        passos.add(entregar(para, qual, quantos, ate));
         return comecar(corpo);
     }
 
     public int guardar(NpcJogador corpo, ServerPlayer quem, String item, int quantos) {
         novo();
         Predicate<Item> qual = filtro(item);
-        if (contar(corpo, qual) == 0) throw new IllegalStateException(semItem(item));
+        int ate = ate(item);
+        if (contar(corpo, qual, ate) == 0) throw new IllegalStateException(semItem(item));
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, quem, (c, corpo2) -> mover(corpo2.getInventory(), c, qual, quantos)));
+        passos.add(noBau(bau, quem,
+                (c, corpo2) -> mover(corpo2.getInventory(), c, s -> qual.test(s.getItem()), quantos, ate)));
         return comecar(corpo);
     }
 
@@ -290,7 +314,8 @@ public final class Trabalho {
         novo();
         Predicate<Item> qual = filtro(item);
         BlockPos bau = bau(corpo, quem);
-        passos.add(noBau(bau, quem, (c, corpo2) -> mover(c, corpo2.getInventory(), qual, quantos)));
+        passos.add(noBau(bau, quem, (c, corpo2) -> mover(c, corpo2.getInventory(), s -> qual.test(s.getItem()),
+                quantos, c.getContainerSize())));
         if (entregarA != null) passos.add(entregarNovos(entregarA));
         return comecar(corpo);
     }
@@ -657,8 +682,36 @@ public final class Trabalho {
     }
     /* ---------- passos ---------- */
 
+    private static final double ALCANCE_DE_QUEBRA = 5;
+
+    private static boolean alcancaEVe(NpcJogador corpo, BlockPos p, boolean folhasNaoTapam) {
+        Vec3 olhos = corpo.getEyePosition();
+        var caixa = new net.minecraft.world.phys.AABB(p);
+        double dx = Math.max(0, Math.max(caixa.minX - olhos.x, olhos.x - caixa.maxX));
+        double dy = Math.max(0, Math.max(caixa.minY - olhos.y, olhos.y - caixa.maxY));
+        double dz = Math.max(0, Math.max(caixa.minZ - olhos.z, olhos.z - caixa.maxZ));
+        if (dx * dx + dy * dy + dz * dz > ALCANCE_DE_QUEBRA * ALCANCE_DE_QUEBRA) return false;
+        // o centro e perto de cada face: basta um desses pontos a vista
+        List<Vec3> pontos = new ArrayList<>(List.of(p.getCenter()));
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            pontos.add(p.getCenter().add(Vec3.atLowerCornerOf(d.getNormal()).scale(0.45)));
+        }
+        for (Vec3 ponto : pontos) {
+            BlockHitResult h = corpo.level().clip(new net.minecraft.world.level.ClipContext(olhos, ponto,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, corpo));
+            if (h.getType() == HitResult.Type.MISS || h.getBlockPos().equals(p)
+                    || folhasNaoTapam && corpo.level().getBlockState(h.getBlockPos()).is(BlockTags.LEAVES)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private Passo quebrar(BlockPos perto, BlockPos alvo, boolean tronco) {
         return new Passo() {
+            private boolean aproximou;
+
             public Vec3 onde() {
                 return Vec3.atBottomCenterOf(perto);
             }
@@ -668,6 +721,19 @@ public final class Trabalho {
                 BlockState estado = mundo.getBlockState(alvo);
                 if (estado.isAir() || (tronco && !estado.is(BlockTags.LOGS))) return true;
                 conferirQuebravel(mundo, alvo, estado);
+                // como um jogador: so o que alcanca e ve. Numa arvore basta o tronco de baixo.
+                if ((!tronco || alvo.equals(perto)) && !alcancaEVe(corpo, alvo, tronco)) {
+                    // chegar mais perto so adianta se ele nao esta quase embaixo e a altura permite
+                    double altura = alvo.getY() - corpo.getY();
+                    if (!aproximou && altura > -5 && altura < 6 && Math.hypot(alvo.getX() + 0.5 - corpo.getX(),
+                            alvo.getZ() + 0.5 - corpo.getZ()) > 1.5) {
+                        aproximou = true;
+                        andando = movimento.irAte(Vec3.atBottomCenterOf(alvo), 1);
+                        prazoDaAproximacao = 100;
+                        return false;
+                    }
+                    throw new IllegalStateException("I cannot reach or see " + descrever(mundo, alvo));
+                }
                 if (!corpo.isCreative() && estado.requiresCorrectToolForDrops() && !estado.canBeReplaced()
                         && !corpo.getMainHandItem().isCorrectToolForDrops(estado) && !pegarFerramenta(corpo, estado)) {
                     throw new IllegalStateException("I have no tool that can collect " + descrever(mundo, alvo));
@@ -683,26 +749,33 @@ public final class Trabalho {
                 }
                 corpo.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getCenter());
                 corpo.swing(InteractionHand.MAIN_HAND, true);
+                var area = new net.minecraft.world.phys.AABB(alvo).inflate(1.5);
+                Set<ItemEntity> jaEstavam = new HashSet<>(mundo.getEntitiesOfClass(ItemEntity.class, area));
                 if (mundo.destroyBlock(alvo, true, corpo)) feitos++;
+                for (ItemEntity i : mundo.getEntitiesOfClass(ItemEntity.class, area)) {
+                    if (!jaEstavam.contains(i)) quedas.add(i);
+                }
                 espera = TICKS_POR_BLOCO;
                 return true;
             }
         };
     }
 
-    private Passo recolher(BlockPos onde) {
+    /** Puxa so o que caiu dos blocos que ele quebrou, nunca o que outros largaram por perto. */
+    private Passo recolher() {
         return new Passo() {
             public Vec3 onde() {
                 return null;
             }
 
             public boolean agir(NpcJogador corpo) {
-                // puxa o que caiu aqui perto (o jogo so deixa pegar depois de um instante)
-                for (ItemEntity i : corpo.level().getEntitiesOfClass(ItemEntity.class,
-                        new net.minecraft.world.phys.AABB(onde).inflate(4, 8, 4))) {
+                // o jogo so deixaria pegar depois de um instante
+                for (ItemEntity i : quedas) {
+                    if (!i.isAlive()) continue;
                     i.setNoPickUpDelay();
                     i.playerTouch(corpo);
                 }
+                quedas.clear();
                 return true;
             }
         };
@@ -732,7 +805,7 @@ public final class Trabalho {
         };
     }
 
-    private Passo entregar(UUID para, Predicate<Item> qual, int quantos) {
+    private Passo entregar(UUID para, Predicate<Item> qual, int quantos, int ate) {
         return new Passo() {
             public Vec3 onde() {
                 ServerPlayer p = servidor.getPlayerList().getPlayer(para);
@@ -743,7 +816,7 @@ public final class Trabalho {
                 ServerPlayer p = servidor.getPlayerList().getPlayer(para);
                 if (p == null || p.level() != corpo.level()) throw new IllegalStateException("the player is gone");
                 corpo.lookAt(EntityAnchorArgument.Anchor.EYES, p.getEyePosition());
-                feitos += mover(corpo.getInventory(), p.getInventory(), qual, quantos);
+                feitos += mover(corpo.getInventory(), p.getInventory(), s -> qual.test(s.getItem()), quantos, ate);
                 p.containerMenu.broadcastChanges();
                 return true;
             }
@@ -762,23 +835,51 @@ public final class Trabalho {
                 ServerPlayer p = servidor.getPlayerList().getPlayer(para);
                 if (p == null || p.level() != corpo.level()) throw new IllegalStateException("the player is gone");
                 corpo.lookAt(EntityAnchorArgument.Anchor.EYES, p.getEyePosition());
-                inventario(corpo).forEach((item, agora) -> {
-                    int novos = agora - antes.getOrDefault(item, 0);
-                    if (novos > 0) feitos += mover(corpo.getInventory(), p.getInventory(), i -> i == item, novos);
-                });
+                feitos += moverNovos(corpo, p.getInventory());
                 p.containerMenu.broadcastChanges();
                 return true;
             }
         };
     }
 
-    private static Map<Item, Integer> inventario(NpcJogador corpo) {
-        Map<Item, Integer> r = new HashMap<>();
+    /** O inventario em pilhas somadas por item E dados (uma mochila cheia nao e igual a uma vazia). */
+    private static List<ItemStack> inventario(NpcJogador corpo) {
+        List<ItemStack> r = new ArrayList<>();
         for (int i = 0; i < corpo.getInventory().getContainerSize(); i++) {
             ItemStack s = corpo.getInventory().getItem(i);
-            if (!s.isEmpty() && !emprestado(s)) r.merge(s.getItem(), s.getCount(), Integer::sum);
+            if (s.isEmpty() || emprestado(s)) continue;
+            ItemStack igual = r.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).findFirst().orElse(null);
+            if (igual == null) r.add(s.copy());
+            else igual.setCount(igual.getCount() + s.getCount());
         }
         return r;
+    }
+
+    private static int total(List<ItemStack> pilhas, Item item) {
+        return pilhas.stream().filter(s -> s.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /** Passa adiante so o que entrou neste trabalho: nunca a pilha antiga do mesmo item no lugar da nova. */
+    private int moverNovos(NpcJogador corpo, Container para) {
+        List<ItemStack> agora = inventario(corpo);
+        Map<Item, Integer> sobrando = new HashMap<>();
+        for (ItemStack s : agora) sobrando.putIfAbsent(s.getItem(), total(agora, s.getItem()) - total(antes, s.getItem()));
+        int movidos = 0;
+        for (ItemStack s : agora) {
+            int ja = antes.stream().filter(o -> ItemStack.isSameItemSameComponents(o, s)).mapToInt(ItemStack::getCount)
+                    .sum();
+            int n = Math.min(s.getCount() - ja, sobrando.get(s.getItem()));
+            if (n <= 0) continue;
+            sobrando.merge(s.getItem(), -n, Integer::sum);
+            movidos += mover(corpo.getInventory(), para, o -> ItemStack.isSameItemSameComponents(o, s), n,
+                    corpo.getInventory().getContainerSize());
+        }
+        return movidos;
+    }
+
+    /** "tudo" nao tira o que ele veste nem o que leva na outra mao; so pedindo o item pelo nome. */
+    private static int ate(String item) {
+        return item == null || item.isBlank() || item.equals("all") ? CASAS_COMUNS : Integer.MAX_VALUE;
     }
 
     private interface NoBau {
@@ -816,7 +917,9 @@ public final class Trabalho {
     public Movimento.Fim consumir(Movimento.Fim movimentoFim) {
         if (!ativo || movimentoFim == null || movimentoFim.tarefa() != andando) return movimentoFim;
         andando = 0;
-        if (!movimentoFim.ok()) falha = movimentoFim.motivo();
+        // uma aproximacao sem caminho nao derruba o trabalho: o passo diz o que nao alcanca
+        if (!movimentoFim.ok() && prazoDaAproximacao == 0) falha = movimentoFim.motivo();
+        prazoDaAproximacao = 0;
         return null;
     }
 
@@ -826,7 +929,11 @@ public final class Trabalho {
         if (corpo == null || corpo.morreu()) return encerrar(false, "gone");
         if (++duracao > DURACAO_MAXIMA) return encerrar(false, "timeout");
         if (falha != null) return encerrar(false, falha);
-        if (andando != 0) return null;
+        if (andando != 0) {
+            if (prazoDaAproximacao == 0 || --prazoDaAproximacao > 0) return null;
+            movimento.parar(corpo, "cancelled");   // nao da para chegar: o passo decide o que fazer daqui
+            andando = 0;
+        }
         if (espera > 0) {
             espera--;
             return null;
@@ -1001,9 +1108,9 @@ public final class Trabalho {
         return dados != null && dados.copyTag().getBoolean("companheiro:temp");
     }
 
-    private static int contar(NpcJogador corpo, Predicate<Item> qual) {
+    private static int contar(NpcJogador corpo, Predicate<Item> qual, int ate) {
         int n = 0;
-        for (int i = 0; i < corpo.getInventory().getContainerSize(); i++) {
+        for (int i = 0; i < Math.min(ate, corpo.getInventory().getContainerSize()); i++) {
             ItemStack s = corpo.getInventory().getItem(i);
             if (!s.isEmpty() && !emprestado(s) && qual.test(s.getItem())) n += s.getCount();
         }
@@ -1011,14 +1118,14 @@ public final class Trabalho {
     }
 
     /** Move de um inventario para outro, sem criar nem perder nada. Devolve quantos foram. */
-    private static int mover(Container de, Container para, Predicate<Item> qual, int quantos) {
+    private static int mover(Container de, Container para, Predicate<ItemStack> qual, int quantos, int ate) {
         int falta = quantos <= 0 ? Integer.MAX_VALUE : quantos;
         int movidos = 0;
         // no inventario de um jogador, so os 36 espacos comuns recebem
         int limite = para instanceof net.minecraft.world.entity.player.Inventory ? 36 : para.getContainerSize();
-        for (int i = 0; i < de.getContainerSize() && falta > 0; i++) {
+        for (int i = 0; i < Math.min(ate, de.getContainerSize()) && falta > 0; i++) {
             ItemStack origem = de.getItem(i);
-            if (origem.isEmpty() || emprestado(origem) || !qual.test(origem.getItem())) continue;
+            if (origem.isEmpty() || emprestado(origem) || !qual.test(origem)) continue;
             for (int j = 0; j < limite && falta > 0 && !origem.isEmpty(); j++) {
                 ItemStack destino = para.getItem(j);
                 if (!destino.isEmpty() && !ItemStack.isSameItemSameComponents(origem, destino)) continue;

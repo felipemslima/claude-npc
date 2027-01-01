@@ -46,6 +46,10 @@ public final class Movimento {
     private Vec3 marca;
     private int desdeMarca;
     private int falhas;
+    private static final int PAUSA_SEM_CAMINHO = 60;
+    private int pausa;
+    /** Do config do mod (teleporte_seguir): desligado, ele so anda. */
+    public boolean teletransporte;
 
     private static final double RAIO_PROTECAO = 8;
     private static final int LIMPEZA_MAXIMA_TICKS = 20 * 90;
@@ -108,6 +112,7 @@ public final class Movimento {
     }
 
     private int comecar(String novoTipo, Vec3 ponto, UUID jogador, double tolerancia) {
+        pausa = 0;
         tipo = novoTipo;
         destino = ponto;
         alvo = jogador;
@@ -211,6 +216,12 @@ public final class Movimento {
             return null;
         }
 
+        if (pausa > 0) {
+            pausa--;
+            marca = null;
+            return null;
+        }
+
         if (++desdeRota >= REPLANEJAR_TICKS || rota == null) {
             desdeRota = 0;
             rota = calcular(corpo, BlockPos.containing(ponto));
@@ -226,6 +237,15 @@ public final class Movimento {
                 if (vitima != null) { // nao alcanco este: deixa e procura outro
                     fora.add(vitima.getUUID());
                     vitima = null;
+                    return null;
+                }
+                // seguindo ou protegendo alguem, nao desiste: espera um pouco e tenta de novo
+                if (alvo != null) {
+                    falhas = 0;
+                    rota = null;
+                    pausa = PAUSA_SEM_CAMINHO;
+                    if (teletransporte && teletransportar(corpo, ponto)) pausa = 20;
+                    soltar(corpo);
                     return null;
                 }
                 return fim(corpo, false, rota == null || !rota.canReach() ? "no_path" : "stuck");
@@ -272,6 +292,32 @@ public final class Movimento {
     private Fim fim(NpcJogador corpo, boolean ok, String motivo) {
         soltar(corpo);
         return terminar(ok, motivo);
+    }
+
+    /** Um lugar firme e livre junto de quem ele segue. So com teleporte_seguir=true. */
+    private boolean teletransportar(NpcJogador corpo, Vec3 ponto) {
+        var mundo = corpo.serverLevel();
+        BlockPos base = BlockPos.containing(ponto);
+        for (int dy = 0; dy >= -3; dy--) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos p = base.offset(dx, dy, dz);
+                    if (!mundo.hasChunkAt(p) || !mundo.getBlockState(p.below()).isFaceSturdy(mundo, p.below(),
+                            net.minecraft.core.Direction.UP) || mundo.getBlockState(p.below()).is(
+                            net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) continue;
+                    if (!livre(mundo, p) || !livre(mundo, p.above())) continue;
+                    corpo.teleportTo(mundo, p.getX() + 0.5, p.getY(), p.getZ() + 0.5, corpo.getYRot(), 0);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean livre(net.minecraft.server.level.ServerLevel mundo, BlockPos p) {
+        var e = mundo.getBlockState(p);
+        return e.getCollisionShape(mundo, p).isEmpty() && e.getFluidState().isEmpty()
+                && !e.is(net.minecraft.tags.BlockTags.FIRE);
     }
 
     private Path calcular(NpcJogador corpo, BlockPos ate) {

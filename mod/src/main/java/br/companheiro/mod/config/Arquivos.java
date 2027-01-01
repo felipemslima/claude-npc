@@ -43,6 +43,8 @@ public final class Arquivos {
             # true: the NPC only breaks natural blocks away from buildings (and plants); false: whatever the
             # player who asked could break. Claims and blocks with items inside are always respected.
             proteger_construcoes=true
+            # true: when following someone and no way is found, appear next to them; false: only walk
+            teleporte_seguir=false
             """;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Path pasta = FabricLoader.getInstance().getConfigDir().resolve("companheiro");
@@ -54,6 +56,7 @@ public final class Arquivos {
     public final String idioma;
     public final String token;
     public final boolean protegerConstrucoes;
+    public final boolean teleporteSeguir;
     public final Estado estado;
 
     public Path pasta() {
@@ -83,6 +86,7 @@ public final class Arquivos {
                     ? GameType.SURVIVAL : GameType.CREATIVE;
             idioma = p.getProperty("idioma", "auto");
             protegerConstrucoes = !p.getProperty("proteger_construcoes", "true").strip().equalsIgnoreCase("false");
+            teleporteSeguir = p.getProperty("teleporte_seguir", "false").strip().equalsIgnoreCase("true");
             token = lerOuCriarToken();
             estado = lerEstado();
         } catch (IOException e) {

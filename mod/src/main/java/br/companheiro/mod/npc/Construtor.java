@@ -317,7 +317,11 @@ public final class Construtor {
             // sem avisar os vizinhos: tirar meia porta ou um apoio nao pode derrubar o resto e soltar itens
             mundo.setBlock(pos, antes, SEM_VIZINHOS);
             int itens = br.companheiro.mod.blueprint.Projeto.custo(atual);
-            if (!corpo.isCreative() && itens > 0) corpo.getInventory().add(new ItemStack(atual.getBlock(), itens));
+            if (!corpo.isCreative() && itens > 0) {
+                ItemStack volta = new ItemStack(atual.getBlock(), itens);
+                corpo.getInventory().add(volta);
+                if (!volta.isEmpty()) corpo.drop(volta, false);
+            }
             n++;
         }
         if (!ficou.isEmpty()) {

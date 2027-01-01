@@ -40,7 +40,7 @@ public final class AcoesPokemon {
     private String cacaFiltro = "";
     private UUID cacaPor;
     private int cacaEspera;
-    private int cacaCapturas;
+    private int capturasAntes;
     private int cacaArremessos;
     private int cacaSemAlvo;
     private final Map<UUID, Integer> cacaTentativas = new HashMap<>();
@@ -132,7 +132,7 @@ public final class AcoesPokemon {
                     cacaFiltro = texto(args, "target");
                     cacaPor = quem != null ? quem.getUUID() : null;
                     cacaRaros = args.has("allow_rare") && args.get("allow_rare").getAsBoolean();
-                    cacaEspera = 0; cacaCapturas = 0; cacaArremessos = 0; cacaSemAlvo = 0;
+                    cacaEspera = 0; capturasAntes = pokemons.capturas(); cacaArremessos = 0; cacaSemAlvo = 0;
                     cacaTentativas.clear();
                     yield Acoes.Resultado.ok("hunting wild Pokemon within " + (int) raio + " blocks of here until told to stop"
                             + (cacaFiltro.isEmpty() ? "" : " (only: " + cacaFiltro + ")")
@@ -232,7 +232,7 @@ public final class AcoesPokemon {
         cacando = false;
         cacaRaros = false;
         if (corpo != null) npc.movimento.parar(corpo, "cancelled");
-        return "stopped hunting: " + cacaArremessos + " balls thrown, " + cacaCapturas + " Pokemon caught";
+        return "stopped hunting: " + cacaArremessos + " balls thrown, " + (pokemons.capturas() - capturasAntes) + " Pokemon caught";
     }
 
     public boolean cacando() {

@@ -55,7 +55,17 @@ public final class CobblemonPokemons implements Pokemons {
     /** As copias feitas desde que o servidor ligou; uma marcada fora daqui sobrou de antes. */
     private final Set<UUID> copiasAtuais = new HashSet<>();
 
+    private int capturas;
+
+    @Override
+    public int capturas() {
+        return capturas;
+    }
+
     public CobblemonPokemons() {
+        CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, evento -> {
+            if (evento.getPlayer() instanceof NpcJogador) capturas++;
+        });
         CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, evento -> {
             if (!(evento.getPokeBall().getOwner() instanceof NpcJogador)) return;
             try {

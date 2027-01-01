@@ -2,6 +2,22 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.21.0]
+
+Correções de perda de itens, entrega, quebra e seguimento.
+
+### Corrigido
+- Fabricar uma mochila melhorada (ou outra receita que herda dados) apagava o conteúdo: o resultado agora é montado com os itens usados.
+- No modo criativo, o que não cabia no inventário do NPC sumia (itens fabricados e apanhados do chão). Agora o excedente fica no chão.
+- "Guarda tudo" e "me dá tudo" não levam mais a armadura nem a outra mão; pedindo pelo nome, leva.
+- Ao entregar ou guardar o que juntou, compara também os dados do item: não troca a mochila ou a espada nova pela antiga.
+- Quebrar exige alcance (5 blocos) e visão, como um jogador; ele se aproxima se precisar. Numa árvore, basta alcançar o tronco de baixo. Só puxa o que caiu dos blocos que quebrou, não o que outros largaram.
+- Seguir e proteger não desistem quando não há caminho: esperam e tentam de novo até mandarem parar.
+- A caçada informava sempre "0 capturados".
+
+### Adicionado
+- `teleporte_seguir` no `config.properties` do mod (padrão `false`): sem caminho, aparece junto de quem segue.
+
 ## [0.20.0]
 
 Roteiros sem teto quando o dono quiser, aviso quando terminam e proteção de construção opcional.

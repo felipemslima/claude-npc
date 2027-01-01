@@ -83,9 +83,13 @@ local function degrau(x, y, z, d)
       return false
     end
   end
-  move(nx, ny, nz)
-  wait(0.5) -- assentar no degrau
-  local px, py, pz = pos()
+  local px, py, pz
+  for tentativa = 1, 3 do
+    move(nx, ny, nz)
+    wait(0.5) -- assentar no degrau
+    px, py, pz = pos()
+    if px == nx and py == ny and pz == nz then break end
+  end
   if px ~= nx or py ~= ny or pz ~= nz then
     erro = "nao consegui descer o degrau"
     return false

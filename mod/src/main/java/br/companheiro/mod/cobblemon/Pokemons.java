@@ -77,6 +77,9 @@ public interface Pokemons {
         return nome.toLowerCase(java.util.Locale.ROOT).replace("cobblemon:", "").replaceAll("[^a-z0-9]", "");
     }
 
+    /** Quantos Pokemon o NPC capturou desde que o servidor ligou. */
+    int capturas();
+
     /** As unicas bolas que o NPC arremessa, da mais barata para a mais cara. Nunca a Master Ball. */
     List<String> BOLAS = List.of("poke_ball", "premier_ball", "great_ball", "ultra_ball");
 
@@ -110,6 +113,7 @@ public interface Pokemons {
                     }
                     if (metodo.getReturnType() == boolean.class) return false;
                     if (metodo.getReturnType() == List.class) return List.of();
+                    if (metodo.getReturnType() == int.class) return 0;
                     throw new IllegalStateException("Cobblemon support is disabled: incompatible version");
                 });
     }
