@@ -21,7 +21,7 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 6. Quebrar usa a ferramenta equipada para Fortuna, Toque Suave e desgaste; o tempo acompanha a ferramenta
 - [x] 7. Desfazer só reembolsa os materiais realmente gastos quando a obra foi feita; sobra cai no chão
 - [x] 8. Procura ferramenta na barra rápida, inventário principal e mão secundária
-- [ ] 10. Não abre portas, e andar sempre desmonta
+- [x] 10. Não abre portas, e andar sempre desmonta (0.31.0)
 - [x] 11. Fuga encerra o trabalho aguardado pelo roteiro, e movimento substituido sempre entrega `cancelled`
 - [x] 13. Capturar baixa a vida do selvagem direto (reproduzido no 0.28; QA final 0.29 confirmou captura em batalha real, sem redução artificial de HP)
 - [ ] 14. A batalha amistosa travou duas vezes (não reproduzido nesta QA sem cliente escolhendo golpe; causa desconhecida; 0.29.0 adiciona saída manual segura)
@@ -34,14 +34,14 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 19. "Entendi, indo" e progresso na hora, sem gastar tokens (P)
 - [ ] 20. Resposta falada pelo NPC (M)
 - [ ] 21. Ver a tela do jogador quando pedir (G)
-- [ ] 22. Seguir sem se perder, abrindo portas (M)
+- [x] 22. Seguir sem se perder, abrindo portas (M) (0.31.0)
 - [ ] 23. Montar e seguir: barco, cavalo e Pokémon (G)
 - [x] 24. Agachar, para pôr e pegar mochila (P)
-- [ ] 25. Mineração nativa, com tochas e parando na lava (M)
-- [ ] 26. Áreas marcadas: onde pode e onde não pode cavar (M)
+- [x] 25. Mineração nativa, com tochas e parando na lava (M) (0.31.0)
+- [x] 26. Áreas marcadas: onde pode e onde não pode cavar (M) (0.31.0)
 - [ ] 27. Prévia da construção antes de construir (M)
 - [ ] 28. Juntar materiais e construir "jogando direito" (G)
-- [ ] 29. Fazendeiro e lenhador, replantando (M)
+- [x] 29. Fazendeiro e lenhador, replantando (M) (0.31.0)
 - [ ] 30. Produção de Exp Candy com vários potes (M)
 - [ ] 31. Organizar e achar itens nos baús (M/G)
 - [ ] 32. Trocar com aldeão, usar bigorna e encantar (G)
@@ -56,7 +56,7 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 39. Skills de Minecraft: manuais curtos lidos só quando o assunto aparece (M)
 - [ ] 40. Scripts que funcionaram viram habilidades com nome e descrição (M)
 - [x] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
-- [ ] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M)
+- [x] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M) (0.31.0)
 - [x] 43. Consulta de spawns e drops de Pokémon com os dados do jogo (P/M)
 - [x] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (0.26.0)
 - [x] 45. Gastar menos tokens: mandar só as linhas novas do chat (0.26.0)

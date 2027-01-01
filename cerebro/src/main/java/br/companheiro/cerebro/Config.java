@@ -24,7 +24,8 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
         int intervaloReiniciosMinutos, int avisoReinicioSegundos, Permissoes.Quem quemCriaRoteiros,
         Path pastaRoteiros, boolean autoMod, Path fonteDoMod, int tempoAutoModSegundos, int esperaDoJarNovoSegundos,
         int acoesPorRoteiro, int minutosPorRoteiro, int distanciaDoRoteiro, int continuacoesPorPedido, boolean avisos,
-        int linhasDoDiario, String modeloDoDiario) {
+        int linhasDoDiario, String modeloDoDiario,
+        Set<String> eventos, int eventosIntervaloSegundos, boolean areasAmigos) {
 
     /** CHAVE_API e o caminho para qualquer usuario; CLAUDE_CODE usa o login pessoal ja feito no PC. */
     public enum Autenticacao { CHAVE_API, CLAUDE_CODE }
@@ -77,7 +78,10 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 numero(p, "limite_acoes_script", 5000), numero(p, "limite_minutos_script", 10),
                 numero(p, "limite_distancia_script", 48), numero(p, "continuacoes_script", 10),
                 !texto(p, "avisos", "true").equalsIgnoreCase("false"),
-                numero(p, "diario_linhas", 60), texto(p, "diario_modelo", "haiku"));
+                numero(p, "diario_linhas", 60), texto(p, "diario_modelo", "haiku"),
+                java.util.Arrays.stream(texto(p, "eventos", "").split(",")).map(String::strip).filter(s -> !s.isEmpty())
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()),
+                numero(p, "eventos_intervalo_segundos", 120), sim(p, "areas_amigos"));
     }
 
     private static Permissoes.Quem quem(Properties p, String chave, String padrao) throws IOException {

@@ -105,6 +105,29 @@ public final class Ferramentas implements AutoCloseable {
                 (t, a) -> pedir("place_list", new JsonObject())));
         f.add(criar("place_delete", "Forget a saved place by name.", "name:string", Capacidade.CONSTRUIR,
                 (t, a) -> pedir("place_delete", a)));
+        f.add(criar("mine", "Dig a staircase from where you stand down to height y, then a tunnel of length blocks "
+                + "(default 16, max 64) with torches from your inventory. Only ore exposed in the tunnel is taken. Stops before "
+                + "water, lava or a cave. Without y it resumes the last unfinished mine. direction: north, south, east, west "
+                + "(default: where the requester faces).",
+                "y:number? length:number? direction:string?", Capacidade.CONSTRUIR,
+                (t, a) -> mover("mine", t.pedido, comQuemPediu(t.pedido, a))));
+        f.add(criar("farm", "Harvest only ripe crops, Cobblemon berries and apricorns within 16 blocks; crops are replanted "
+                + "with seeds you hold. what filters by block name; store=true puts the harvest in a chest.",
+                "what:string? store:boolean?", Capacidade.CONSTRUIR,
+                (t, a) -> mover("farm", t.pedido, comQuemPediu(t.pedido, a))));
+        f.add(criar("area_save", "Owner marks an area: type protected (you never break or place there) or dig (you may "
+                + "break there even next to buildings). Give x1 z1 x2 z2 (optional y1 y2), or radius around the requester.",
+                "name:string type:string x1:number? y1:number? z1:number? x2:number? y2:number? z2:number? radius:number?",
+                Capacidade.CONVERSAR, (t, a) -> {
+                    conferirArea(t.pedido);
+                    return pedir("area_save", comQuemPediu(t.pedido, a));
+                }));
+        f.add(criar("area_list", "The marked areas.", "", Capacidade.CONVERSAR,
+                (t, a) -> pedir("area_list", new JsonObject())));
+        f.add(criar("area_delete", "Remove a marked area (owner).", "name:string", Capacidade.CONVERSAR, (t, a) -> {
+            conferirArea(t.pedido);
+            return pedir("area_delete", a);
+        }));
         f.add(criar("follow", "Keep following a player until told to stop.", "player:string?",
                 Capacidade.MOVER, this::seguir));
         f.add(criar("stop_moving", "Stop walking or following and stay where you are.", "",
@@ -571,6 +594,11 @@ public final class Ferramentas implements AutoCloseable {
         if (p.terminal()) a.remove("by");
         else a.addProperty("by", p.nome());
         return a;
+    }
+
+    private void conferirArea(Pedido p) {
+        if (permissoes.donoConfirmado(p) || config.areasAmigos() && p.papel() == Pedido.Papel.AMIGO) return;
+        throw new SecurityException("only the owner may change marked areas. Tell them it is not allowed.");
     }
 
     private McpServidor.Ferramenta criar(String nome, String descricao, String parametros, Capacidade capacidade,

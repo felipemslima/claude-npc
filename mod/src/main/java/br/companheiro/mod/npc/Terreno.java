@@ -20,6 +20,22 @@ import net.minecraft.world.entity.Entity;
 final class Terreno {
     private Terreno() {}
 
+    /** Areas marcadas pelo dono; o Npc troca ao ligar. */
+    static Areas areas = new Areas(null);
+
+    static boolean protegida(ServerLevel mundo, BlockPos pos) {
+        return areas.protegida(mundo.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    static boolean liberada(ServerLevel mundo, BlockPos pos) {
+        return areas.liberada(mundo.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Quebrar ou por um bloco: o mesmo que usar, e fora das areas protegidas. */
+    static boolean podeAlterar(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, BlockPos pos) {
+        return !protegida(mundo, pos) && podeUsar(mundo, quem, npc, pos);
+    }
+
     static boolean podeUsar(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, BlockPos pos) {
         return pode(mundo, npc, pos) && (quem == null || quem == npc || pode(mundo, quem, pos));
     }

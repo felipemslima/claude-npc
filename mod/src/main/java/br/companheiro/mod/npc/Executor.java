@@ -868,7 +868,7 @@ public final class Executor {
             BlockState acima = mundo.getBlockState(p.above());
             if (!acima.isAir() && !acima.canBeReplaced()) return r(false, "something is on top of it");
             if (!corpo.isCreative() && !temEnxada(corpo)) return r(false, "I have no hoe");
-            if (!Terreno.podeUsar(mundo, pedinte != null ? pedinte : corpo, corpo, p)) {
+            if (!Terreno.podeAlterar(mundo, pedinte != null ? pedinte : corpo, corpo, p)) {
                 return r(false, "it is protected");
             }
             if (!acima.isAir()) mundo.destroyBlock(p.above(), false, corpo);

@@ -47,6 +47,8 @@ public final class Npc {
         movimento.teletransporte = arquivos.teleporteSeguir;
         this.arquivos = arquivos;
         this.lugares = new Lugares(arquivos.pasta().resolve("lugares.json"));
+        this.areas = new Areas(arquivos.pasta().resolve("areas.json"));
+        Terreno.areas = areas;
         roteiro.usarLugares(lugares);
         this.obras = new HistoricoDeObras(arquivos.pasta().resolve("obras.json"));
         construtor.usarHistorico(obras);
@@ -58,6 +60,8 @@ public final class Npc {
         if (corpo != null && server.getPlayerList().getPlayer(corpo.getUUID()) != corpo) corpo = null;
         return corpo;
     }
+
+    public Areas areas;
 
     public boolean aparecer(MinecraftServer server, Vec3 pos, float yaw, float pitch, ResourceKey<Level> dimensao) {
         if (corpo(server) == null && server.getPlayerList().getPlayerByName(nome) != null) {

@@ -77,13 +77,13 @@ public final class Acoes {
         int roteiroSubstituido = 0;
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
                 "pokemon_send", "pokemon_recall", "pokemon_catch", "pokemon_battle", "eat", "pot_load", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
-                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
+                "dismount", "equip", "use_item", "drop", "organize", "mine", "farm").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
             if (!acao.equals("script_run")) roteiroSubstituido = npc.roteiro.pararCorpo(npc.corpo(server));
         }
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
                 "pokemon_send", "pokemon_recall", "eat", "pot_load", "pokemon_catch", "pokemon_battle", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
-                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
+                "dismount", "equip", "use_item", "drop", "organize", "mine", "farm").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
@@ -110,7 +110,11 @@ public final class Acoes {
             case "blueprint_info" -> infoDeModelo(args);
             case "blueprint_build" -> construirModelo(server, args);
             case "build_history" -> historicoDeObras(args);
-            case "gather", "give_items", "chest", "use_block", "organize" -> trabalhar(server, acao, args);
+            case "gather", "give_items", "chest", "use_block", "organize", "mine", "farm" -> trabalhar(server, acao, args);
+            case "area_save" -> guardarArea(server, args);
+            case "area_list" -> Resultado.ok(npc.areas.descricoes().isEmpty() ? "no marked areas" : String.join("\n", npc.areas.descricoes()));
+            case "area_delete" -> npc.areas.apagar(args.get("name").getAsString()) ? Resultado.ok("area deleted")
+                    : Resultado.erro("no area with that name");
             case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
             case "dismount", "equip", "use_item", "drop" -> itens(server, acao, args);
             case "eat" -> comer(server);
@@ -877,6 +881,33 @@ public final class Acoes {
     }
 
     /** gather, give_items e chest. "by" e quem pediu. */
+    /** Area entre dois cantos, ou um quadrado de raio radius em volta de quem pediu (toda a altura). */
+    private Resultado guardarArea(MinecraftServer server, JsonObject args) {
+        ServerPlayer quem = args.has("by") ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        ServerPlayer base = quem != null ? quem : npc.corpo(server);
+        String tipo = args.has("type") ? args.get("type").getAsString() : "";
+        if (!tipo.equals("dig") && !tipo.equals("protected")) return Resultado.erro("type must be dig or protected");
+        if (base == null) return Resultado.erro("NPC is not in the world");
+        String dim = base.level().dimension().location().toString();
+        try {
+            br.companheiro.mod.npc.Areas.Area area;
+            if (args.has("x1") && args.has("z1") && args.has("x2") && args.has("z2")) {
+                area = br.companheiro.mod.npc.Areas.Area.de(tipo.equals("dig"), dim,
+                        args.get("x1").getAsInt(), args.has("y1") ? args.get("y1").getAsInt() : -2048, args.get("z1").getAsInt(),
+                        args.get("x2").getAsInt(), args.has("y2") ? args.get("y2").getAsInt() : 2048, args.get("z2").getAsInt());
+            } else {
+                int r = Math.clamp(args.has("radius") ? args.get("radius").getAsInt() : 8, 1, 128);
+                BlockPos p = base.blockPosition();
+                area = br.companheiro.mod.npc.Areas.Area.de(tipo.equals("dig"), dim,
+                        p.getX() - r, -2048, p.getZ() - r, p.getX() + r, 2048, p.getZ() + r);
+            }
+            npc.areas.salvar(args.get("name").getAsString(), area);
+            return Resultado.ok("area saved: x " + area.x1() + " to " + area.x2() + ", z " + area.z1() + " to " + area.z2());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
     private Resultado trabalhar(MinecraftServer server, String acao, JsonObject args) {
         NpcJogador corpo = npc.corpo(server);
         if (corpo == null) return Resultado.erro("NPC is not in the world");
@@ -888,7 +919,7 @@ public final class Acoes {
         BlockPos posicaoBau = null;
         try {
             npc.movimento.interromper(corpo, "cancelled");
-            if (args.has("x") && args.has("y") && args.has("z")) {
+            if (!acao.equals("mine") && args.has("x") && args.has("y") && args.has("z")) {
                 posicaoBau = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
                         args.get("z").getAsDouble());
                 if (posicaoBau.distSqr(corpo.blockPosition()) > 64 * 64) {
@@ -921,6 +952,20 @@ public final class Acoes {
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(args.get("x").getAsDouble(),
                         args.get("y").getAsDouble(), args.get("z").getAsDouble()),
                         args.has("sneak") && args.get("sneak").getAsBoolean());
+            } else if (acao.equals("mine")) {
+                tarefa = npc.trabalho.minerar(corpo, quem, args.has("y") ? args.get("y").getAsInt() : null,
+                        args.has("length") ? args.get("length").getAsInt() : 0,
+                        args.has("direction") ? args.get("direction").getAsString() : null);
+            } else if (acao.equals("farm")) {
+                tarefa = npc.trabalho.colher(corpo, quem, args.has("what") ? args.get("what").getAsString() : null);
+                if (args.has("store") && args.get("store").getAsBoolean()) {
+                    try {
+                        npc.trabalho.guardarNoFim(corpo, quem);
+                    } catch (IllegalStateException e) {
+                        npc.trabalho.parar(corpo);
+                        throw e;
+                    }
+                }
             } else if (acao.equals("organize")) {
                 tarefa = npc.trabalho.organizar(corpo, quem);
             } else if (acao.equals("give_items")) {

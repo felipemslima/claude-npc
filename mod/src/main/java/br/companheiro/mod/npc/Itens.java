@@ -180,11 +180,11 @@ public final class Itens {
         }
         if (mira != null) {
             BlockState estado = mundo.getBlockState(mira.getBlockPos());
-            if (!Terreno.podeUsar(mundo, quem, corpo, mira.getBlockPos())) throw new IllegalStateException("protected block");
+            if (!Terreno.podeAlterar(mundo, quem, corpo, mira.getBlockPos())) throw new IllegalStateException("protected block");
             if (estado.isAir() || !estado.getFluidState().isEmpty()) mira = null;   // balde na agua: so o olhar conta
         }
         if (agachado && mira != null
-                && !Terreno.podeUsar(mundo, quem, corpo, mira.getBlockPos().relative(mira.getDirection()))) {
+                && !Terreno.podeAlterar(mundo, quem, corpo, mira.getBlockPos().relative(mira.getDirection()))) {
             throw new IllegalStateException("protected place");
         }
         String nome = id(corpo.getMainHandItem());

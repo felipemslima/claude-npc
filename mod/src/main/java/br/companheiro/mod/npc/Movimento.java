@@ -223,6 +223,7 @@ public final class Movimento {
 
     /** Um passo. Devolve o fim da tarefa quando ela acaba. */
     public Fim tick(MinecraftServer server, Supplier<NpcJogador> corpoAtual) {
+        fecharPortas(corpoAtual.get());
         Fim interrompido = interrompidos.pollFirst();
         if (interrompido != null) return interrompido;
         if (tipo == null) {
@@ -233,7 +234,6 @@ public final class Movimento {
         NpcJogador corpo = corpoAtual.get();
         if (corpo == null || corpo.morreu()) return terminar(false, "gone");
         boiando = false;
-        if (corpo.isPassenger()) corpo.stopRiding();   // montado ou sentado: para andar, desce
 
         Vec3 ponto = destino;
         if (alvo != null) {
@@ -320,6 +320,8 @@ public final class Movimento {
             return null;
         }
 
+        if (corpo.isPassenger()) corpo.stopRiding();   // montado ou sentado: so desce se for mesmo andar
+
         if (pausa > 0) {
             pausa--;
             marca = null;
@@ -379,6 +381,7 @@ public final class Movimento {
         double dx = proximo.x - corpo.getX();
         double dz = proximo.z - corpo.getZ();
         olhar(corpo, dx, dz);
+        abrirPassagem(corpo, BlockPos.containing(proximo));
         corpo.zza = 1;
         corpo.setSprinting(horizontal > 8 && !corpo.isInWater());
         corpo.setJumping(corpo.isInWater() || corpo.isInLava()
@@ -390,6 +393,58 @@ public final class Movimento {
             corpo.setDeltaMovement(v.x, 0.5, v.z);
         }
         return null;
+    }
+
+    /** Portas e portoes que ele abriu e ainda vai fechar. */
+    private final java.util.Map<BlockPos, net.minecraft.server.level.ServerLevel> abertas = new java.util.LinkedHashMap<>();
+
+    /** Abre a porta de madeira ou o portao no proximo passo (ou onde ele esta). Ferro nao abre com a mao. */
+    private void abrirPassagem(NpcJogador corpo, BlockPos frente) {
+        var mundo = corpo.serverLevel();
+        for (BlockPos base : new BlockPos[]{frente, corpo.blockPosition()}) {
+            for (BlockPos p : new BlockPos[]{base, base.above()}) {
+                if (p.getCenter().distanceTo(corpo.position()) > 2.5) continue;
+                var estado = mundo.getBlockState(p);
+                if (!fechada(estado) || !Terreno.podeUsar(mundo, null, corpo, p)) continue;
+                abrir(corpo, mundo, p, estado, true);
+                abertas.put(p.immutable(), mundo);
+            }
+        }
+    }
+
+    private static boolean ehPassagem(net.minecraft.world.level.block.state.BlockState e) {
+        return e.getBlock() instanceof net.minecraft.world.level.block.DoorBlock d && d.type().canOpenByHand()
+                || e.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock;
+    }
+
+    private static boolean fechada(net.minecraft.world.level.block.state.BlockState e) {
+        return ehPassagem(e) && !e.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN);
+    }
+
+    private static void abrir(NpcJogador corpo, net.minecraft.server.level.ServerLevel mundo, BlockPos p,
+            net.minecraft.world.level.block.state.BlockState estado, boolean aberta) {
+        if (estado.getBlock() instanceof net.minecraft.world.level.block.DoorBlock porta) {
+            porta.setOpen(corpo, mundo, estado, p, aberta);
+        } else {
+            mundo.setBlock(p, estado.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN, aberta), 10);
+        }
+        corpo.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+    }
+
+    /** Fecha o que abriu quando ja passou e nao ha ninguem no vao. */
+    private void fecharPortas(NpcJogador corpo) {
+        if (corpo == null || abertas.isEmpty()) return;
+        abertas.entrySet().removeIf(e -> {
+            BlockPos p = e.getKey();
+            var mundo = e.getValue();
+            if (mundo != corpo.serverLevel() || !mundo.hasChunkAt(p)) return true;
+            var estado = mundo.getBlockState(p);
+            if (!ehPassagem(estado)) return true;
+            if (p.getCenter().distanceTo(corpo.position()) < 2
+                    || !mundo.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(p)).isEmpty()) return false;
+            if (!fechada(estado)) abrir(corpo, mundo, p, estado, false);
+            return true;
+        });
     }
 
     private LivingEntity alvoDaLimpeza(NpcJogador corpo) {
@@ -455,15 +510,46 @@ public final class Movimento {
 
     private Path calcular(NpcJogador corpo, BlockPos ate) {
         if (guia == null || guia.level() != corpo.level()) {
-            guia = new Zombie(EntityType.ZOMBIE, corpo.level());
+            guia = new Guia(corpo.level());
             guia.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);
             guia.getNavigation().setCanFloat(true); // atravessa pela superficie, nao pelo fundo
+            ((net.minecraft.world.entity.ai.navigation.GroundPathNavigation) guia.getNavigation()).setCanOpenDoors(true);
         }
         guia.setPos(corpo.getX(), corpo.getY(), corpo.getZ());
         // nunca fora da altura do mundo: a busca desce bloco a bloco ate achar chao
         ate = ate.atY(Math.clamp(ate.getY(), corpo.level().getMinBuildHeight(), corpo.level().getMaxBuildHeight() - 1));
         guia.setOnGround(true); // a navegacao so calcula para quem esta no chao
         return guia.getNavigation().createPath(ate, 0);
+    }
+
+    /** O zumbi que so calcula rotas: as dele contam porta de madeira e portao como passagem. */
+    private static final class Guia extends Zombie {
+        Guia(net.minecraft.world.level.Level mundo) {
+            super(EntityType.ZOMBIE, mundo);
+        }
+
+        @Override
+        protected net.minecraft.world.entity.ai.navigation.PathNavigation createNavigation(net.minecraft.world.level.Level mundo) {
+            return new net.minecraft.world.entity.ai.navigation.GroundPathNavigation(this, mundo) {
+                @Override
+                protected net.minecraft.world.level.pathfinder.PathFinder createPathFinder(int maximo) {
+                    nodeEvaluator = new net.minecraft.world.level.pathfinder.WalkNodeEvaluator() {
+                        @Override
+                        public net.minecraft.world.level.pathfinder.PathType getPathType(
+                                net.minecraft.world.level.pathfinder.PathfindingContext contexto, int x, int y, int z) {
+                            var estado = contexto.getBlockState(new BlockPos(x, y, z));
+                            if (estado.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock
+                                    && fechada(estado)) {
+                                return net.minecraft.world.level.pathfinder.PathType.DOOR_WOOD_CLOSED;
+                            }
+                            return super.getPathType(contexto, x, y, z);
+                        }
+                    };
+                    nodeEvaluator.setCanPassDoors(true);
+                    return new net.minecraft.world.level.pathfinder.PathFinder(nodeEvaluator, maximo);
+                }
+            };
+        }
     }
 
     /** Ha, logo a frente, um chao ate dois blocos acima dos pes com espaco para ficar de pe. */
