@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.16.0]
+
+Mover itens sem comandos e usar várias panelas ao mesmo tempo. Testado com testes automáticos de conservação e num servidor de teste com Cobblemon 1.8.4.
+
+### Adicionado
+- `see_inventory(alvo)` e `transfer_item(origem, casa, destino, casa, quantos)` (ferramentas e Lua): baú, barril, fornalha, panela de fogueira do Cobblemon e a mochila do NPC (`me`). Tudo ou nada: se faltar item, a casa estiver ocupada ou não aceitar o item, nada muda.
+- `pot_load` (carrega a panela e não espera) e `pot_status` (pronto, ingredientes, progresso, tampa), para cozinhar em várias panelas em paralelo.
+- Opção `confirmar_dono=false` no `companheiro.properties`: o dono dispensa o "sim", inclusive por voz.
+- O agente é instruído a nunca mover itens com `data`, `item replace`, `give` ou `clear`, a não ser que quem pede peça trapaça.
+
+### Corrigido
+- `pot_take` e `pot_cook` com a mochila cheia no modo criativo podiam apagar o resultado.
+- A panela só é carregada se todos os ingredientes couberem; antes podia ficar pela metade.
+- `equip`, `drop`, `give_items` e afins não reconheciam nomes com o mod (`cobblemon:...`).
+
 ## [0.15.0]
 
 Falar com o NPC por voz, de dentro do jogo. Testado com áudio sintetizado em português e com um cliente de teste que envia o pacote de voz; o mod de voz ainda não foi aberto num cliente gráfico nem testado com microfone de verdade.

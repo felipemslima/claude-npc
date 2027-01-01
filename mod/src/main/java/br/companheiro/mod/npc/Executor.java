@@ -459,15 +459,42 @@ public final class Executor {
                 }
                 return r();
             }
-            case "pot_cook", "pot_take" -> {
+            case "pot_cook", "pot_take", "pot_load" -> {
                 exigir("build");
                 if (pote == null) throw new IllegalStateException("the cooking pot needs the Cobblemon mod");
-                boolean cozinhar = nome.equals("pot_cook");
+                boolean cozinhar = !nome.equals("pot_take");
                 BlockPos onde = blocoOpcional(a, cozinhar ? 2 : 0);
                 contarAcao();
                 trabalhar(pote.iniciar(server, corpo, pedinte, nome, cozinhar ? texto(a, 0) : null,
                         cozinhar ? inteiroOu(a, 1, 1) : 1, false, onde));
                 return r();
+            }
+            case "pot_status" -> {
+                BlockPos onde = blocoOpcional(a, 0);
+                try {
+                    return r(true, Recipientes.estadoDaPanela(corpo, pedinte,
+                            Trabalho.acharPote(corpo, pedinte, onde)));
+                } catch (IllegalStateException e) {
+                    return r(false, e.getMessage());
+                }
+            }
+            case "see_inventory" -> {
+                BlockPos onde = recipienteDoScript(a, 0);
+                if (onde != null) exigir("build");
+                return noRecipiente(corpo, onde, () -> Recipientes.ver(corpo, pedinte, onde));
+            }
+            case "transfer_item" -> {
+                exigir("build");
+                BlockPos de = recipienteDoScript(a, 0);
+                int casaDe = inteiro(a, 1);
+                BlockPos para = recipienteDoScript(a, 2);
+                int casaPara = inteiro(a, 3);
+                int quantos = inteiroOu(a, 4, 0);
+                contarAcao();
+                // anda ate o que estiver fora do alcance
+                BlockPos alvo = de != null && !Recipientes.perto(corpo, de) || para == null ? de : para;
+                return noRecipiente(corpo, alvo,
+                        () -> Recipientes.transferir(corpo, pedinte, de, casaDe, para, casaPara, quantos));
             }
             case "place_save" -> {
                 exigir("build");
@@ -573,6 +600,36 @@ public final class Executor {
             }
             default -> throw new IllegalArgumentException("unknown call: " + nome);
         }
+    }
+
+    /** "me" (ou nada) = a mochila; "x y z" dentro do raio do script. */
+    private BlockPos recipienteDoScript(List<Object> a, int i) {
+        BlockPos p = Recipientes.alvo(a.size() > i && a.get(i) != null ? a.get(i).toString() : null);
+        return p == null ? null : blocoEm(List.of((double) p.getX(), (double) p.getY(), (double) p.getZ()), 0);
+    }
+
+    /** Na hora se ja alcanca; senao anda primeiro. Devolve ok e o texto (ou a lista de itens). */
+    private Object[] noRecipiente(NpcJogador corpo, BlockPos alvo, Supplier<Recipientes.Resultado> op) {
+        if (Recipientes.perto(corpo, alvo)) {
+            try {
+                return resposta(op.get());
+            } catch (IllegalStateException e) {
+                return r(false, e.getMessage());
+            }
+        }
+        int numero = trabalho.noRecipiente(corpo, alvo, op);
+        esperandoDe = numero;
+        fimEsperado = null;
+        espera = c -> {
+            if (fimEsperado == null) return null;
+            esperandoDe = 0;
+            return fimEsperado.ok() ? resposta(trabalho.resultado()) : r(false, trabalho.detalhe(fimEsperado.motivo()));
+        };
+        return r();
+    }
+
+    private static Object[] resposta(Recipientes.Resultado x) {
+        return r(true, x.itens() != null ? x.itens() : x.texto());
     }
 
     /** Anda e, chegando, faz "depois". */

@@ -4,6 +4,7 @@ import br.companheiro.mod.npc.Npc;
 import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
+import br.companheiro.mod.npc.Recipientes;
 import br.companheiro.mod.npc.Planta;
 import br.companheiro.mod.npc.Travessia;
 import br.companheiro.mod.npc.Trabalho;
@@ -71,13 +72,13 @@ public final class Acoes {
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "pot_load", "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
             npc.roteiro.parar(npc.corpo(server));
         }
         if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "pot_load", "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
@@ -107,10 +108,13 @@ public final class Acoes {
             case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
             case "dismount", "equip", "use_item", "drop" -> itens(server, acao, args);
             case "eat" -> comer(server);
+            case "see_inventory", "transfer_item" -> recipiente(server, acao, args);
+            case "pot_status" -> estadoDaPanela(server, args);
             case "script_run" -> roteiro(server, args);
             case "script_status" -> Resultado.ok(npc.roteiro.estado());
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
-                    "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take" -> pokemon.executar(server, acao, args);
+                    "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
+                    "pot_load" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -547,6 +551,68 @@ public final class Acoes {
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
             return new Resultado(true, "script started (task " + tarefa + ")", dados);
+        } catch (IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * see_inventory e transfer_item: respondem na hora se o NPC alcanca; senao ele anda e a resposta so
+     * sai quando a operacao for feita (dados "wait" = numero da tarefa).
+     */
+    private Resultado recipiente(MinecraftServer server, String acao, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
+        try {
+            BlockPos de = alvo(corpo, args, "source");
+            BlockPos para = alvo(corpo, args, "dest");
+            BlockPos visto = alvo(corpo, args, "target");
+            java.util.function.Supplier<Recipientes.Resultado> op;
+            BlockPos irAte;
+            if (acao.equals("see_inventory")) {
+                irAte = visto;
+                op = () -> Recipientes.ver(corpo, quem, visto);
+            } else {
+                int casaDe = args.get("slot").getAsInt();
+                int casaPara = args.get("dest_slot").getAsInt();
+                int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
+                irAte = de != null && !Recipientes.perto(corpo, de) || para == null ? de : para;
+                op = () -> Recipientes.transferir(corpo, quem, de, casaDe, para, casaPara, quantos);
+            }
+            if (Recipientes.perto(corpo, irAte)) return Resultado.ok(op.get().texto());
+            npc.roteiro.parar(corpo);
+            npc.trabalho.parar(corpo);
+            npc.movimento.parar(corpo, "cancelled");
+            pokemon.pararCaca(corpo);
+            JsonObject dados = new JsonObject();
+            dados.addProperty("wait", npc.trabalho.noRecipiente(corpo, irAte, op));
+            return new Resultado(true, "walking there", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    private static BlockPos alvo(NpcJogador corpo, JsonObject args, String nome) {
+        BlockPos p = Recipientes.alvo(args.has(nome) ? args.get(nome).getAsString() : null);
+        if (p != null && p.distSqr(corpo.blockPosition()) > 64 * 64) {
+            throw new IllegalStateException("that container is more than 64 blocks away");
+        }
+        return p;
+    }
+
+    private Resultado estadoDaPanela(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        try {
+            BlockPos pedido = args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(
+                    args.get("x").getAsDouble(), args.get("y").getAsDouble(), args.get("z").getAsDouble()) : null;
+            return Resultado.ok(Recipientes.estadoDaPanela(corpo, quem,
+                    br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido)));
         } catch (IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }

@@ -103,6 +103,7 @@ public final class Trabalho {
         feitos = 0;
         falha = null;
         detalhe = null;
+        resultado = null;
     }
 
     /** O que ja tinha no inventario antes: so o que entrar depois e entregue. */
@@ -455,13 +456,12 @@ public final class Trabalho {
         return (Container) e;
     }
     private static boolean levar(NpcJogador corpo, Container pote) {
-        ItemStack r = pote.getItem(0);
+        ItemStack r = pote.getItem(0).copy();
         if (r.isEmpty()) return false;
-        int antes = r.getCount();
-        corpo.getInventory().add(r);
+        int movidos = Transferencia.guardar(corpo.getInventory(), 36, r);
         pote.setItem(0, r.isEmpty() ? ItemStack.EMPTY : r);
         pote.setChanged();
-        return r.getCount() < antes;
+        return movidos > 0;
     }
     private Passo poteCarregar(BlockPos pos, ServerPlayer quem, List<Ingredient> receita, int vezes) {
         return new Passo() {
@@ -479,36 +479,19 @@ public final class Trabalho {
                 }
                 var inv = corpo.getInventory();
                 int n = vezes;
+                int[] plano = null;
                 while (n >= 1) {
                     int[] resta = new int[36];
-                    for (int k = 0; k < 36; k++) resta[k] = inv.getItem(k).isEmpty() || emprestado(inv.getItem(k)) ? 0 : inv.getItem(k).getCount();
-                    boolean cabe = true;
-                    for (Ingredient ing : receita) {
-                        if (ing.isEmpty()) continue;
-                        int achou = -1;
-                        for (int k = 0; k < 36 && achou < 0; k++) {
-                            if (resta[k] >= n && ing.test(inv.getItem(k)) && inv.getItem(k).getMaxStackSize() >= n) achou = k;
-                        }
-                        if (achou < 0) { cabe = false; break; }
-                        resta[achou] -= n;
-                    }
-                    if (cabe) break;
+                    plano = planejar(inv, receita, n);
+                    if (plano != null) break;
                     n--;
                 }
-                if (n < 1) throw new IllegalStateException("I do not have the ingredients for this in my inventory");
-                int[] resta = new int[36];
-                for (int k = 0; k < 36; k++) resta[k] = inv.getItem(k).isEmpty() || emprestado(inv.getItem(k)) ? 0 : inv.getItem(k).getCount();
-                for (int i = 0; i < receita.size() && i < 9; i++) {
-                    Ingredient ing = receita.get(i);
-                    if (ing.isEmpty()) continue;
-                    for (int k = 0; k < 36; k++) {
-                        if (resta[k] >= n && ing.test(inv.getItem(k))) {
-                            resta[k] -= n;
-                            c.setItem(i + 1, inv.getItem(k).split(n));
-                            break;
-                        }
-                    }
+                if (plano == null) throw new IllegalStateException("I do not have the ingredients for this in my inventory");
+                // o plano esta completo antes de qualquer item sair do lugar
+                for (int i = 0; i < plano.length; i++) {
+                    if (plano[i] >= 0) c.setItem(i + 1, inv.getItem(plano[i]).split(n));
                 }
+                carregados = n;
                 // a tampa precisa estar fechada para cozinhar
                 BlockState e = corpo.serverLevel().getBlockState(pos);
                 for (var prop : e.getProperties()) {
@@ -523,6 +506,77 @@ public final class Trabalho {
             }
         };
     }
+    /** Para cada casa da grade, de qual casa do inventario sai o ingrediente (-1 = nenhum); null se falta. */
+    private static int[] planejar(Inventory inv, List<Ingredient> receita, int n) {
+        int[] resta = new int[36];
+        for (int k = 0; k < 36; k++) {
+            ItemStack s = inv.getItem(k);
+            resta[k] = s.isEmpty() || emprestado(s) ? 0 : s.getCount();
+        }
+        int[] plano = new int[Math.min(9, receita.size())];
+        for (int i = 0; i < plano.length; i++) {
+            plano[i] = -1;
+            Ingredient ing = receita.get(i);
+            if (ing.isEmpty()) continue;
+            for (int k = 0; k < 36 && plano[i] < 0; k++) {
+                if (resta[k] >= n && ing.test(inv.getItem(k)) && inv.getItem(k).getMaxStackSize() >= n) plano[i] = k;
+            }
+            if (plano[i] < 0) return null;
+            resta[plano[i]] -= n;
+        }
+        return plano;
+    }
+
+    /** So poe os ingredientes e fecha a tampa, sem esperar cozinhar. */
+    public int carregarPote(NpcJogador corpo, ServerPlayer quem, BlockPos pote, List<Ingredient> receita, int vezes) {
+        novo();
+        passos.add(poteCarregar(pote, quem, receita, Math.max(1, Math.min(POTE_MAX_VEZES, vezes))));
+        passos.add(new Passo() {
+            public Vec3 onde() {
+                return null;
+            }
+
+            public boolean agir(NpcJogador c) {
+                feitos++;
+                resultado = new Recipientes.Resultado("loaded " + carregados + " batch(es) into the pot at "
+                        + pote.getX() + " " + pote.getY() + " " + pote.getZ()
+                        + "; it cooks by itself: check with pot_status and collect with pot_take", null);
+                return true;
+            }
+        });
+        return comecar(corpo);
+    }
+
+    /** Anda ate perto do recipiente (se preciso) e faz a operacao; o resultado fica em resultado(). */
+    public int noRecipiente(NpcJogador corpo, BlockPos alvo, java.util.function.Supplier<Recipientes.Resultado> op) {
+        novo();
+        passos.add(new Passo() {
+            public Vec3 onde() {
+                return alvo == null || Recipientes.perto(corpo, alvo) ? null : Vec3.atBottomCenterOf(alvo);
+            }
+
+            public boolean agir(NpcJogador c) {
+                if (alvo != null) c.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getCenter());
+                resultado = op.get();
+                feitos++;
+                return true;
+            }
+        });
+        return comecar(corpo);
+    }
+
+    public Recipientes.Resultado resultado() {
+        return resultado;
+    }
+
+    /** O numero do trabalho em andamento, ou 0. */
+    public int emAndamento() {
+        return ativo ? tarefa : 0;
+    }
+
+    private Recipientes.Resultado resultado;
+    private int carregados;
+
     private Passo poteEsperar(BlockPos pos) {
         return new Passo() {
             private String ultimo = "";
@@ -865,7 +919,10 @@ public final class Trabalho {
     private static Predicate<Item> filtro(String item) {
         if (item == null || item.isBlank() || item.equals("all")) return i -> true;
         String id = item.strip().toLowerCase().replace("minecraft:", "");
-        return i -> BuiltInRegistries.ITEM.getKey(i).getPath().equals(id);
+        return i -> {
+            var chave = BuiltInRegistries.ITEM.getKey(i);
+            return chave.getPath().equals(id) || chave.toString().equals(id);
+        };
     }
 
     private static String semItem(String item) {

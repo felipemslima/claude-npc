@@ -38,6 +38,10 @@ public final class Itens {
     /** Indice do item no inventario: id exato primeiro, depois um pedaco do id ou do nome. -1 se nao tem. */
     static int achar(Inventory inv, String pedido, boolean soMochila) {
         String q = pedido == null ? "" : pedido.strip().toLowerCase(Locale.ROOT).replace("minecraft:", "").replace(' ', '_');
+        // "cobblemon:campfire_pot_red": o nome com o mod tambem vale
+        int doisPontos = q.indexOf(':');
+        String mod = doisPontos < 0 ? "" : q.substring(0, doisPontos);
+        q = q.substring(doisPontos + 1);
         if (q.isEmpty()) return -1;
         int ate = soMochila ? 36 : inv.getContainerSize();
         for (int passo = 0; passo < 2; passo++) {
@@ -45,6 +49,7 @@ public final class Itens {
                 ItemStack s = inv.getItem(i);
                 if (s.isEmpty() || Trabalho.emprestado(s)) continue;
                 String id = id(s);
+                if (!mod.isEmpty() && !BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals(mod)) continue;
                 if (passo == 0 ? id.equals(q) : id.contains(q)
                         || s.getHoverName().getString().toLowerCase(Locale.ROOT).replace(' ', '_').contains(q)) return i;
             }

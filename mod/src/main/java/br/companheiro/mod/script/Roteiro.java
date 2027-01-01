@@ -70,7 +70,7 @@ public final class Roteiro {
             end
             for _, n in ipairs({"pos", "player", "block", "move", "look", "mine", "place", "till", "gather",
                     "deliver", "count", "inventory", "entities", "say", "wait", "print", "find_blocks", "craft",
-                    "use_block", "pot_cook", "pot_take", "chest", "place_save", "place_list", "place_delete",
+                    "use_block", "pot_cook", "pot_take", "pot_load", "pot_status", "see_inventory", "transfer_item", "chest", "place_save", "place_list", "place_delete",
                     "go_to_place", "entity_interact", "entity_attack", "mount", "dismount", "equip", "use_item",
                     "drop", "organize", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
                     "build_history"}) do api(n) end

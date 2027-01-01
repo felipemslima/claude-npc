@@ -62,7 +62,8 @@ public final class AcoesPokemon {
             int tarefa = iniciarPote(server, corpo, quem, acao, args.has("item") ? args.get("item").getAsString() : null,
                     args.has("count") ? args.get("count").getAsInt() : 1, dar, pedido);
             com.google.gson.JsonObject dados = new com.google.gson.JsonObject();
-            dados.addProperty("task", tarefa);
+            // pot_load e curto: a resposta sai quando a panela estiver carregada
+            dados.addProperty(acao.equals("pot_load") ? "wait" : "task", tarefa);
             return new Acoes.Resultado(true, "working at the pot (task " + tarefa + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Acoes.Resultado.erro(e.getMessage());
@@ -92,6 +93,7 @@ public final class AcoesPokemon {
             throw new IllegalArgumentException("no shapeless cooking-pot recipe makes " + item + "; the pot makes: "
                     + String.join(", ", new java.util.TreeSet<>(existentes)));
         }
+        if (acao.equals("pot_load")) return npc.trabalho.carregarPote(corpo, quem, pote, receita, vezes);
         return npc.trabalho.cozinhar(corpo, quem, pote, receita, vezes, para);
     }
 
@@ -103,7 +105,7 @@ public final class AcoesPokemon {
                 ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
         try {
             return switch (acao) {
-                case "pot_cook", "pot_take" -> pote(server, corpo, quem, acao, args);
+                case "pot_cook", "pot_take", "pot_load" -> pote(server, corpo, quem, acao, args);
                 case "pokemon_nearby" -> {
                     List<Visto> lista = procurar(corpo, quem, texto(args, "filter"), args);
                     yield Acoes.Resultado.ok(lista.isEmpty() ? "no matching Pokemon within " + (int) RAIO

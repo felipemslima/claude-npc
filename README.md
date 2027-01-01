@@ -35,6 +35,12 @@ Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
 
+## Itens e panelas
+
+O NPC move pilhas exatas com `transfer_item` e olha o conteúdo com `see_inventory`, em baús, barris, fornalhas, panelas do Cobblemon e na própria mochila. A operação é feita pelo servidor, tudo ou nada, e nunca cria nem apaga item. Ele precisa alcançar os dois recipientes (6 blocos) e respeita as mesmas proteções e permissões do baú. Casas da panela: 0 resultado, 1 a 9 ingredientes, 10 a 12 temperos; da fornalha: 0 entrada, 1 combustível, 2 saída.
+
+Para várias panelas ao mesmo tempo, peça "carregue todas": ele usa `pot_load` em cada uma, acompanha com `pot_status` e recolhe com `pot_take`.
+
 ## Falar por voz (opcional)
 
 Para falar com o NPC segurando uma tecla, cada jogador que quiser instala no **próprio** jogo (Fabric 1.21.1, com Fabric API):

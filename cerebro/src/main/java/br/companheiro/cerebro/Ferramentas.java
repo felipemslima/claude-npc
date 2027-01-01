@@ -150,9 +150,26 @@ public final class Ferramentas implements AutoCloseable {
                 + "give: hand the result to the requester. The pot needs a fire under it. Only shapeless recipes.",
                 "item:string count:number? give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_cook", t, a)));
+        f.add(criar("pot_load", "Put a recipe's ingredients from your inventory into a Cobblemon pot and close the lid, "
+                + "WITHOUT waiting: load several pots one after the other so they cook in parallel, then pot_status and "
+                + "pot_take. item and count as in pot_cook.", "item:string count:number? x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_load", t, a)));
+        f.add(criar("pot_status", "Look at a Cobblemon pot (nearest, or x y z) without touching it: result ready, "
+                + "ingredients left, progress, lid.", "x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_status", t, a)));
         f.add(criar("pot_take", "Take what is ready out of the Cobblemon cooking pot (nearest, or x y z). give: hand it over.",
                 "give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_take", t, a)));
+        f.add(criar("see_inventory", "List slot, item and count of a container: \"x y z\" of a chest, barrel, furnace "
+                + "or Cobblemon pot, or omit target for your own inventory. You walk there first if needed.",
+                "target:string?", Capacidade.CONSTRUIR, (t, a) -> trabalhar("see_inventory", t, a)));
+        f.add(criar("transfer_item", "Move items between slots, server side, all or nothing; never creates or destroys "
+                + "items. source and dest: \"me\" or \"x y z\" (chest, barrel, furnace, Cobblemon pot). slot and dest_slot: "
+                + "numbers from see_inventory (pot: 0 result, 1-9 ingredients, 10-12 seasoning; furnace: 0 input, 1 fuel, "
+                + "2 output). count: omit for the whole stack. Fails, changing nothing, if the destination slot is taken "
+                + "or does not accept the item. Both containers must be within 6 blocks of you.",
+                "source:string slot:number dest:string dest_slot:number count:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("transfer_item", t, a)));
         f.add(criar("entity_interact", "Walk to a creature and right-click it like a player: trade with a villager, "
                 + "shear a sheep (shears in hand), milk a cow (bucket), saddle or feed an animal. id: from a "
                 + "script's entities(); or type (e.g. sheep) and optional radius (default 16, max 48) for the nearest one. "

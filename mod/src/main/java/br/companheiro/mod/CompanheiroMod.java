@@ -79,6 +79,12 @@ public final class CompanheiroMod implements ModInitializer {
             avisarFim(npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so)));
             npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho);
             avisarFim(npc.construtor.tick(npc.corpo(server)));
+            // trocado por outro pedido antes de acabar: quem esperava precisa saber
+            esperando.entrySet().removeIf(e -> {
+                if (npc.trabalho.emAndamento() == e.getKey()) return false;
+                responder(e.getValue(), false, "cancelled: another request took over; nothing was moved");
+                return true;
+            });
             acoes.tick(server);
             pokemon.tick(server, (jogador, texto) -> dizer(server, texto, jogador), idioma);
         });
@@ -227,8 +233,27 @@ public final class CompanheiroMod implements ModInitializer {
         ponte.enviar(m);
     }
 
+    /** Pedidos do cerebro que so respondem quando o trabalho acabar: numero da tarefa -> id do pedido. */
+    private final Map<Integer, com.google.gson.JsonElement> esperando = new HashMap<>();
+
+    private void responder(com.google.gson.JsonElement id, boolean ok, String texto) {
+        if (ponte == null) return;
+        JsonObject r = mensagem("response");
+        r.add("id", id);
+        r.addProperty("ok", ok);
+        r.addProperty("text", texto);
+        ponte.enviar(r);
+    }
+
     private void avisarFim(Movimento.Fim fim) {
         if (fim == null || ponte == null) return;
+        com.google.gson.JsonElement pedido = esperando.remove(fim.tarefa());
+        if (pedido != null) {
+            var feito = npc.trabalho.resultado();
+            if (fim.ok() && feito != null) responder(pedido, true, feito.texto());
+            else responder(pedido, false, npc.trabalho.detalhe(fim.motivo()));
+            return;
+        }
         JsonObject m = mensagem("task");
         m.addProperty("task", fim.tarefa());
         m.addProperty("kind", fim.tipo());
@@ -269,6 +294,10 @@ public final class CompanheiroMod implements ModInitializer {
                     } catch (RuntimeException e) {
                         LOG.warn("Action failed", e);
                         resultado = new Acoes.Resultado(false, "action failed: " + e.getMessage(), null);
+                    }
+                    if (resultado.dados() != null && resultado.dados().has("wait")) {
+                        esperando.put(resultado.dados().get("wait").getAsInt(), m.get("id"));
+                        return;
                     }
                     r.addProperty("ok", resultado.ok());
                     r.addProperty("text", resultado.texto());
