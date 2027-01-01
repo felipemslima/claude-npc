@@ -35,6 +35,17 @@ Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
 
+## Construir a partir de um link
+
+Mande no chat `claude, https://www.grabcraft.com/minecraft/wood-elf-house constrói essa casa na minha frente`. O NPC baixa o modelo, conta o que precisa e constrói. Quem pode construir pode importar.
+
+- Só são aceitos links `https` do GrabCraft. O que vem do site é tratado apenas como dado.
+- A obra não começa se já houver algo na área. Dá para pedir "constrói pulando o que já existe"; sobrescrever exige pedido explícito (e o "sim", quando se aplica).
+- No criativo, blocos de minério e de metal valioso ficam de fora; na sobrevivência, o NPC precisa ter os materiais.
+- Baús saem vazios, vasos sem flor e placas sem texto. Nomes antigos que não dizem a cor ou a madeira (cama, placa) usam um padrão. A orientação de alçapões segue o nome do site e pode sair diferente da foto.
+- O esquema para o Litematica fica em `config/companheiro/blueprints/NOME.litematic`, na pasta do servidor; copie para a pasta `schematics` do seu perfil.
+- Os modelos pertencem a quem os criou. Use para o seu jogo e não os redistribua (este repositório não inclui nenhum).
+
 ## Itens e panelas
 
 O NPC move pilhas exatas com `transfer_item` e olha o conteúdo com `see_inventory`, em baús, barris, fornalhas, panelas do Cobblemon e na própria mochila. A operação é feita pelo servidor, tudo ou nada, e nunca cria nem apaga item. Ele precisa alcançar os dois recipientes (6 blocos) e respeita as mesmas proteções e permissões do baú. Casas da panela: 0 resultado, 1 a 9 ingredientes, 10 a 12 temperos; da fornalha: 0 entrada, 1 combustível, 2 saída.

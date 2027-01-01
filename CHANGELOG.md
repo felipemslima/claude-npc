@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.17.0]
+
+Construir a partir de um link do GrabCraft.
+
+### Adicionado
+- `blueprint_import(url)`: baixa o modelo de uma página do GrabCraft (também mandando o link no chat), converte os blocos para a 1.21.1 e informa tamanho, materiais e o que ficou de fora.
+- `blueprint_info` e `blueprint_build`: constrói na frente de quem pediu com a entrada virada para ele, com rotação, posição, chão do modelo opcional e proteção da área (não põe nada se já houver construção, a não ser que se peça para pular ou sobrescrever). Vale o `undo_build` e o "pare".
+- Cada importação fica em `config/companheiro/blueprints/` (`.json`) e ganha um `.litematic`, que o Litematica abre.
+
+### Corrigido
+- O desfazer deixava para trás a grama que tinha virado terra por ter ficado coberta.
+
 ## [0.16.0]
 
 Mover itens sem comandos e usar várias panelas ao mesmo tempo. Testado com testes automáticos de conservação e num servidor de teste com Cobblemon 1.8.4.

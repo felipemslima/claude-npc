@@ -3,6 +3,8 @@ package br.companheiro.mod.actions;
 import br.companheiro.mod.npc.Npc;
 import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
+import br.companheiro.mod.blueprint.Litematic;
+import br.companheiro.mod.blueprint.Projeto;
 import br.companheiro.mod.npc.NpcJogador;
 import br.companheiro.mod.npc.Recipientes;
 import br.companheiro.mod.npc.Planta;
@@ -71,13 +73,13 @@ public final class Acoes {
     }
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "blueprint_build", "pokemon_go",
                 "pot_load", "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
             npc.roteiro.parar(npc.corpo(server));
         }
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "blueprint_build", "pokemon_go",
                 "pot_load", "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
@@ -103,6 +105,8 @@ public final class Acoes {
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
+            case "blueprint_info" -> infoDeModelo(args);
+            case "blueprint_build" -> construirModelo(server, args);
             case "build_history" -> historicoDeObras(args);
             case "gather", "give_items", "chest", "use_block", "organize" -> trabalhar(server, acao, args);
             case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
@@ -451,6 +455,174 @@ public final class Acoes {
             dados.addProperty("task", tarefa);
             return new Resultado(true, "building " + pecas.size() + " blocks (task " + tarefa
                     + "); the player is told when it ends" + obs, dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /** Sem nome: a lista. Com nome: tamanho, materiais e o que ficou de fora; grava o .litematic. */
+    private Resultado infoDeModelo(JsonObject args) {
+        java.nio.file.Path pasta = npc.blueprints();
+        try {
+            if (!args.has("name") || args.get("name").getAsString().isBlank()) {
+                if (!java.nio.file.Files.isDirectory(pasta)) return Resultado.ok("no blueprints imported yet");
+                try (var arquivos = java.nio.file.Files.list(pasta)) {
+                    String nomes = arquivos.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".json"))
+                            .map(f -> f.substring(0, f.length() - 5)).sorted()
+                            .collect(java.util.stream.Collectors.joining(", "));
+                    return Resultado.ok(nomes.isEmpty() ? "no blueprints imported yet" : "blueprints: " + nomes);
+                }
+            }
+            Projeto p = Projeto.carregar(pasta, args.get("name").getAsString());
+            java.nio.file.Path litematic = Projeto.arquivo(pasta, p.nome, ".litematic");
+            Litematic.gravar(p, litematic);
+            return Resultado.ok(p.relatorio() + "\nschematic file for Litematica: " + litematic.toAbsolutePath());
+        } catch (java.io.IOException e) {
+            return Resultado.erro("could not write the schematic: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * name; facing (para onde fica a entrada; padrao: de frente para quem pediu); x y z (menor canto; padrao:
+     * na frente de quem pediu); base (padrao true: poe o chao do modelo); occupied: stop (padrao), skip ou
+     * overwrite.
+     */
+    private Resultado construirModelo(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        if (npc.construtor.ocupado()) return Resultado.erro("already building; wait or say the stop phrase");
+        String autor = args.has("by") ? args.get("by").getAsString() : "terminal";
+        ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
+        ServerPlayer base = pedinte != null && pedinte.level() == corpo.level() ? pedinte : corpo;
+        ServerLevel mundo = corpo.serverLevel();
+        try {
+            Projeto p = Projeto.carregar(npc.blueprints(), args.get("name").getAsString());
+            Direction olhando = base.getDirection();
+            Direction entrada = olhando.getOpposite();
+            if (args.has("facing")) {
+                entrada = Direction.byName(args.get("facing").getAsString().strip().toLowerCase(java.util.Locale.ROOT));
+                if (entrada == null || entrada.getAxis().isVertical()) {
+                    return Resultado.erro("facing must be north, south, east or west");
+                }
+            }
+            var giro = Projeto.girar(p.frente(), entrada);
+            int[] medidas = p.medidas(giro);
+            boolean chao = p.camadaDeBaixoEChao();
+            BlockPos canto;
+            if (args.has("x") && args.has("y") && args.has("z")) {
+                canto = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+                        args.get("z").getAsDouble());
+            } else {
+                BlockPos eu = base.blockPosition();
+                int y = eu.getY() - (chao ? 1 : 0);
+                canto = switch (olhando) {
+                    case NORTH -> new BlockPos(eu.getX() - medidas[0] / 2, y, eu.getZ() - 3 - medidas[1] + 1);
+                    case SOUTH -> new BlockPos(eu.getX() - medidas[0] / 2, y, eu.getZ() + 3);
+                    case EAST -> new BlockPos(eu.getX() + 3, y, eu.getZ() - medidas[1] / 2);
+                    default -> new BlockPos(eu.getX() - 3 - medidas[0] + 1, y, eu.getZ() - medidas[1] / 2);
+                };
+            }
+            BlockPos fim = canto.offset(medidas[0] - 1, p.altura - 1, medidas[1] - 1);
+            if (canto.getY() < mundo.getMinBuildHeight() || fim.getY() >= mundo.getMaxBuildHeight()) {
+                return Resultado.erro("it does not fit in the world height there");
+            }
+            for (BlockPos c : new BlockPos[] {canto, fim, new BlockPos(canto.getX(), canto.getY(), fim.getZ()),
+                    new BlockPos(fim.getX(), canto.getY(), canto.getZ())}) {
+                if (!mundo.hasChunkAt(c) || c.distSqr(base.blockPosition()) > 200 * 200) {
+                    return Resultado.erro("that place is too far or not loaded");
+                }
+            }
+            String ocupado = args.has("occupied") ? args.get("occupied").getAsString() : "stop";
+            if (!List.of("stop", "skip", "overwrite").contains(ocupado)) {
+                return Resultado.erro("occupied must be stop, skip or overwrite");
+            }
+            boolean comBase = !args.has("base") || args.get("base").getAsBoolean();
+            boolean criativo = corpo.isCreative();
+
+            List<List<Projeto.Peca>> plano = p.plano(giro, canto);
+            java.util.Map<BlockPos, BlockState> alvo = new java.util.HashMap<>();
+            plano.forEach(g -> g.forEach(x -> alvo.put(x.pos(), x.estado())));
+            java.util.Set<BlockPos> trocaveis = new java.util.HashSet<>();
+            List<BlockPos> ocupadas = new ArrayList<>();
+            List<List<Construtor.Peca>> obra = new ArrayList<>();
+            int valiosos = 0;
+            for (List<Projeto.Peca> g : plano) {
+                List<Construtor.Peca> grupo = new ArrayList<>();
+                boolean pula = false;
+                for (Projeto.Peca x : g) {
+                    BlockState antes = mundo.getBlockState(x.pos());
+                    boolean noChao = chao && x.pos().getY() == canto.getY();
+                    // sem base, o chao do modelo nao entra; na sobrevivencia, terra que ja esta la serve
+                    if (noChao && Projeto.terra(x.estado()) && (!comBase || !criativo && Projeto.terra(antes))) pula = true;
+                    else if (antes == x.estado()) pula = true;
+                    else if (criativo && Projeto.valioso(x.estado())) {
+                        pula = true;
+                        valiosos++;
+                    } else if (noChao && Projeto.terra(antes)) trocaveis.add(x.pos());
+                    else if (!antes.canBeReplaced() || !antes.getFluidState().isEmpty()) {
+                        ocupadas.add(x.pos());
+                        if (ocupado.equals("overwrite") && mundo.getBlockEntity(x.pos()) == null) {
+                            trocaveis.add(x.pos());
+                        } else pula = true;
+                    }
+                    grupo.add(new Construtor.Peca(x.pos(), x.estado()));
+                }
+                if (!pula) obra.add(grupo);
+            }
+            // o que ja ha dentro da area e que o modelo nao toca (alguem construiu ali?)
+            int dentro = 0;
+            for (BlockPos c : BlockPos.betweenClosed(canto.above(chao ? 1 : 0), fim)) {
+                BlockState e = mundo.getBlockState(c);
+                if (!alvo.containsKey(c) && !e.canBeReplaced()) {
+                    if (dentro++ == 0) ocupadas.add(c.immutable());
+                }
+            }
+            if (ocupado.equals("stop") && !ocupadas.isEmpty()) {
+                BlockPos ex = ocupadas.get(0);
+                return Resultado.erro("the area is not clear: " + (ocupadas.size() + Math.max(0, dentro - 1))
+                        + " blocks already there (for example " + BuiltInRegistries.BLOCK.getKey(
+                                mundo.getBlockState(ex).getBlock()).getPath() + " at " + ex.getX() + " " + ex.getY()
+                        + " " + ex.getZ() + "); nothing was placed. The area would be " + canto.toShortString()
+                        + " to " + fim.toShortString() + ". Pick a flat empty spot, or ask the player whether to "
+                        + "skip (keep what is there) or overwrite");
+            }
+            if (obra.isEmpty()) return Resultado.erro("nothing to place there (it may already be built)");
+            if (!criativo) {
+                java.util.Map<net.minecraft.world.item.Item, Integer> precisa = new java.util.LinkedHashMap<>();
+                obra.forEach(g -> g.forEach(x -> precisa.merge(x.estado().getBlock().asItem(),
+                        Projeto.custo(x.estado()), Integer::sum)));
+                StringBuilder falta = new StringBuilder();
+                precisa.forEach((item, n) -> {
+                    int tem = corpo.getInventory().countItem(item);
+                    if (tem < n) falta.append(n - tem).append(' ')
+                            .append(BuiltInRegistries.ITEM.getKey(item).getPath()).append(", ");
+                });
+                if (!falta.isEmpty()) {
+                    return Resultado.erro("in survival I need the materials; missing: "
+                            + falta.substring(0, falta.length() - 2));
+                }
+            }
+            // o proprio NPC nao pode estar no caminho
+            var caixa = new net.minecraft.world.phys.AABB(canto.getX(), canto.getY(), canto.getZ(), fim.getX() + 1,
+                    fim.getY() + 1, fim.getZ() + 1);
+            npc.movimento.parar(corpo, "cancelled");
+            if (caixa.intersects(corpo.getBoundingBox())) {
+                BlockPos fora = base != corpo ? base.blockPosition() : canto.offset(-2, chao ? 1 : 0, -2);
+                corpo.teleportTo(fora.getX() + 0.5, fora.getY(), fora.getZ() + 0.5);
+            }
+            int tarefa = npc.construtor.comecarModelo(npc.movimento.novoNumero(), autor, pedinte, corpo, obra, trocaveis);
+            int total = obra.stream().mapToInt(List::size).sum();
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "building " + p.nome + ": " + total + " blocks from " + canto.toShortString()
+                    + " to " + fim.toShortString() + ", entrance facing " + entrada.getName()
+                    + (valiosos > 0 ? "; " + valiosos + " valuable blocks left out (creative mode)" : "")
+                    + (ocupadas.isEmpty() ? "" : "; " + ocupadas.size() + " occupied spots "
+                            + (ocupado.equals("skip") ? "skipped" : "overwritten where possible"))
+                    + (p.semTraducao.isEmpty() ? "" : "; left out (unknown): " + p.semTraducao) + " (task " + tarefa
+                    + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }

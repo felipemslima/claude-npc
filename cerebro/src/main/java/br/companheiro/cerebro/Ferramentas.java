@@ -45,6 +45,7 @@ public final class Ferramentas implements AutoCloseable {
     private volatile boolean aguardandoRoteiro;
     private final Tarefas tarefas;
     private final PaginaWeb paginas = new PaginaWeb();
+    private final Grabcraft grabcraft = new Grabcraft();
     private final AtomicInteger numero = new AtomicInteger();
     private final AtomicBoolean ocupado = new AtomicBoolean();
     private final ExecutorService emSegundoPlano = Executors.newSingleThreadExecutor(r -> {
@@ -122,6 +123,19 @@ public final class Ferramentas implements AutoCloseable {
                 Capacidade.CONSTRUIR, this::desfazer));
         f.add(criar("build_history", "The last builds kept for undo_build: index (1 = latest), time, author, block "
                 + "count and center.", "", Capacidade.CONVERSAR, this::historicoDeObras));
+        f.add(criar("blueprint_import", "Download a building from a GrabCraft page link (https://www.grabcraft.com/"
+                + "minecraft/...) that the requester gave, convert it and save it as a schematic. Reports size, "
+                + "materials and what could not be converted. Nothing is built.", "url:string",
+                Capacidade.CONSTRUIR, this::importarModelo));
+        f.add(criar("blueprint_info", "Size, materials and left-out blocks of an imported blueprint; without name, "
+                + "lists them.", "name:string?", Capacidade.CONVERSAR, (t, a) -> pedir("blueprint_info", a)));
+        f.add(criar("blueprint_build", "Build an imported blueprint, in front of the requester with the entrance "
+                + "facing them. facing: where the entrance points (north, south, east, west). x y z: lowest corner, "
+                + "instead of in front. base=false leaves out the model's grass and dirt ground. occupied: stop "
+                + "(default: refuses if anything is already there), skip (builds around it) or overwrite (replaces "
+                + "existing blocks: only when the requester explicitly asked to). undo_build and stop work.",
+                "name:string facing:string? x:number? y:number? z:number? base:boolean? occupied:string?",
+                Capacidade.CONSTRUIR, this::construirModelo));
         f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
                 + "looks at), items (dropped on the ground) or a natural block id such as dirt. give: hand the "
                 + "result to the requester. store: put it in the nearest chest.",
@@ -621,6 +635,23 @@ public final class Ferramentas implements AutoCloseable {
         });
         conferirParada(p); // "pare" durante a espera vence o "sim"
         return sim;
+    }
+
+    private String importarModelo(Turno t, JsonObject a) throws Exception {
+        var pasta = config.servidor().resolve("config").resolve("companheiro").resolve("blueprints");
+        var modelo = grabcraft.importar(a.get("url").getAsString(), pasta);
+        JsonObject args = new JsonObject();
+        args.addProperty("name", modelo.nome());
+        return "imported as " + modelo.nome() + "\n" + pedir("blueprint_info", args);
+    }
+
+    private String construirModelo(Turno t, JsonObject a) throws Exception {
+        if (a.has("occupied") && a.get("occupied").getAsString().equals("overwrite")
+                && !confirmar(t.pedido, idioma.t("confirm.overwrite", config.tempoConfirmacaoSegundos(),
+                        Comandos.textoVisivel(a.get("name").getAsString(), 80)))) {
+            throw new SecurityException("not confirmed; nothing was built");
+        }
+        return trabalhar("blueprint_build", t, a);
     }
 
     private String comando(Turno t, JsonObject a) throws Exception {

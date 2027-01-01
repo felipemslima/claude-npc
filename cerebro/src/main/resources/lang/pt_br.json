@@ -57,6 +57,7 @@
   "voice.type_yes": "Para confirmar, digite sim no chat (por voz eu só aceito não).",
   "voice.type_it": "(pedido por voz: digite no chat)",
   "confirm.voice_backup": "Fazer backup do mundo agora? (responda sim em %s s)",
+  "confirm.overwrite": "Construir %s por cima do que já existe ali? (responda sim em %s s)",
   "confirm.pc": "Quero rodar no PC (responda sim em %s s): %s",
   "confirm.command": "Quero rodar este comando no servidor (responda sim em %s s): /%s",
   "confirm.restart": "Quero reiniciar o servidor agora (responda sim em %s s).",

@@ -28,6 +28,9 @@ public final class Npc {
     private NpcJogador corpo;
     public final Movimento movimento = new Movimento();
     public final Construtor construtor = new Construtor();
+    public java.nio.file.Path blueprints() {
+        return arquivos.pasta().resolve("blueprints");
+    }
     public final Trabalho trabalho = new Trabalho(movimento);
     public final Sobrevivencia sobrevivencia = new Sobrevivencia();
     public final Executor roteiro = new Executor(movimento, trabalho, construtor);
