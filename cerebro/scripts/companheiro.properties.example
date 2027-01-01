@@ -57,6 +57,8 @@ aviso_reinicio_segundos=30
 maximo_por_janela=8
 janela_minutos=5
 intervalo_segundos=5
+# "Entendi" e "ainda estou nisso" na hora, sem gastar o modelo (false desliga).
+# avisos=true
 # total calls in the window, all players together
 maximo_total_por_janela=30
 

@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.23.0]
+
+Atualize os três jars juntos: mod do servidor, cérebro e mod de voz.
+
+### Adicionado
+- Voz: o modelo do Whisper fica carregado enquanto o jogo está aberto (`manter_modelo`, `modelo` no `companheiro-voz.properties`).
+- "Entendi" e avisos de progresso sem gastar o modelo (`avisos` no `companheiro.properties`).
+- `use_block` e `use_item` com `sneak`, e `equip "empty"`: o NPC põe e pega mochila (Sophisticated Backpacks).
+
+### Corrigido
+- "Pronto" aparecia antes da resposta, no meio do pedido.
+
 ## [0.22.0]
 
 Falas longas por voz chegam inteiras. Atualize os três jars juntos: mod do servidor, cérebro e mod de voz.

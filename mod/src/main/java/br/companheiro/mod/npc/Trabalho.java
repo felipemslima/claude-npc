@@ -323,6 +323,11 @@ public final class Trabalho {
     /* ---------- clique direito em um bloco (como um jogador: banco, escada, alavanca, pote, bau...) ---------- */
     /** Anda ate o bloco e clica com o botao direito, com o que tiver na mao. */
     public int usarBloco(NpcJogador corpo, ServerPlayer quem, BlockPos pos) {
+        return usarBloco(corpo, quem, pos, false);
+    }
+
+    /** agachado: como um jogador segurando shift (por ou pegar mochila, por um bloco em cima de um bau). */
+    public int usarBloco(NpcJogador corpo, ServerPlayer quem, BlockPos pos, boolean agachado) {
         novo();
         passos.add(new Passo() {
             public Vec3 onde() {
@@ -340,14 +345,28 @@ public final class Trabalho {
                 c.lookAt(EntityAnchorArgument.Anchor.EYES, pos.getCenter());
                 Vec3 de = c.getEyePosition().subtract(pos.getCenter());
                 net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(de.x, de.y, de.z);
+                // agachado com algo na mao e para por no chao: a face de cima, se estiver livre
+                if (agachado && !c.getMainHandItem().isEmpty() && mundo.getBlockState(pos.above()).canBeReplaced()) {
+                    face = net.minecraft.core.Direction.UP;
+                }
+                if (agachado && !c.getMainHandItem().isEmpty()
+                        && !Terreno.podeUsar(mundo, quem, c, pos.relative(face))) {
+                    throw new IllegalStateException("protected place next to " + nome);
+                }
                 BlockHitResult alvo = new BlockHitResult(pos.getCenter().add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5)),
                         face, pos, false);
-                net.minecraft.world.InteractionResult r = c.gameMode.useItemOn(c, mundo, c.getMainHandItem(),
-                        InteractionHand.MAIN_HAND, alvo);
+                net.minecraft.world.InteractionResult r;
+                c.setShiftKeyDown(agachado);   // so depois das permissoes: elas nao podem disparar o clique
+                try {
+                    r = c.gameMode.useItemOn(c, mundo, c.getMainHandItem(), InteractionHand.MAIN_HAND, alvo);
+                } finally {
+                    c.setShiftKeyDown(false);
+                }
                 if (c.containerMenu != c.inventoryMenu) c.closeContainer();   // so queria clicar, nao ficar com a tela aberta
                 if (!r.consumesAction()) {
                     throw new IllegalStateException("clicking " + nome + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ()
-                            + " did nothing (" + r + ")");
+                            + " did nothing (" + r + ")"
+                            + (agachado ? "; to pick something up both hands must be empty (equip \"empty\")" : ""));
                 }
                 c.swing(InteractionHand.MAIN_HAND, true);
                 feitos++;

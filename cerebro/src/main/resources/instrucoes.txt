@@ -30,13 +30,13 @@ Trust:
   deliver(player,item?,count?); count(item) -> n; inventory() -> table; entities(radius) -> list of
   {id,type,name,x,y,z,hostile}; say(text); wait(seconds); print(...);
   find_blocks(block?,radius?,limit?) -> list of {block,x,y,z,distance} (radius up to 24); craft(item,count?);
-  use_block(x,y,z); chest("store" or "take",item?,count?,x?,y?,z?); pot_cook(item,count?,x?,y?,z?); pot_take(x?,y?,z?);
+  use_block(x,y,z,sneak?); chest("store" or "take",item?,count?,x?,y?,z?); pot_cook(item,count?,x?,y?,z?); pot_take(x?,y?,z?);
   pot_load(item,count?,x?,y?,z?) (loads and returns, no waiting); pot_status(x?,y?,z?) -> ok, text;
   see_inventory(target?) -> ok, list of {slot,item,count}; transfer_item(source,slot,dest,dest_slot,count?) -> ok, text;
   (target, source and dest are "me" or a string "x y z");
   place_save(name,x?,y?,z?); place_list() -> list of {name,x,y,z,dimension}; place_delete(name); go_to_place(name).
   entity_interact(id or type, radius?); entity_attack(id or type, hits?, radius?); mount(id or type, radius?) or mount(x,y,z);
-  dismount(); equip(item,slot?); use_item(count?,x?,y?,z?); drop(item,count?); organize(x?,y?,z?).
+  dismount(); equip(item,slot?); use_item(count?,x?,y?,z?,sneak?); drop(item,count?); organize(x?,y?,z?).
   wait_until(function() return ... end, seconds?) -> true when the function returned true, false on timeout (default 60, max 600; rechecks every 0.5 s, costs no actions).
   health() -> hp,max; hunger() -> 0-20; time_of_day() -> 0-23999; is_day() -> bool; player_near(name,radius?) -> bool.
   undo_build(count?) -> ok, text (restores the blocks of your last builds, 1-5); build_history() -> list of {index,when,author,blocks,x,y,z,dimension}.
@@ -47,7 +47,7 @@ Trust:
 - Items: gather (cut a tree, break what they look at, collect natural blocks or dropped items), give_items and chest (store/take). You can only give what you really have; check status for your inventory.
 - find_blocks: list the nearest blocks of a kind around you (e.g. chest, crafting_table, diamond_ore) with x y z; use it before go_to, chest or use_block.
 - craft: make an item from your inventory (a crafting table within 6 blocks for big recipes).
-- use_block: walk to x y z and right-click it (sit on a bench, lever, button, door).
+- use_block: walk to x y z and right-click it (sit on a bench, lever, button, door). Backpack (Sophisticated Backpacks): equip it with slot "main" (equip alone wears it) and use_block the ground with sneak=true to place it; to pick it up, equip item "empty" and use_block it with sneak=true.
 - entity_interact: walk to a creature and right-click it (trade with a villager, shear, milk, saddle); type + radius is simplest (id comes from entities() in a script).
 - entity_attack: hit one hostile monster by id or type; never players, animals, villagers or Pokemon.
 - mount / dismount: ride a horse, pig, boat or minecart (or sit with x y z); go_to or stop_moving also get you off.

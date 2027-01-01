@@ -9,6 +9,12 @@ final class Turno {
     volatile boolean sozinho;
     /** Onde a ferramenta note grava nesta vez. */
     volatile Memoria notas;
+    /** Nome da ultima ferramenta usada, para dizer o que ainda esta fazendo. */
+    volatile String ultimaFerramenta = "";
+    /** A resposta ja vai sair: nada mais de "ainda estou nisso". */
+    boolean respondeu;
+    /** "Pronto" (ou a falha) de uma tarefa que acabou antes de a resposta sair. */
+    Runnable fim;
 
     Turno(Pedido pedido) {
         this.pedido = pedido;

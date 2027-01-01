@@ -26,17 +26,17 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 13. Capturar baixa a vida do selvagem direto (quase trapaça)
 - [ ] 14. A batalha amistosa travou duas vezes (aconteceu em jogo)
 - [x] 15. Fala longa é cortada em silêncio
-- [ ] 16. "Pronto" aparece fora de hora
-- [ ] 17. Demora sem avisar; a voz recarrega o modelo a cada fala
+- [x] 16. "Pronto" aparece fora de hora
+- [x] 17. Demora sem avisar; a voz recarrega o modelo a cada fala
 
 ## Features
-- [ ] 18. Voz rápida, com o modelo sempre carregado (M)
-- [ ] 19. "Entendi, indo" e progresso na hora, sem gastar tokens (P)
+- [x] 18. Voz rápida, com o modelo sempre carregado (M)
+- [x] 19. "Entendi, indo" e progresso na hora, sem gastar tokens (P)
 - [ ] 20. Resposta falada pelo NPC (M)
 - [ ] 21. Ver a tela do jogador quando pedir (G)
 - [ ] 22. Seguir sem se perder, abrindo portas (M)
 - [ ] 23. Montar e seguir: barco, cavalo e Pokémon (G)
-- [ ] 24. Agachar, para pôr e pegar mochila (P)
+- [x] 24. Agachar, para pôr e pegar mochila (P)
 - [ ] 25. Mineração nativa, com tochas e parando na lava (M)
 - [ ] 26. Áreas marcadas: onde pode e onde não pode cavar (M)
 - [ ] 27. Prévia da construção antes de construir (M)
@@ -49,3 +49,11 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 34. Treinar o time em batalhas selvagens (G)
 - [ ] 35. Guia de ginásios e limite de nível (M)
 - [ ] 36. Modo sem trapaça, que bloqueia give e afins (P)
+
+## Harness e memória (ideias aprovadas em 01/01)
+- [ ] 37. Memória do servidor: lembrar conversas, piadas, quem são os amigos e o que aconteceu, por semanas; notas sociais separadas das notas de trabalho, com resumo do histórico antigo em vez de descarte (M)
+- [ ] 38. Retorno rico das ferramentas: dizer o motivo da falha e o que dá para fazer (P/M)
+- [ ] 39. Skills de Minecraft: manuais curtos lidos só quando o assunto aparece (M)
+- [ ] 40. Scripts que funcionaram viram habilidades com nome e descrição (M)
+- [ ] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
+- [ ] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M)

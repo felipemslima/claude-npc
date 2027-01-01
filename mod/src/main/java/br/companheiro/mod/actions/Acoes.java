@@ -838,7 +838,8 @@ public final class Acoes {
             } else if (acao.equals("use_block")) {
                 if (!(args.has("x") && args.has("y") && args.has("z"))) return Resultado.erro("x, y and z are required");
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(args.get("x").getAsDouble(),
-                        args.get("y").getAsDouble(), args.get("z").getAsDouble()));
+                        args.get("y").getAsDouble(), args.get("z").getAsDouble()),
+                        args.has("sneak") && args.get("sneak").getAsBoolean());
             } else if (acao.equals("organize")) {
                 tarefa = npc.trabalho.organizar(corpo, quem);
             } else if (acao.equals("give_items")) {
@@ -920,7 +921,8 @@ public final class Acoes {
                 }
                 default -> br.companheiro.mod.npc.Itens.usar(corpo, quem,
                         args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(ponto(corpo, args)) : null,
-                        args.has("count") ? args.get("count").getAsInt() : 1);
+                        args.has("count") ? args.get("count").getAsInt() : 1,
+                        args.has("sneak") && args.get("sneak").getAsBoolean());
             });
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());

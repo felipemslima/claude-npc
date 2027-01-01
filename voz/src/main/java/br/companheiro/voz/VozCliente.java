@@ -2,6 +2,7 @@ package br.companheiro.voz;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -83,7 +84,9 @@ public final class VozCliente implements ClientModInitializer {
                 Files.writeString(arquivo, "# pasta=  (padrao: %LOCALAPPDATA%/companheiro-voz)\n"
                         + "# microfone=  (parte do nome; vazio = o padrao do Windows)\n# idioma=pt\n# threads=4\n"
                         + "# gpu=true\n# vocabulario=  (palavras que voce usa muito, separadas por virgula)\n"
-                        + "# segundos_maximos=120  (duracao maxima de uma fala, de 10 a 300)\n");
+                        + "# segundos_maximos=120  (duracao maxima de uma fala, de 10 a 300)\n"
+                        + "# modelo=  (parte do nome do arquivo ggml-*.bin, ex.: small ou large-v3-turbo)\n"
+                        + "# manter_modelo=true  (modelo sempre carregado: mais rapido, ocupa memoria da placa de video)\n");
             }
         } catch (IOException e) {
             LOG.warn("Could not read {}: {}", arquivo, e.getMessage());
@@ -109,6 +112,9 @@ public final class VozCliente implements ClientModInitializer {
                 p.getProperty("idioma", "pt").strip(), threads,
                 !p.getProperty("gpu", "true").strip().equalsIgnoreCase("false"),
                 extra.isEmpty() ? VOCABULARIO : extra + ", " + VOCABULARIO);
+        transcritor.opcoes(p.getProperty("modelo", "").strip(),
+                !p.getProperty("manter_modelo", "true").strip().equalsIgnoreCase("false"));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(jogo -> transcritor.fechar());
     }
 
     private void avisar(String texto, int segundos) {

@@ -535,7 +535,7 @@ public final class Executor {
                 exigir("build");
                 BlockPos p = bloco(a);
                 contarAcao();
-                trabalhar(trabalho.usarBloco(corpo, pedinte, p));
+                trabalhar(trabalho.usarBloco(corpo, pedinte, p, a.size() > 3 && Boolean.TRUE.equals(a.get(3))));
                 return r();
             }
             case "chest" -> {
@@ -675,7 +675,7 @@ public final class Executor {
                 int vezes = inteiroOu(a, 0, 1);
                 BlockPos alvo = blocoOpcional(a, 1);
                 contarAcao();
-                return r(true, Itens.usar(corpo, pedinte, alvo, vezes));
+                return r(true, Itens.usar(corpo, pedinte, alvo, vezes, a.size() > 4 && Boolean.TRUE.equals(a.get(4))));
             }
             case "drop" -> {
                 exigir("build");

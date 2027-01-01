@@ -71,7 +71,8 @@ O servidor precisa do mod do NPC 0.15.0 ou mais novo. Quem não tem o mod de voz
 - O texto aparece no chat para todos como `<você> [voz] ...`. Não precisa dizer "Claude"; "pare" sozinho para o NPC.
 - Quem fala é identificado pela conexão, e vale o papel dessa pessoa. Por voz não há acesso ao PC nem alteração do mod, para ninguém. Comando de servidor que muda algo, backup e reinício só acontecem depois de um `sim` **digitado** no chat (por voz só vale o "não").
 - Por voz, o pedido usa uma conversa à parte da sua conversa digitada de dono (a que enxerga o PC).
-- Ajustes em `config/companheiro-voz.properties`: microfone, uso da placa de vídeo e palavras que você usa muito (ajudam o reconhecimento).
+- Ajustes em `config/companheiro-voz.properties`: microfone, uso da placa de vídeo, `modelo` (parte do nome do `ggml-*.bin`, se houver mais de um na pasta) e palavras que você usa muito (ajudam o reconhecimento).
+- Com `manter_modelo=true` (padrão), o `whisper-server` fica ligado junto com o jogo, só em `127.0.0.1`, com o modelo carregado: a transcrição sai em menos de 1 s. O modelo `large-v3-turbo` ocupa cerca de 900 MB da placa de vídeo enquanto o jogo está aberto; `manter_modelo=false` libera essa memória e volta a carregar a cada fala. Ele é encerrado junto com o jogo, mesmo se o jogo travar (Windows).
 
 ## Reinício pedido por amigos
 
@@ -100,6 +101,8 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 **Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem `gsub` (`find` e `match` existem, com teto de custo). Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções sem pausa, 32 MB guardados, textos de até 16 mil caracteres, 5000 ações no mundo, 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
 
 **Limites configuráveis** (`companheiro.properties`, `0` = sem limite): `limite_acoes_script=5000`, `limite_minutos_script=10`, `limite_distancia_script=48`. Um roteiro rodando não gasta o Claude. "pare", `script_stop`, as permissões, o laço sem `wait()` e a saída de quem pediu continuam encerrando o roteiro.
+
+**Respostas na hora.** Se a resposta demora mais de 1,5 s, o NPC diz "entendi"; em pedidos longos, avisa de tempos em tempos que continua (sem gastar o modelo; `avisos=false` desliga). O "pronto" de uma tarefa só aparece depois da resposta.
 
 **Aviso no fim.** Por padrão, um roteiro que acaba bem não usa o Claude. Se o agente (`notify_on_end` no `script_run`) ou o próprio roteiro (`notify_on_end()` no Lua) pedir, ele é chamado com o resultado para conferir e rodar o próximo passo. Erros e paradas por limite sempre chamam. `continuacoes_script=10` limita quantas chamadas vêm em seguida sem mensagem de jogador (`0` desliga).
 

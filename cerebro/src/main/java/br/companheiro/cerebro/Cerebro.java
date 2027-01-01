@@ -12,6 +12,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Set;
+import java.util.Map;
+import java.util.IdentityHashMap;
+import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -69,6 +77,17 @@ public final class Cerebro implements AutoCloseable {
     private final Tarefas tarefas = new Tarefas();
     private final ThreadPoolExecutor fila = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(8));
+    private final ScheduledExecutorService relogio = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread fio = new Thread(r, "avisos");
+        fio.setDaemon(true);
+        return fio;
+    });
+    /** Guarda a ordem entre avisos, resposta e "pronto". */
+    private final Object ordem = new Object();
+    private final Map<String, Long> ultimoEntendi = new ConcurrentHashMap<>();
+    private final Set<Pedido> jaAvisados = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    /** Em milissegundos; os testes encurtam. Resposta mais rapida que o primeiro nem ganha "entendi". */
+    long esperaDoEntendi = 1500, primeiroProgresso = 20_000, intervaloDoProgresso = 40_000;
 
     public Cerebro(Config config, Jogo jogo, Idioma idioma, FabricaDeSessao fabrica, Duration idadeMinimaDoSim) {
         this.config = config;
@@ -124,7 +143,19 @@ public final class Cerebro implements AutoCloseable {
         dizerFim(p, "task." + motivo);
     }
 
+    /** Se o agente ainda esta respondendo a este pedido, o "pronto" espera a resposta sair. */
     private void dizerFim(Pedido p, String chave) {
+        synchronized (ordem) {
+            Turno t = turno;
+            if (t != null && t.pedido == p) {
+                t.fim = () -> falarFim(p, chave);
+                return;
+            }
+        }
+        falarFim(p, chave);
+    }
+
+    private void falarFim(Pedido p, String chave) {
         String texto = idioma.t(chave, p.nome());
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
@@ -206,7 +237,48 @@ public final class Cerebro implements AutoCloseable {
         List<String> contexto = new ArrayList<>(naoVisto);
         naoVisto.clear();
         continuacoes = 0;
+        // ha outro pedido sendo atendido: avisa ja que este ficou na fila
+        if (config.avisos() && (turno != null || !fila.getQueue().isEmpty()) && entendi(pedido, "ack.queued")) {
+            jaAvisados.add(pedido);
+        }
         enfileirar(pedido, quem, contexto, null);
+    }
+
+    /** "Entendi", sem gastar o modelo e no maximo um a cada 20 s por pessoa. */
+    private boolean entendi(Pedido p, String chave) {
+        long agora = System.currentTimeMillis();
+        if (agora - ultimoEntendi.getOrDefault(p.uuid(), 0L) < 20_000) return false;
+        ultimoEntendi.put(p.uuid(), agora);
+        jogo.dizer(idioma.t(chave, p.nome()), p.uuid(), null);
+        return true;
+    }
+
+    private List<ScheduledFuture<?>> agendarAvisos(Turno t) {
+        Pedido p = t.pedido;
+        List<ScheduledFuture<?>> avisos = new ArrayList<>();
+        if (!jaAvisados.remove(p)) {
+            avisos.add(relogio.schedule(() -> seAindaNisso(t, () -> entendi(p, "ack.got")),
+                    esperaDoEntendi, TimeUnit.MILLISECONDS));
+        }
+        avisos.add(relogio.scheduleWithFixedDelay(() -> seAindaNisso(t,
+                        () -> jogo.dizer(idioma.t(progresso(t.ultimaFerramenta), p.nome()), p.uuid(), null)),
+                primeiroProgresso, intervaloDoProgresso, TimeUnit.MILLISECONDS));
+        return avisos;
+    }
+
+    private void seAindaNisso(Turno t, Runnable avisar) {
+        synchronized (ordem) {
+            if (turno != t || t.respondeu || t.pedido.geracao() != geracao.get()
+                    || confirmacao.esperando(t.pedido.uuid())) return;
+            avisar.run();
+        }
+    }
+
+    private static String progresso(String ferramenta) {
+        if (ferramenta.contains("build") || ferramenta.contains("grabcraft")) return "progress.build";
+        if (ferramenta.startsWith("script")) return "progress.script";
+        if (ferramenta.equals("go_to") || ferramenta.equals("follow") || ferramenta.equals("come")) return "progress.walk";
+        return "progress.other";
     }
 
     /** O que foi digitado na janela do cerebro: quem esta no PC e o dono. */
@@ -292,6 +364,7 @@ public final class Cerebro implements AutoCloseable {
         Turno t = new Turno(pedido);
         t.sozinho = sozinho;
         t.notas = s == doDono || s == donoPeloNome ? s.memoria : publica.memoria;
+        List<ScheduledFuture<?>> avisos = List.of();
         try {
             if (s.pensador == null) {
                 s.pensador = fabrica.criar(s.rotulo, s.memoria, ferramentas.lista(s == doDono));
@@ -299,17 +372,32 @@ public final class Cerebro implements AutoCloseable {
             System.out.println(idioma.t("log.thinking", pedido.nome()));
             String mensagem = montar(s, pedido, quem, contexto, aviso, sozinho);
             turno = t;
+            if (config.avisos() && aviso == null && !pedido.terminal()) avisos = agendarAvisos(t);
             String fala = Texto.paraChat(s.pensador.perguntar(mensagem), jogo.info().nomeDoNpc());
-            turno = null;
+            respondendo(t);
             boolean parado = param && pedido.geracao() != geracao.get();
             if (!fala.isEmpty() && !parado) entregar(t, fala);
         } catch (Pensador.Falha e) {
             System.out.println(idioma.t("log.failed", e.getMessage()));
+            respondendo(t);
             entregar(t, aviso != null ? aviso : idioma.t("chat.failed", pedido.nome()));
         } catch (RuntimeException e) {
             e.printStackTrace();
         } finally {
-            turno = null;
+            avisos.forEach(a -> a.cancel(false));
+            Runnable fim;
+            synchronized (ordem) {
+                turno = null;
+                fim = t.fim;
+            }
+            // se a vez abriu outra tarefa, e o fim dela que vale
+            if (fim != null && !tarefas.ocupada() && pedido.geracao() == geracao.get()) fim.run();
+        }
+    }
+
+    private void respondendo(Turno t) {
+        synchronized (ordem) {
+            t.respondeu = true;
         }
     }
 
@@ -368,6 +456,17 @@ public final class Cerebro implements AutoCloseable {
         JsonArray a = new JsonArray();
         linhas.forEach(a::add);
         return new Gson().toJson(a); // toJson escapa < e >; toString() nao
+    }
+
+    /** Para os testes: a tarefa aberta pela vez atual acaba agora, com sucesso. */
+    void fimDeTarefaDaVez() {
+        tarefas.comecou(1, turno.pedido);
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "task");
+        m.addProperty("task", 1);
+        m.addProperty("ok", true);
+        m.addProperty("reason", "done");
+        doJogo(m);
     }
 
     /** Espera o que ja esta na fila (testes). */

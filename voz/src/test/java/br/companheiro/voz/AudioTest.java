@@ -42,6 +42,32 @@ class AudioTest {
         assertTrue(texto.length() > Audio.segundos(pcm) * 8, texto);
     }
 
+    @Test
+    void modeloCarregadoRespondeRapidoENaoSobraProcesso() throws Exception {
+        String pasta = System.getenv("VOZ_PASTA");
+        String longo = System.getenv("VOZ_LONGO");
+        assumeTrue(pasta != null && longo != null, "sem whisper ou sem audio longo");
+        byte[] arquivo = Files.readAllBytes(Path.of(longo));
+        byte[] pcm = Arrays.copyOfRange(arquivo, 44, arquivo.length);
+        byte[] curto = Arrays.copyOfRange(pcm, 0, Audio.TAXA * 2 * 7);
+        Transcritor t = new Transcritor(Path.of(pasta), "pt", 4, true, "Pare. Claude, Pikachu.");
+        t.opcoes(System.getenv().getOrDefault("VOZ_MODELO", ""), true);
+        long antes = System.currentTimeMillis();
+        t.transcrever(curto);
+        System.out.println("VOZ servidor primeira " + (System.currentTimeMillis() - antes) + "ms");
+        long pid = t.pidDoServidor();
+        assertTrue(pid > 0, "o whisper-server tem de estar em uso");
+        antes = System.currentTimeMillis();
+        String seguinte = t.transcrever(curto);
+        System.out.println("VOZ servidor seguinte " + (System.currentTimeMillis() - antes) + "ms: " + seguinte);
+        String inteiro = t.transcrever(pcm);
+        assertTrue(inteiro.toLowerCase().contains("abacaxi"), inteiro);
+        assertEquals(pid, t.pidDoServidor(), "o mesmo processo atende");
+        t.fechar();
+        var morto = ProcessHandle.of(pid);
+        if (morto.isPresent()) morto.get().onExit().get(5, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
     /** Ponta a ponta com o whisper de verdade, quando VOZ_PASTA e VOZ_WAVS estao definidas. */
     @Test
     void transcreveFalaSintetizada() throws Exception {

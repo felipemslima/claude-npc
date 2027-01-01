@@ -152,8 +152,10 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("use_block", "Walk to the block at x y z and right-click it with whatever you hold, like a player: "
                 + "sit on a bench or stair, flip a lever, press a button, open a door, open the Cobblemon pot or a chest "
                 + "(the screen closes at once; use chest or pot_cook to move items). Get x y z from find_blocks. "
-                + "Fails if nothing reacts to the click.",
-                "x:number y:number z:number", Capacidade.CONSTRUIR, (t, a) -> trabalhar("use_block", t, a)));
+                + "Fails if nothing reacts to the click. sneak: hold shift, like a player: to put a backpack (held: equip slot main) "
+                + "on the ground block x y z, or to pick a placed backpack up (first equip item \"empty\", "
+                + "both hands empty).",
+                "x:number y:number z:number sneak:boolean?", Capacidade.CONSTRUIR, (t, a) -> trabalhar("use_block", t, a)));
         f.add(criar("craft", "Craft an item by hand/at a crafting table from your inventory (not the Cobblemon pot). "
                 + "item: id like minecraft:oak_planks. count: how many times (default 1). Recipes bigger than 2x2 need "
                 + "a crafting table within 6 blocks: find one with find_blocks and go_to it first.",
@@ -211,8 +213,8 @@ public final class Ferramentas implements AutoCloseable {
                 "item:string slot:string?", Capacidade.CONSTRUIR, (t, a) -> pedir("equip", a)));
         f.add(criar("use_item", "Use the item in your main hand like a right-click: eat, throw a snowball or egg, "
                 + "empty or fill a bucket, light flint and steel. With x y z you look there first. count: repeat (max 16). "
-                + "Protected blocks are refused. Bows that need holding are not supported.",
-                "count:number? x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                + "Protected blocks are refused. Bows that need holding are not supported. sneak: hold shift.",
+                "count:number? x:number? y:number? z:number? sneak:boolean?", Capacidade.CONSTRUIR,
                 (t, a) -> trabalhar("use_item", t, a)));
         f.add(criar("drop", "Throw items you really have on the ground nearby. item: id or part of the name. "
                 + "count: default 1, max 2304.", "item:string count:number?", Capacidade.CONSTRUIR,
@@ -493,6 +495,7 @@ public final class Ferramentas implements AutoCloseable {
             }
             conferirParada(t.pedido);
             if (++t.chamadas > MAXIMO_POR_VEZ) throw new IllegalStateException("too many tool calls; answer now");
+            t.ultimaFerramenta = nome;
             System.out.println("  > " + nome + " " + argumentos);
             return execucao.executar(t, argumentos);
         });

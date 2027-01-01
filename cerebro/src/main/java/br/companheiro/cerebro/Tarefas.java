@@ -21,6 +21,10 @@ final class Tarefas {
         dono = p;
     }
 
+    synchronized boolean ocupada() {
+        return dono != null;
+    }
+
     synchronized void parou() {
         dono = null;
     }
