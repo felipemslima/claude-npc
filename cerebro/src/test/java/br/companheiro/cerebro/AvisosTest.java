@@ -86,7 +86,7 @@ class AvisosTest {
         demora[0] = 600;
         c.doJogo(chat("claude faz uma casa"));
         c.aguardar();
-        assertEquals(List.of("Ana, entendi.", "Ana, ainda estou nisso.", "Feito."), ditos);
+        assertEquals(List.of("Pensando...", "Ana, ainda estou nisso.", "Feito."), ditos);
     }
 
     @Test

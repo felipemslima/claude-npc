@@ -57,7 +57,7 @@
   "automod.discarded": "Descartei a mudança que esperava o reinício.",
   "confirm.script_run": "Rodar o roteiro %2$s, salvo por %3$s, com as suas permissões? (responda sim em %1$s s)",
   "message.truncated": "%s, sua mensagem era longa demais: só o começo foi lido.",
-  "ack.got": "%s, entendi.",
+  "ack.got": "Pensando...",
   "ack.queued": "%s, anotado; já vou nisso.",
   "progress.build": "%s, ainda estou construindo.",
   "progress.script": "%s, ainda estou no roteiro.",
