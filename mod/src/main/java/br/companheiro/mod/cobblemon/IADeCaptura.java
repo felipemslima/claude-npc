@@ -33,6 +33,12 @@ final class IADeCaptura implements BattleAI {
             "natural-gift", "explosion", "self-destruct", "last-resort", "endeavor", "super-fang",
             "seismic-toss", "night-shade", "dragon-rage", "sonic-boom");
     private final Set<String> statusTentado = new HashSet<>();
+    /** Raid: bate com o golpe mais forte e so troca quando obrigado. */
+    private final boolean paraVencer;
+
+    IADeCaptura() { this(false); }
+
+    IADeCaptura(boolean paraVencer) { this.paraVencer = paraVencer; }
 
     @Override
     public ShowdownActionResponse choose(ActiveBattlePokemon ativo, PokemonBattle batalha, BattleSide lado,
@@ -40,7 +46,7 @@ final class IADeCaptura implements BattleAI {
         BattlePokemon atual = ativo == null ? null : ativo.getBattlePokemon();
         BattleActor ator = ativo != null ? ativo.getActor()
                 : lado == null || lado.getActors().length == 0 ? null : lado.getActors()[0];
-        if (forceSwitch || atual != null && deveTrocar(atual)) {
+        if (forceSwitch || !paraVencer && atual != null && deveTrocar(atual)) {
             BattlePokemon reserva = reserva(ator, atual);
             if (reserva != null && (forceSwitch || !deveTrocar(reserva))) return new SwitchActionResponse(reserva.getUuid());
         }
@@ -50,6 +56,15 @@ final class IADeCaptura implements BattleAI {
         if (oponente == null || oponente.getBattlePokemon() == null) return PassActionResponse.INSTANCE;
 
         List<InBattleMove> moves = moveset == null || moveset.getMoves() == null ? List.of() : moveset.getMoves();
+        if (paraVencer) {
+            return moves.stream().filter(Objects::nonNull)
+                    .filter(InBattleMove::canBeUsed)
+                    .filter(m -> template(m) != null && resposta(m, ativo, oponente, moveset) != null)
+                    .max(Comparator.comparingDouble(m -> template(m).getPower()))
+                    .map(m -> resposta(m, ativo, oponente, moveset))
+                    .orElse(PassActionResponse.INSTANCE);
+        }
+
         List<InBattleMove> semDano = moves.stream().filter(Objects::nonNull)
                 .filter(InBattleMove::canBeUsed)
                 .filter(m -> template(m) != null && template(m).getDamageCategory() != null

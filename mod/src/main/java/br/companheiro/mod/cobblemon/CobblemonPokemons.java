@@ -64,6 +64,7 @@ public final class CobblemonPokemons implements Pokemons {
         final PokemonBattleActor atorSelvagem;
         final int capturasAntes;
         final IADeCaptura ia;
+        boolean raid;
         com.cobblemon.mod.common.battles.ShowdownActionRequest pedido;
         boolean bolaLancada;
         boolean respondido;
@@ -101,6 +102,7 @@ public final class CobblemonPokemons implements Pokemons {
         if (!(visto.entidade() instanceof PokemonEntity alvo) || !alvo.isAlive()) throw new IllegalStateException("the wild Pokemon is gone");
         if (!visto.selvagem()) throw new IllegalStateException("that Pokemon belongs to someone");
         if (!raros && (visto.shiny() || !visto.raro().isEmpty())) throw new IllegalStateException("shiny and rare Pokemon are left for the players");
+        if (RaidDens.chefe(alvo)) throw new IllegalStateException("that is a raid boss; use pokemon_raid from inside the raid");
         if (alvo.isBattling()) throw new IllegalStateException("it is already in a battle");
         if (npc.distanceTo(alvo) > ALCANCE_DA_BOLA) throw new IllegalStateException("walk closer first (within 16 blocks)");
         if (membros(npc).stream().noneMatch(p -> !p.isFainted())) throw new IllegalStateException("your team is down");
@@ -155,6 +157,7 @@ public final class CobblemonPokemons implements Pokemons {
 
     private void tickCaptura(Captura c) {
             if (c.npc.isRemoved() || !c.npc.isAlive()) { encerrar(c, ResultadoCaptura.FALHA); return; }
+            if (c.raid) { tickRaid(c); return; }
             if (++c.ticks > 20 * 120 && !c.batalha.getEnded() && c.batalha.getCaptureActions().isEmpty()) {
                 encerrar(c, ResultadoCaptura.TEMPO);
                 return;
@@ -258,6 +261,45 @@ public final class CobblemonPokemons implements Pokemons {
             // EmptyPokeBallEntity detecta a batalha no impacto e o Cobblemon anexa o BattleCaptureAction.
     }
 
+    /** Na raid nao ha bola nem cuidado com o alvo: so responder cada vez que o Cobblemon pedir. */
+    private void tickRaid(Captura c) {
+        if (c.batalha.getEnded()) {
+            boolean venceu = false;
+            for (BattleActor ator : c.batalha.getWinners()) venceu |= ator == c.atorNpc;
+            encerrar(c, venceu ? ResultadoCaptura.VENCEU : ResultadoCaptura.PERDEU);
+            return;
+        }
+        if (++c.ticks > 20 * 600) { encerrar(c, ResultadoCaptura.TEMPO); return; }
+        var pedido = c.atorNpc.getRequest();
+        if (pedido == null) return;
+        if (!c.atorNpc.getExpectingPassActions().isEmpty()) {
+            c.atorNpc.setActionResponses(List.copyOf(c.atorNpc.getExpectingPassActions()));
+        } else if (c.atorNpc.getMustChoose()) {
+            c.respondido = false;
+            responderNpc(c, pedido);
+        }
+    }
+
+    @Override
+    public CapturaIniciada desafiarRaid(NpcJogador npc, String qual) {
+        PokemonEntity chefe = npc.serverLevel().getEntitiesOfClass(PokemonEntity.class,
+                        npc.getBoundingBox().inflate(32), RaidDens::chefe).stream()
+                .min(Comparator.comparingDouble(npc::distanceToSqr))
+                .orElseThrow(() -> new IllegalStateException("there is no raid boss here; right-click the raid crystal first and be accepted by the host"));
+        Pokemon meu = escolher(npc, qual);
+        if (BattleRegistry.getBattleByParticipatingPlayer(npc) != null) throw new IllegalStateException("you are already in a battle");
+        RaidDens.desafiar(npc, chefe, meu.getUuid());
+        var batalha = BattleRegistry.getBattleByParticipatingPlayer(npc);
+        if (batalha != null && batalha.getActor(npc.getUUID()) instanceof PlayerBattleActor eu) {
+            Captura c = new Captura(batalha.getBattleId(), npc, chefe, batalha, eu, null, new IADeCaptura(true), capturas);
+            c.raid = true;
+            capturasAtivas.put(c.id, c);
+            return new CapturaIniciada(c.id, "raid battle started with " + meu.getSpecies().getName());
+        }
+        throw new IllegalStateException("the raid mod refused the challenge (not accepted by the host, raid full or over, "
+                + "that Pokemon not allowed, or too far from the boss)");
+    }
+
     private static void responderNpc(Captura c,
             com.cobblemon.mod.common.battles.ShowdownActionRequest pedido) {
         if (c.atorNpc.getRequest() != pedido || !c.atorNpc.getMustChoose()) return;
@@ -306,7 +348,7 @@ public final class CobblemonPokemons implements Pokemons {
     }
 
     private static void limparIdBatalha(Captura c) {
-        if (c.id.equals(c.alvo.getBattleId())) c.alvo.setBattleId(null);
+        if (!c.raid && c.id.equals(c.alvo.getBattleId())) c.alvo.setBattleId(null);
     }
 
     /** Remove uma bola permitida do inventário do NPC; não cria bola nem altera times alheios. */

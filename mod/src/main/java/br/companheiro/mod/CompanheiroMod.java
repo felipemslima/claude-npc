@@ -276,7 +276,7 @@ public final class CompanheiroMod implements ModInitializer {
         m.addProperty("reason", fim.motivo());
         if (fim.detalhe() != null && !fim.detalhe().isBlank()) m.addProperty("detail", fim.detalhe());
         else if (fim.tipo().equals("work") && !fim.ok()) m.addProperty("detail", npc.trabalho.detalhe(fim.motivo()));
-        if (fim.tipo().equals("capture") && fim.detalhe() != null && !fim.detalhe().isBlank()) {
+        if ((fim.tipo().equals("capture") || fim.tipo().equals("raid")) && fim.detalhe() != null && !fim.detalhe().isBlank()) {
             m.addProperty("report", fim.detalhe());
         }
         String relatorioPlanta = npc.construtor.consumirRelatorioPlanta(fim.tarefa());

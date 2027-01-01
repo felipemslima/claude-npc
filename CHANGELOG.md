@@ -2,6 +2,16 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.30.0]
+
+Atualize o mod do servidor e o cérebro. Requer `cobblemonraiddens` (testado 0.13.5) para raids; sem ele nada muda.
+
+### Adicionado
+- `pokemon_raid`: depois de entrar numa raid (clicando no cristal, com o aceite do host), o NPC desafia o chefe com um Pokémon do time e luta em código local. Usa o mesmo tratamento de servidor do pacote do cliente, então as conferências do mod de raids continuam valendo.
+
+### QA
+- Num servidor de teste, o NPC abriu a própria raid, desafiou o chefe e lutou até o fim (perdeu). Entrar na raid de um jogador e vencer não foram testados.
+
 ## [0.29.0]
 
 Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e captura.

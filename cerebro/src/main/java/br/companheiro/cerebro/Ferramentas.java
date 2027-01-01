@@ -536,6 +536,11 @@ public final class Ferramentas implements AutoCloseable {
                     args.addProperty("owner", permissoes.donoConfirmado(t.pedido));
                     return pedir("pokemon_battle_stop", args);
                 }));
+        f.add(criar("pokemon_raid", "Fight the raid boss of a Cobblemon Raid Dens raid you are already inside: first right-click the "
+                + "raid crystal (use_block) and wait for the host to accept you. pokemon is an optional team member name. "
+                + "The fight runs in local code and reports the result.",
+                "pokemon:string?", Capacidade.CONSTRUIR,
+                (t, a) -> mover("pokemon_raid", t.pedido, comQuemPediu(t.pedido, a))));
         f.add(criar("pokemon_hunt", "Keep catching wild Pokemon around where you stand, one after another, "
                 + "until told to stop: it walks to each one, wears it down to low HP and throws the best ball it has. "
                 + "radius (8-64, default 32) and target (species or filter) are optional. enabled=false stops it. "
