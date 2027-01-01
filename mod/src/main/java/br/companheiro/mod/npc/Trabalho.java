@@ -139,6 +139,27 @@ public final class Trabalho {
     /** Das casas 36 em diante ficam a armadura e a outra mao. */
     private static final int CASAS_COMUNS = 36;
 
+    /** Sobe n blocos pondo um embaixo de si. */
+    public int pilar(NpcJogador corpo, ServerPlayer quem, int n) {
+        novo();
+        Pilar torre = new Pilar(quem, n);
+        passos.add(new Passo() {
+            public Vec3 onde() {
+                return null;
+            }
+            public boolean agir(NpcJogador c) {
+                String r = torre.tick(c);
+                if (r == null) return false;
+                if (!r.isEmpty()) {
+                    throw new IllegalStateException(r + " (went up " + torre.feitos() + " blocks)");
+                }
+                feitos++;
+                return true;
+            }
+        });
+        return comecar(corpo);
+    }
+
     private int comecar(NpcJogador corpo) {
         antes.clear();
         antes.addAll(inventario(corpo));

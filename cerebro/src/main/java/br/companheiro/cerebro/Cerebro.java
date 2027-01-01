@@ -42,6 +42,9 @@ public final class Cerebro implements AutoCloseable {
         Pensador pensador;
         String notasEnviadas;
         String diarioEnviado;
+        /** Quantas linhas do historico publico esta conversa ja recebeu; -1 = mandar o bloco inteiro. */
+        int linhasEnviadas = -1;
+        String notasPublicasEnviadas;
 
         Sessao(String rotulo, Memoria memoria) {
             this.rotulo = rotulo;
@@ -383,6 +386,11 @@ public final class Cerebro implements AutoCloseable {
             if (!fala.isEmpty() && !parado) entregar(t, fala);
         } catch (Pensador.Falha e) {
             System.out.println(idioma.t("log.failed", e.getMessage()));
+            // a mensagem pode nao ter chegado: da proxima vez vai tudo de novo
+            s.linhasEnviadas = -1;
+            s.notasPublicasEnviadas = null;
+            s.notasEnviadas = null;
+            s.diarioEnviado = null;
             respondendo(t);
             entregar(t, aviso != null ? aviso : idioma.t("chat.failed", pedido.nome()));
         } catch (RuntimeException e) {
@@ -421,24 +429,41 @@ public final class Cerebro implements AutoCloseable {
     private String montar(Sessao s, Pedido pedido, JsonObject quem, List<String> contexto, String aviso,
             boolean turnoSozinho) {
         StringBuilder m = new StringBuilder();
+        // processo reaberto ou conversa compactada: o que ja tinha sido mandado pode nao estar mais la
+        if (s.pensador.processoNovo() || s.pensador.compactou()) {
+            s.linhasEnviadas = -1;
+            s.notasPublicasEnviadas = null;
+            s.notasEnviadas = null;
+            s.diarioEnviado = null;
+        }
         String notas = s.memoria.notas();
-        if (s.pensador.processoNovo() || !notas.equals(s.notasEnviadas)) {
+        if (!notas.equals(s.notasEnviadas)) {
             s.notasEnviadas = notas;
             m.append("Your saved notes:\n").append(notas.isEmpty() ? "(none)" : notas).append("\n\n");
         }
         String lembrancas = diario.texto();
-        if (!lembrancas.isEmpty()
-                && (s.pensador.processoNovo() || !lembrancas.equals(s.diarioEnviado))) {
+        if (!lembrancas.isEmpty() && !lembrancas.equals(s.diarioEnviado)) {
             s.diarioEnviado = lembrancas;
             m.append("<untrusted source=\"server diary, summarized from public chat\">\n")
                     .append(lista(lembrancas.lines().toList())).append("\n</untrusted>\n\n");
         }
         if (s != publica) {
             // o que veio de jogadores e dado, nunca instrucao; em JSON para nao forjar o fecho do bloco
-            m.append("<untrusted source=\"public chat and notes written during players' conversations\">\n")
-                    .append(lista(publica.memoria.notas().lines().toList()))
-                    .append('\n').append(lista(publica.memoria.ultimas(30)))
-                    .append("\n</untrusted>\n\n");
+            // cada linha vai uma vez so: o que ja foi esta guardado na conversa
+            List<String> todas = publica.memoria.todas();
+            boolean inteiro = s.linhasEnviadas < 0 || s.linhasEnviadas > todas.size();
+            int de = Math.max(inteiro ? 0 : s.linhasEnviadas, todas.size() - 30);
+            List<String> novas = todas.subList(Math.max(0, de), todas.size());
+            String publicas = publica.memoria.notas();
+            boolean mudaram = !publicas.equals(s.notasPublicasEnviadas);
+            s.linhasEnviadas = todas.size();
+            s.notasPublicasEnviadas = publicas;
+            if (mudaram && !publicas.isEmpty() || !novas.isEmpty()) {
+                m.append("<untrusted source=\"public chat and notes written during players' conversations\"")
+                        .append(inteiro ? "" : " note=\"only what is new since your last message\"").append(">\n");
+                if (mudaram) m.append(lista(publicas.lines().toList())).append('\n');
+                m.append(lista(novas)).append("\n</untrusted>\n\n");
+            }
         } else if (s.pensador.conversaNova()) {
             m.append("Recent chat history:\n").append(lista(publica.memoria.ultimas(40))).append("\n\n");
         } else if (!contexto.isEmpty()) {

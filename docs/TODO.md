@@ -58,6 +58,20 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
 - [ ] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M)
 - [x] 43. Consulta de spawns e drops de Pokémon com os dados do jogo (P/M)
-- [ ] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (P/M)
-- [ ] 45. Gastar menos tokens: mandar só as linhas novas do chat e compactar sem pausa para os jogadores (M)
-- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G)
+- [x] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (0.26.0)
+- [x] 45. Gastar menos tokens: mandar só as linhas novas do chat (0.26.0)
+- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G) — 0.27.0
+- [x] 47. Pular pondo bloco embaixo de si (`pillar(n)`) e usar como saída de buraco (0.26.0)
+- [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
+- [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)
+- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (substitui o item 13; investigar o 14) — 0.28.0
+- [ ] 51. Entrar em raids do cobblemonraiddens com o dono — 0.29.0
+
+## Plano até a 0.32.0 (aprovado)
+
+- 0.27.0: tarefas e roteiros em paralelo (46). Aguarda o dono.
+- 0.28.0: batalha contra selvagens (50). Aguarda o dono.
+- 0.29.0: raids (51). Aguarda o dono.
+- 0.30.0, menos erros: 38, 41, 11, 6, 7, 8, 36 (modo sem trapaça, desligado por padrão).
+- 0.31.0, andar e trabalhar: 10, 22, 25, 26, 29, 42.
+- 0.32.0, habilidades e Pokémon: 39, 40, 30, 33, 35.

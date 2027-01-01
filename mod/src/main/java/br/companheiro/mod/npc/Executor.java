@@ -224,7 +224,7 @@ public final class Executor {
                 }
                 peso += switch (p.nome()) {
                     case "find_blocks" -> 10;
-                    case "count", "inventory", "see_inventory", "pot_status", "block", "entities", "pos", "player",
+                    case "count", "inventory", "see_inventory", "pot_status", "block", "ground", "entities", "pos", "player",
                             "health", "hunger", "time_of_day", "is_day", "player_near" -> 1;
                     case "print", "wait" -> 0;
                     default -> 2;
@@ -342,7 +342,7 @@ public final class Executor {
     private Object[] atender(MinecraftServer server, NpcJogador corpo, String nome, List<Object> a,
             BiConsumer<String, ServerPlayer> dizer) {
         ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
-        if (List.of("count", "inventory", "see_inventory", "pot_status", "block", "entities", "find_blocks")
+        if (List.of("count", "inventory", "see_inventory", "pot_status", "block", "ground", "entities", "find_blocks")
                 .contains(nome)) contarConsulta();
         switch (nome) {
             case "print" -> {
@@ -442,6 +442,18 @@ public final class Executor {
                 BlockState e = mundo.getBlockState(bloco(a));
                 return r(BuiltInRegistries.BLOCK.getKey(e.getBlock()).getPath());
             }
+            case "ground" -> {
+                exigir("move");
+                int x = inteiro(a, 0);
+                int z = inteiro(a, 1);
+                if (!mundo.hasChunkAt(new BlockPos(x, 0, z))) return r(false, "that area is not loaded");
+                // o chao firme mais alto da coluna, sem contar a agua; e quantos blocos de agua ha sobre ele
+                int y = mundo.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, x, z);
+                int agua = 0;
+                while (y + agua < mundo.getMaxBuildHeight() && mundo.getFluidState(new BlockPos(x, y + agua, z))
+                        .is(net.minecraft.tags.FluidTags.WATER)) agua++;
+                return r(y, agua);
+            }
             case "look" -> {
                 exigir("move");
                 corpo.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, bloco(a).getCenter());
@@ -487,6 +499,12 @@ public final class Executor {
             case "place" -> {
                 exigir("build");
                 return colocar(corpo, pedinte, a);
+            }
+            case "pillar" -> {
+                exigir("build");
+                contarAcao();
+                trabalhar(trabalho.pilar(corpo, pedinte, inteiroOu(a, 0, 1)));
+                return r();
             }
             case "till" -> {
                 exigir("build");

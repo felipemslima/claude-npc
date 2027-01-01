@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.26.0]
+
+Atualize o mod do servidor e o cérebro.
+
+### Corrigido
+- O NPC ficava preso no fundo da água e o andar nunca terminava. Agora atravessa pela superfície, boia quando parado, sobe margens baixas, trata destino submerso como a superfície e desiste se não avança.
+
+### Adicionado
+- `pillar(n)` nos roteiros: pula e põe um bloco comum do inventário embaixo de si. Debaixo da terra, o NPC faz isso sozinho quando não há caminho para um destino mais alto.
+- `ground(x,z)` nos roteiros: altura do chão firme, sem contar a água, e a profundidade dela.
+- Links nas mensagens do NPC são clicáveis.
+
+### Mudado
+- Economia de tokens: o chat público vai uma vez só para cada conversa de dono ou amigo, em vez de 30 linhas a cada pedido.
+
 ## [0.25.0]
 
 Atualize o mod do servidor e o cérebro.

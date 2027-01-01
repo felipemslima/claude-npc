@@ -60,6 +60,21 @@ class CerebroTest {
     }
 
     @Test
+    void chatPublicoVaiUmaVezSoParaAConversaDoAmigo(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        c.chat("Ana", ANA, "o creeper explodiu a casa");
+        c.chat("Bia", BIA, "claude oi");
+        c.cerebro.aguardar();
+        c.chat("Ana", ANA, "peguei um shiny");
+        c.chat("Bia", BIA, "claude viu?");
+        c.cerebro.aguardar();
+        List<String> p = c.agentes.get(0).perguntas;
+        assertTrue(p.get(0).contains("creeper"));
+        assertTrue(p.get(1).contains("shiny"), p.get(1));
+        assertFalse(p.get(1).contains("creeper"), "linha ja mandada nao se repete");
+    }
+
+    @Test
     void diarioVaiNoPedidoUmaVezSo(@TempDir Path pasta) throws Exception {
         Files.createDirectories(pasta.resolve("estado"));
         Files.writeString(pasta.resolve("estado/diario.md"), "Piadas internas: o Pedro e ima de creeper");

@@ -44,6 +44,14 @@ public final class SessaoClaude implements Pensador {
     private BufferedWriter entrada;
     private BlockingQueue<String> saida;
     private final StringBuffer erros = new StringBuffer();
+    private boolean compactada;
+
+    @Override
+    public boolean compactou() {
+        boolean r = compactada;
+        compactada = false;
+        return r;
+    }
 
     public SessaoClaude(Config config, Memoria memoria, String rotulo, String configMcp,
             List<McpServidor.Ferramenta> ferramentas, Supplier<String> instrucoes, Idioma idioma) {
@@ -158,6 +166,10 @@ public final class SessaoClaude implements Pensador {
                 if (!linha.startsWith("{")) continue;
                 JsonObject evento = JsonParser.parseString(linha).getAsJsonObject();
                 String tipo = evento.get("type").getAsString();
+                if (tipo.equals("system") && evento.has("subtype")
+                        && evento.get("subtype").getAsString().equals("compact_boundary")) {
+                    compactada = true;
+                }
                 if (tipo.equals("system") && evento.has("subtype")
                         && evento.get("subtype").getAsString().equals("init")) {
                     String problema = conferirIsolamento(evento, permitidas);

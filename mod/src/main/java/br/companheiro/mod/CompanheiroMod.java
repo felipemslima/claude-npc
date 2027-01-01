@@ -336,15 +336,31 @@ public final class CompanheiroMod implements ModInitializer {
     private void dizer(MinecraftServer server, String texto, ServerPlayer somente) {
         java.util.List<String> linhas = Texto.linhasParaChat(texto, 240, LINHAS_MAXIMAS + 1);
         if (linhas.size() > LINHAS_MAXIMAS) linhas.set(LINHAS_MAXIMAS, idioma.t("chat.truncated"));
-        for (String linha : linhas) {
-            Component c = Component.literal("[" + arquivos.nome + "] ").withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD)
-                    .append(Component.literal(linha).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+        for (java.util.List<Texto.Trecho> linha : Texto.comLinks(linhas, texto)) {
+            // o estilo do nome nao pode ser a raiz: o resto herdaria o negrito
+            var c = Component.empty().append(Component.literal("[" + arquivos.nome + "] ")
+                    .withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD));
+            for (Texto.Trecho t : linha) {
+                c.append(t.url() == null
+                        ? Component.literal(t.texto()).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE)
+                        : link(t));
+            }
             if (somente != null) {
                 somente.sendSystemMessage(c);
             } else {
                 server.getPlayerList().broadcastSystemMessage(c, false);
             }
         }
+    }
+
+    /** Clicavel sem mod no cliente: o jogo pede confirmacao antes de abrir. */
+    private static Component link(Texto.Trecho t) {
+        return Component.literal(t.texto()).withStyle(s -> s.withColor(net.minecraft.ChatFormatting.AQUA)
+                .withUnderlined(true)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                        net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, t.url()))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+                        net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, Component.literal(t.url()))));
     }
 
     private void registrarComandos() {

@@ -8,6 +8,11 @@ public interface Pensador extends AutoCloseable {
     /** True se a proxima pergunta comeca uma conversa sem memoria nenhuma. */
     boolean conversaNova();
 
+    /** True se a conversa foi compactada desde a ultima pergunta deste metodo. */
+    default boolean compactou() {
+        return false;
+    }
+
     String perguntar(String mensagem) throws Falha;
 
     @Override

@@ -107,11 +107,11 @@ public final class Roteiro {
               conferir(s, p)
               return casar(s, p, inicio)
             end
-            for _, n in ipairs({"pos", "player", "block", "move", "look", "mine", "place", "till", "gather",
+            for _, n in ipairs({"pos", "player", "block", "ground", "move", "look", "mine", "place", "till", "gather",
                     "deliver", "count", "inventory", "entities", "say", "wait", "print", "find_blocks", "craft",
                     "use_block", "pot_cook", "pot_take", "pot_load", "pot_status", "see_inventory", "transfer_item", "chest", "place_save", "place_list", "place_delete",
                     "go_to_place", "entity_interact", "entity_attack", "mount", "dismount", "equip", "use_item",
-                    "drop", "organize", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
+                    "drop", "organize", "pillar", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
                     "build_history", "notify_on_end"}) do api(n) end
             -- espera a condicao (funcao sem argumentos) ficar verdadeira: reavalia a cada meio segundo (10 ticks)
             -- com o "wait" do proprio roteiro, sem gastar acoes e sem prender a thread do servidor

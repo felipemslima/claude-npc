@@ -31,6 +31,8 @@ public final class Movimento {
     private static final int REPLANEJAR_TICKS = 20;
     private static final int TICKS_SEM_ANDAR = 40;
     private static final int TENTATIVAS = 3;
+    /** Sem ficar nem um bloco mais perto por este tempo, ele desiste (andar em circulos nao conta). */
+    private static final int TICKS_SEM_APROXIMAR = 20 * 20;
     private static final double DISTANCIA_SEGUINDO = 3;
 
     private int numero;
@@ -46,6 +48,12 @@ public final class Movimento {
     private Vec3 marca;
     private int desdeMarca;
     private int falhas;
+    private double maisPerto;
+    private int desdeMaisPerto;
+    private boolean boiando;
+    /** Saida de um buraco quando nao ha caminho: sobe pondo blocos, uma vez por tarefa. */
+    private Pilar escada;
+    private boolean subiu;
     private static final int PAUSA_SEM_CAMINHO = 60;
     private int pausa;
     /** Do config do mod (teleporte_seguir): desligado, ele so anda. */
@@ -120,6 +128,10 @@ public final class Movimento {
         rota = null;
         marca = null;
         falhas = 0;
+        maisPerto = Double.MAX_VALUE;
+        desdeMaisPerto = 0;
+        escada = null;
+        subiu = false;
         desdeRota = REPLANEJAR_TICKS;
         desdeMarca = 0;
         vitima = null;
@@ -153,9 +165,13 @@ public final class Movimento {
 
     /** Um passo. Devolve o fim da tarefa quando ela acaba. */
     public Fim tick(MinecraftServer server, Supplier<NpcJogador> corpoAtual) {
-        if (tipo == null) return null;
+        if (tipo == null) {
+            boiar(corpoAtual.get());
+            return null;
+        }
         NpcJogador corpo = corpoAtual.get();
         if (corpo == null || corpo.morreu()) return terminar(false, "gone");
+        boiando = false;
         if (corpo.isPassenger()) corpo.stopRiding();   // montado ou sentado: para andar, desce
 
         Vec3 ponto = destino;
@@ -166,7 +182,23 @@ public final class Movimento {
             if (p.level() != corpo.level()) return fim(corpo, false, "other_dimension");
             ponto = p.position();
         }
+        if (escada != null) {
+            soltar(corpo);
+            if (escada.tick(corpo) == null) return null;
+            escada = null; // subiu o que deu: tenta o caminho de novo
+            rota = null;
+            marca = null;
+            falhas = 0;
+            maisPerto = Double.MAX_VALUE;
+            desdeMaisPerto = 0;
+            desdeRota = REPLANEJAR_TICKS;
+            return null;
+        }
+        ponto = naSuperficie(corpo, ponto);
         double parada = chegada;
+        if (ponto != destino && !corpo.serverLevel().getFluidState(BlockPos.containing(ponto)).isEmpty()) {
+            parada = Math.max(parada, 0.8); // boiando nao da para parar num ponto exato
+        }
         boolean limpando = tipo.equals("clear_area");
         if (limpando || tipo.equals("protect")) {
             Vec3 meio = limpando ? centro : ponto;
@@ -198,7 +230,7 @@ public final class Movimento {
                     falhas = 0;
                     return null;
                 }
-                ponto = vitima.position();
+                ponto = naSuperficie(corpo, vitima.position());
                 parada = 1.5;
             } else if (limpando) {
                 soltar(corpo);
@@ -207,6 +239,15 @@ public final class Movimento {
             }
         }
         double horizontal = Math.hypot(ponto.x - corpo.getX(), ponto.z - corpo.getZ());
+        if (tipo.equals("go_to") && alvo == null) {
+            double falta = corpo.position().distanceTo(ponto);
+            if (falta < maisPerto - 1) {
+                maisPerto = falta;
+                desdeMaisPerto = 0;
+            } else if (++desdeMaisPerto >= TICKS_SEM_APROXIMAR) {
+                return fim(corpo, false, "stuck");
+            }
+        }
         if (horizontal <= parada && Math.abs(ponto.y - corpo.getY()) <= 2) {
             soltar(corpo);
             if (tipo.equals("go_to")) return terminar(true, "arrived");
@@ -226,7 +267,10 @@ public final class Movimento {
             desdeRota = 0;
             rota = calcular(corpo, BlockPos.containing(ponto));
         }
-        if (marca == null || corpo.position().distanceToSqr(marca) > 1) {
+        // na agua o corpo sobe e desce sozinho: so andar de lado conta como progresso, ou subir para a superficie
+        if (marca == null || (corpo.isInWater()
+                ? Math.hypot(corpo.getX() - marca.x, corpo.getZ() - marca.z) > 1 || corpo.getY() - marca.y > 3
+                : corpo.position().distanceToSqr(marca) > 1)) {
             if (marca != null) falhas = 0;
             marca = corpo.position();
             desdeMarca = 0;
@@ -248,6 +292,13 @@ public final class Movimento {
                     soltar(corpo);
                     return null;
                 }
+                // debaixo da terra, com o destino acima: sobe pondo blocos antes de desistir
+                if (!subiu && tipo.equals("go_to") && ponto.y - corpo.getY() >= 2 && !corpo.isInWater()
+                        && !corpo.serverLevel().canSeeSky(corpo.blockPosition())) {
+                    subiu = true;
+                    escada = new Pilar(null, Math.min(32, (int) Math.ceil(ponto.y - corpo.getY())));
+                    return null;
+                }
                 return fim(corpo, false, rota == null || !rota.canReach() ? "no_path" : "stuck");
             }
         }
@@ -255,6 +306,8 @@ public final class Movimento {
         Vec3 proximo = proximoPonto(corpo);
         // tolerancia apertada (degrau): a rota acaba antes de entrar no bloco, entao segue direto ate ele
         if (proximo == null && parada < 0.45 && horizontal < 1 && Math.abs(ponto.y - corpo.getY()) <= 2) proximo = ponto;
+        // na agua sem caminho ate la: nada em linha reta ate encostar numa margem
+        if (corpo.isInWater() && (proximo == null || rota == null || !rota.canReach())) proximo = ponto;
         if (proximo == null) {
             soltar(corpo); // sem rota: espera a proxima tentativa
             return null;
@@ -266,6 +319,12 @@ public final class Movimento {
         corpo.setSprinting(horizontal > 8 && !corpo.isInWater());
         corpo.setJumping(corpo.isInWater() || corpo.isInLava()
                 || (corpo.onGround() && proximo.y - corpo.getY() > 0.6 && Math.hypot(dx, dz) < 1.6));
+        // encostado numa margem um pouco acima da agua: so segurando o pulo nao sobe
+        if (corpo.isInWater() && corpo.horizontalCollision && corpo.getDeltaMovement().y < 0.3
+                && margemBaixa(corpo, dx, dz)) {
+            var v = corpo.getDeltaMovement();
+            corpo.setDeltaMovement(v.x, 0.5, v.z);
+        }
         return null;
     }
 
@@ -325,12 +384,48 @@ public final class Movimento {
         if (guia == null || guia.level() != corpo.level()) {
             guia = new Zombie(EntityType.ZOMBIE, corpo.level());
             guia.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);
+            guia.getNavigation().setCanFloat(true); // atravessa pela superficie, nao pelo fundo
         }
         guia.setPos(corpo.getX(), corpo.getY(), corpo.getZ());
         // nunca fora da altura do mundo: a busca desce bloco a bloco ate achar chao
         ate = ate.atY(Math.clamp(ate.getY(), corpo.level().getMinBuildHeight(), corpo.level().getMaxBuildHeight() - 1));
         guia.setOnGround(true); // a navegacao so calcula para quem esta no chao
         return guia.getNavigation().createPath(ate, 0);
+    }
+
+    /** Ha, logo a frente, um chao ate dois blocos acima dos pes com espaco para ficar de pe. */
+    private static boolean margemBaixa(NpcJogador corpo, double dx, double dz) {
+        var mundo = corpo.serverLevel();
+        double d = Math.hypot(dx, dz);
+        if (d < 1e-3) return false;
+        BlockPos frente = BlockPos.containing(corpo.getX() + dx / d * 0.8, corpo.getY(), corpo.getZ() + dz / d * 0.8);
+        for (int sobe = 0; sobe <= 2; sobe++) {
+            BlockPos p = frente.above(sobe);
+            if (p.getY() - corpo.getY() < 2.0 && livre(mundo, p) && livre(mundo, p.above())
+                    && !mundo.getBlockState(p.below()).getCollisionShape(mundo, p.below()).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** Um ponto debaixo dagua vira o ponto boiando logo acima dele. */
+    private static Vec3 naSuperficie(NpcJogador corpo, Vec3 ponto) {
+        var mundo = corpo.serverLevel();
+        BlockPos p = BlockPos.containing(ponto);
+        if (!mundo.hasChunkAt(p) || !mundo.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER)
+                || !mundo.getFluidState(p.above()).is(net.minecraft.tags.FluidTags.WATER)) return ponto;
+        while (p.getY() < mundo.getMaxBuildHeight() - 1
+                && mundo.getFluidState(p.above()).is(net.minecraft.tags.FluidTags.WATER)) {
+            p = p.above();
+        }
+        return new Vec3(ponto.x, p.getY(), ponto.z);
+    }
+
+    /** Sem tarefa de andar, nao fica no fundo: nada para cima quando a cabeca esta na agua. */
+    private void boiar(NpcJogador corpo) {
+        if (corpo == null || corpo.morreu() || corpo.isPassenger()) return;
+        boolean submerso = corpo.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+        if (submerso || boiando) corpo.setJumping(submerso);
+        boiando = submerso;
     }
 
     private Vec3 proximoPonto(NpcJogador corpo) {
