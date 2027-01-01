@@ -253,6 +253,13 @@ public final class Ferramentas implements AutoCloseable {
                 "name:string? code:string? args:string?", Capacidade.MOVER, this::rodarRoteiro));
         f.add(criar("script_status", "Whether a script is running, how the last one ended, its error and output.",
                 "", Capacidade.CONVERSAR, this::estadoDoRoteiro));
+        f.add(criar("script_stop", "Cancel the script that is running now (what it already did stays done).", "",
+                Capacidade.MOVER, (t, a) -> {
+                    tarefas.conferir(t.pedido);
+                    String r = pedir("script_stop", new JsonObject());
+                    tarefas.parou();
+                    return r;
+                }));
         f.add(criar("script_list", "Saved scripts: name, description, author.", "", Capacidade.CONVERSAR,
                 (t, a) -> naoConfiavel(listarRoteiros())));
         f.add(criar("script_read", "The code of a saved script.", "name:string", Capacidade.CONVERSAR,
@@ -355,6 +362,7 @@ public final class Ferramentas implements AutoCloseable {
         if (permissoes.pode(p, Capacidade.CONSTRUIR)) pode.add("build");
         if (permissoes.pode(p, Capacidade.LIMPAR_AREA)) pode.add("others");
         args.add("may", pode);
+        args.addProperty("max_actions", config.acoesPorRoteiro());
         tarefas.conferir(p);
         // o roteiro de outra pessoa roda com as SUAS permissoes: quem pode construir confirma antes
         if (salvo && !r.autorId().equalsIgnoreCase(autorId(p))) {

@@ -2,6 +2,22 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.19.0]
+
+Roteiros mais longos.
+
+### Mudado
+- Um roteiro pode fazer 5000 ações no mundo (antes 512), configurável com `limite_acoes_script` no `companheiro.properties`. Consultas (`count`, `see_inventory`, `pot_status` etc.) não contam; têm um teto próprio e são distribuídas entre os ticks.
+- O orçamento de instruções agora vale para um trecho sem pausa: recomeça depois de um `wait` ou de uma ação que demora. Continua o máximo de 10 minutos.
+- Ao bater num limite o roteiro é encerrado com o motivo (antes as chamadas passavam a falhar) e o agente é avisado.
+
+### Adicionado
+- `script_stop`: o agente cancela o roteiro em andamento.
+- `string.find` e `string.match` nos roteiros (padrões caros em textos longos são recusados; a busca simples é sempre aceita).
+
+### Corrigido
+- `count` com o nome do mod (`cobblemon:exp_candy_xs`) devolvia 0.
+
 ## [0.18.0]
 
 Mochilas do Sophisticated Backpacks (opcional: sem o mod, nada muda).

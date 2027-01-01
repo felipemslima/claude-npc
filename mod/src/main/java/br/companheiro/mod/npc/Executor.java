@@ -36,7 +36,10 @@ import java.util.function.Supplier;
 public final class Executor {
     private static final int DURACAO_MAXIMA = 20 * 600;
     private static final int ALCANCE = 48;
-    private static final int ACOES_MAXIMAS = 512;
+    public static final int ACOES_PADRAO = 5000;
+    private static final int CONSULTAS_MAXIMAS = 100_000;
+    /** Por tick: uma acao pesa 2, uma consulta 1, uma busca de blocos 10. Passou disto, continua no proximo. */
+    private static final int PESO_POR_TICK = 20;
     private static final long NANOS_POR_TICK = 5_000_000;
     private static final int SAIDA_MAXIMA = 2000;
 
@@ -55,6 +58,25 @@ public final class Executor {
     private int tarefa;
     private int duracao;
     private int acoes;
+    private int acoesMaximas = ACOES_PADRAO;
+    private int consultas;
+    /** Por que o ultimo roteiro foi interrompido por um limite; null se nao foi. */
+    private String limite;
+
+    /** Um limite do roteiro: encerra o script (nao adianta ele tentar de novo). */
+    private static final class Estourou extends RuntimeException {
+        Estourou(String motivo) {
+            super(motivo);
+        }
+    }
+
+    public void limitarAcoes(int maximo) {
+        acoesMaximas = maximo <= 0 ? ACOES_PADRAO : Math.min(maximo, 50_000);
+    }
+
+    public String limite() {
+        return limite;
+    }
     private int ultimaFala;
     private BlockPos origem;
     private ServerLevel mundo;
@@ -118,6 +140,8 @@ public final class Executor {
         mundo = corpo.serverLevel();
         duracao = 0;
         acoes = 0;
+        consultas = 0;
+        limite = null;
         ultimaFala = -100;
         espera = null;
         resposta = new Object[0];
@@ -142,8 +166,9 @@ public final class Executor {
         if (!autor.equals("terminal") && server.getPlayerList().getPlayerByName(autor) == null) {
             return falhar("the player who asked for this left the game", corpo);
         }
-        if (++duracao > DURACAO_MAXIMA) return falhar("time limit (10 minutes) reached", corpo);
+        if (++duracao > DURACAO_MAXIMA) return estourar("time limit (10 minutes) reached", corpo);
         long comeco = System.nanoTime();
+        int peso = 0;
         try {
             while (System.nanoTime() - comeco < NANOS_POR_TICK) {
                 if (espera != null) {
@@ -151,6 +176,7 @@ public final class Executor {
                     if (r == null) return null;
                     resposta = r;
                     espera = null;
+                    roteiro.descansou();   // passou tempo de jogo: o orcamento sem pausa recomeca
                 }
                 Roteiro.Passo p = roteiro.avancar(resposta);
                 resposta = new Object[0];
@@ -162,14 +188,29 @@ public final class Executor {
                     // o script recebe o motivo e decide o que fazer
                     resposta = new Object[] {false, e.getMessage()};
                 }
+                peso += switch (p.nome()) {
+                    case "find_blocks" -> 10;
+                    case "count", "inventory", "see_inventory", "pot_status", "block", "entities", "pos", "player",
+                            "health", "hunger", "time_of_day", "is_day", "player_near" -> 1;
+                    case "print", "wait" -> 0;
+                    default -> 2;
+                };
+                if (espera == null && peso >= PESO_POR_TICK) return null;
             }
+        } catch (Estourou e) {
+            return estourar(e.getMessage(), corpo);
         } catch (Roteiro.Erro e) {
-            return falhar(e.getMessage(), corpo);
+            return e.limite() ? estourar(e.getMessage(), corpo) : falhar(e.getMessage(), corpo);
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger("companheiro").warn("Script action failed", e);
             return falhar("internal error: " + e.getClass().getSimpleName(), corpo);
         }
         return null;
+    }
+
+    private Movimento.Fim estourar(String motivo, NpcJogador corpo) {
+        limite = motivo;
+        return falhar(motivo, corpo);
     }
 
     private Movimento.Fim falhar(String motivo, NpcJogador corpo) {
@@ -253,14 +294,23 @@ public final class Executor {
     }
 
     private void contarAcao() {
-        if (++acoes > ACOES_MAXIMAS) {
-            throw new IllegalStateException("this script already did " + ACOES_MAXIMAS + " world actions");
+        if (++acoes > acoesMaximas) {
+            throw new Estourou("action limit reached: this script did " + acoesMaximas
+                    + " world actions; run another one for what is left");
+        }
+    }
+
+    private void contarConsulta() {
+        if (++consultas > CONSULTAS_MAXIMAS) {
+            throw new Estourou("query limit reached: " + CONSULTAS_MAXIMAS + " queries in one script");
         }
     }
 
     private Object[] atender(MinecraftServer server, NpcJogador corpo, String nome, List<Object> a,
             BiConsumer<String, ServerPlayer> dizer) {
         ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
+        if (List.of("count", "inventory", "see_inventory", "pot_status", "block", "entities", "find_blocks")
+                .contains(nome)) contarConsulta();
         switch (nome) {
             case "print" -> {
                 for (Object o : a) if (saida.length() < SAIDA_MAXIMA) saida.append(o).append(' ');
@@ -376,8 +426,18 @@ public final class Executor {
                 return r(true);
             }
             case "count" -> {
-                String item = texto(a, 0).replace("minecraft:", "");
-                return r(inventario(corpo).getOrDefault(item, 0));
+                String item = texto(a, 0).strip().toLowerCase(java.util.Locale.ROOT).replace("minecraft:", "");
+                // "cobblemon:exp_candy_xs" compara o nome inteiro; sem ":", o nome de qualquer mod
+                if (!item.contains(":")) return r(inventario(corpo).getOrDefault(item, 0));
+                var inv = corpo.getInventory();
+                int total = 0;
+                for (int i = 0; i < inv.getContainerSize(); i++) {
+                    ItemStack s = inv.getItem(i);
+                    if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).toString().equals(item)) {
+                        total += s.getCount();
+                    }
+                }
+                return r(total);
             }
             case "inventory" -> {
                 return r(inventario(corpo));
@@ -423,7 +483,6 @@ public final class Executor {
             case "find_blocks" -> {
                 // ver o que ha em volta, atras de paredes, e raio-x: mesma capacidade de clear_area
                 exigir("others");
-                contarAcao();
                 String filtro = a.size() > 0 && a.get(0) != null ? a.get(0).toString() : null;
                 return r(Busca.achar(corpo, filtro, Math.clamp(inteiroOu(a, 1, 16), 1, 24),
                         Math.clamp(inteiroOu(a, 2, 30), 1, 100)));

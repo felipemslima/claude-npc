@@ -108,6 +108,11 @@ public final class Cerebro implements AutoCloseable {
         String motivo = m.get("reason").getAsString();
         boolean sucesso = m.get("ok").getAsBoolean();
         if (m.has("kind") && m.get("kind").getAsString().equals("script") && ferramentas.aguardandoRoteiro()) return;
+        // o roteiro bateu num limite: o agente e avisado, para continuar o que faltou se for o caso
+        if (p != null && m.has("limit")) {
+            avisar(p, "The script stopped at a limit: " + m.get("limit").getAsString());
+            return;
+        }
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
         String texto = idioma.t("task." + motivo, p.nome());
         System.out.println(texto);

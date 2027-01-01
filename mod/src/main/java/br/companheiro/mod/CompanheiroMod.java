@@ -259,6 +259,9 @@ public final class CompanheiroMod implements ModInitializer {
         m.addProperty("kind", fim.tipo());
         m.addProperty("ok", fim.ok());
         m.addProperty("reason", fim.motivo());
+        if (fim.tipo().equals("script") && !fim.ok() && npc.roteiro.limite() != null) {
+            m.addProperty("limit", npc.roteiro.limite());   // texto fixo do mod, nunca do script
+        }
         ponte.enviar(m);
     }
 

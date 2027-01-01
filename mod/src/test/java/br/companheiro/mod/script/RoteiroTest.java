@@ -44,13 +44,13 @@ class RoteiroTest {
         for (String nome : List.of("io", "os", "require", "package", "luajava", "java", "debug", "coroutine", "load",
                 "loadstring", "loadfile", "dofile", "getfenv", "setfenv", "setmetatable", "getmetatable", "rawset",
                 "rawget", "pcall", "xpcall", "collectgarbage", "unpack", "_G", "_ENV_", "string.rep", "string.dump",
-                "string.gsub", "string.find", "string.match", "string.gmatch", "table.concat", "table.unpack",
+                "string.gsub", "string.gmatch", "table.concat", "table.unpack",
                 "table.sort", "bit32", "utf8", "module", "newproxy")) {
             assertEquals(java.util.Collections.singletonList("nil"), rodar("print(type(" + nome + "))"), nome);
         }
         // nem pelo metatable dos textos
         assertNotNull(erro("local s = ('a'):rep(10)"));
-        assertNotNull(erro("local s = ('a'):find('a')"));
+        assertNotNull(erro("local s = ('a'):gsub('a', 'aa')"));
     }
 
     @Test
@@ -208,5 +208,34 @@ class RoteiroTest {
     private static java.util.Map.Entry<String, List<Object>> pedido(Roteiro.Passo p) {
         assertEquals(Roteiro.Passo.Tipo.PEDIDO, p.tipo());
         return java.util.Map.entry(p.nome(), p.args());
+    }
+
+    @Test
+    void lacoSemPausaAcabaEPausaRenovaOOrcamento() throws Exception {
+        var e = assertThrows(Roteiro.Erro.class, () -> rodar("while true do end"));
+        assertTrue(e.limite(), e.getMessage());
+        assertTrue(e.getMessage().contains("without wait"), e.getMessage());
+        // muito mais que o orcamento, mas com o aviso de que passou tempo de jogo entre os pedacos
+        Roteiro r = new Roteiro("for i = 1, 40 do for j = 1, 100000 do end wait(1) end print('fim')", "");
+        Roteiro.Passo p = r.avancar();
+        Object ultimo = null;
+        while (p.tipo() != Roteiro.Passo.Tipo.FIM) {
+            if (p.tipo() == Roteiro.Passo.Tipo.PEDIDO) {
+                if (p.nome().equals("print")) ultimo = p.args().get(0);
+                else r.descansou();
+            }
+            p = r.avancar();
+        }
+        assertEquals("fim", ultimo);
+    }
+
+    @Test
+    void procurarEmTextoComPadroesBaratos() throws Exception {
+        assertEquals(List.of(2.0, 4.0, "12", 3.0), rodar("local a, b = string.find('xabc', 'abc') "
+                + "print(a, b, ('n=12'):match('%d+'), string.find('a.b.c', 'b', 1, true))").subList(0, 4));
+        assertTrue(erro("local s = 'a' for i = 1, 12 do s = s .. s end string.find(s, 'a*a*a*b')")
+                .contains("too expensive"));
+        assertEquals(List.of(1.0), rodar("local s = 'a' for i = 1, 12 do s = s .. s end "
+                + "print((string.find(s, 'aaa', 1, true)))"));
     }
 }

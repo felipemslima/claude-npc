@@ -116,6 +116,8 @@ public final class Acoes {
             case "pot_status" -> estadoDaPanela(server, args);
             case "script_run" -> roteiro(server, args);
             case "script_status" -> Resultado.ok(npc.roteiro.estado());
+            case "script_stop" -> Resultado.ok(npc.roteiro.parar(npc.corpo(server)) == null
+                    ? "no script is running" : "script cancelled");
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
                     "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
                     "pot_load" -> pokemon.executar(server, acao, args);
@@ -717,6 +719,7 @@ public final class Acoes {
         npc.movimento.parar(corpo, "cancelled");
         npc.construtor.parar();
         try {
+            npc.roteiro.limitarAcoes(args.has("max_actions") ? args.get("max_actions").getAsInt() : 0);
             int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
                     args.has("args") ? args.get("args").getAsString() : "",
                     args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);
