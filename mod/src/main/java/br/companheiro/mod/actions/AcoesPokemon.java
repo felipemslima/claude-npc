@@ -58,7 +58,7 @@ public final class AcoesPokemon {
                     ? net.minecraft.core.BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
                             args.get("z").getAsDouble()) : null;
             boolean dar = quem != null && args.has("give") && args.get("give").getAsBoolean();
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             int tarefa = iniciarPote(server, corpo, quem, acao, args.has("item") ? args.get("item").getAsString() : null,
                     args.has("count") ? args.get("count").getAsInt() : 1, dar, pedido);
             com.google.gson.JsonObject dados = new com.google.gson.JsonObject();
@@ -151,7 +151,7 @@ public final class AcoesPokemon {
                     if (quem.level() != corpo.level() || quem.distanceTo(corpo) > 32) {
                         yield Acoes.Resultado.erro("get closer to the player first");
                     }
-                    npc.movimento.parar(corpo, "cancelled");
+                    npc.movimento.interromper(corpo, "cancelled");
                     corpo.lookAt(EntityAnchorArgument.Anchor.EYES, quem.getEyePosition());
                     yield Acoes.Resultado.ok(pokemons.batalhar(corpo, quem));
                 }
@@ -211,7 +211,7 @@ public final class AcoesPokemon {
                 + v.entidade().blockPosition().toShortString().replace(",", "");
         String modo = texto(args, "mode");
         if (modo.equals("point")) {
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             corpo.lookAt(EntityAnchorArgument.Anchor.EYES, v.entidade().position());
             return Acoes.Resultado.ok("you are looking at the " + onde);
         }
@@ -236,7 +236,7 @@ public final class AcoesPokemon {
         if (!cacando) return "was not hunting";
         cacando = false;
         cacaRaros = false;
-        if (corpo != null) npc.movimento.parar(corpo, "cancelled");
+        if (corpo != null) npc.movimento.interromper(corpo, "cancelled");
         return "stopped hunting: " + cacaArremessos + " balls thrown, " + (pokemons.capturas() - capturasAntes) + " Pokemon caught";
     }
 

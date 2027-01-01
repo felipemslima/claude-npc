@@ -140,29 +140,36 @@ public final class Cerebro implements AutoCloseable {
             // so chama o agente (que custa) se pediram aviso antes, ou se o roteiro falhou ou bateu num limite
             boolean chamar = relato != null && (!sucesso || m.has("notify") && m.get("notify").getAsBoolean());
             Runnable avisoDoFim = chamar ? () -> fimDeRoteiro(p, relato, sucesso)
-                    : () -> dizerFim(p, sucesso ? "task.done" : "task.script_error");
+                    : () -> dizerFim(p, sucesso ? "task.done" : "task.script_error", null, null);
             // se o agente ainda esta esperando por este roteiro, ele decide se o resultado ja chegou
             if (!ferramentas.adiarFim(avisoDoFim)) avisoDoFim.run();
             return;
         }
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
-        dizerFim(p, "task." + motivo);
+        String relatorio = m.has("report") ? m.get("report").getAsString() : null;
+        String detalhe = m.has("detail") ? m.get("detail").getAsString() : null;
+        dizerFim(p, "task." + motivo, relatorio, detalhe);
     }
 
     /** Se o agente ainda esta respondendo a este pedido, o "pronto" espera a resposta sair. */
-    private void dizerFim(Pedido p, String chave) {
+    private void dizerFim(Pedido p, String chave, String relatorio, String detalhe) {
         synchronized (ordem) {
             Turno t = turno;
             if (t != null && t.pedido == p) {
-                t.fim = () -> falarFim(p, chave);
+                t.fim = () -> falarFim(p, chave, relatorio, detalhe);
                 return;
             }
         }
-        falarFim(p, chave);
+        falarFim(p, chave, relatorio, detalhe);
     }
 
-    private void falarFim(Pedido p, String chave) {
-        String texto = idioma.t(chave, p.nome());
+    private void falarFim(Pedido p, String chave, String relatorio, String detalhe) {
+        // A conferencia substitui o "pronto" generico: uma planta divergente nunca e anunciada como concluida.
+        if (detalhe != null && detalhe.length() > 180) detalhe = detalhe.substring(0, 177) + "...";
+        String texto = relatorio != null ? relatorio : idioma.t(chave, p.nome())
+                + (detalhe == null || detalhe.isBlank() ? "" : " "
+                        + (chave.equals("task.no_path") || chave.equals("task.stuck")
+                                ? idioma.t("task.location", detalhe) : idioma.t("task.detail", detalhe)));
         System.out.println(texto);
         if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
     }
@@ -176,7 +183,7 @@ public final class Cerebro implements AutoCloseable {
         boolean acabouOTeto = continuacoes >= config.continuacoesPorPedido();
         if (acabouOTeto || !limiteTotal.permitir("todos")) {
             dizerFim(p, acabouOTeto && config.continuacoesPorPedido() > 0 ? "script.cap"
-                    : sucesso ? "task.done" : "task.script_error");
+                    : sucesso ? "task.done" : "task.script_error", null, null);
             return;
         }
         continuacoes++;

@@ -2,6 +2,20 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.27.0]
+
+Atualize o mod do servidor e o cérebro.
+
+### Adicionado
+- `modo_sem_trapaca=false` em `config/companheiro/config.properties`. Quando ligado, o mod recusa, na ferramenta `server_command`, comandos de itens (`give`, `item`, `data`, `clear`, `loot`, `replaceitem`), execução indireta por `execute`, funções agendadas e comandos que podem transportar dados de blocos (`summon`, `clone`, `fill`, `setblock`). A opção é conservadora: alguns comandos recusados não criariam itens em todos os usos; comandos customizados de mods e efeitos internos de funções de datapack externas não são analisados universalmente.
+
+### Corrigido
+- Depois de construir uma planta importada, a verificação cobre o volume inteiro, inclusive blocos sobrando onde a planta pede ar; o resumo de diferenças substitui o aviso genérico de conclusão e oferece correção.
+- Quando uma fuga ou novo pedido interrompe um movimento, a tarefa antiga termina com `cancelled`; se a fuga interromper um trabalho aguardado por roteiro, o roteiro recebe a falha em vez de esperar para sempre.
+- Falhas de andar, quebrar, colocar e mexer em baús agora trazem uma causa mais específica, posição quando disponível e uma ação sugerida; o contexto também chega ao agente dentro de roteiros.
+- Quebrar blocos usa a ferramenta correta do inventário ou da mão secundária para calcular os drops, aplicar Fortuna e Toque Suave e gastar durabilidade; o intervalo acompanha a velocidade de quebra.
+- `undo_build` registra se cada material foi gasto na colocação. Trocar de modo entre construir e desfazer não cria nem apaga reembolsos; obras antigas sem esse registro não são reembolsadas.
+
 ## [0.26.0]
 
 Atualize o mod do servidor e o cérebro.

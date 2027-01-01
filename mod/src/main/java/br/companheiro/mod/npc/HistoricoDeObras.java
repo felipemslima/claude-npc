@@ -25,7 +25,13 @@ public final class HistoricoDeObras {
     public static final int BLOCOS_MAXIMOS = 20_000;
 
     /** antes/depois: estado do bloco como texto. */
-    public record Bloco(int x, int y, int z, String antes, String depois) {}
+    /** materiaisConsumidos registra o custo na colocacao; ausente em JSON antigo significa 0. */
+    public record Bloco(int x, int y, int z, String antes, String depois, int materiaisConsumidos) {
+        /** Historicos antigos nao provam que material foi gasto; por seguranca, nao reembolsar. */
+        public Bloco(int x, int y, int z, String antes, String depois) {
+            this(x, y, z, antes, depois, 0);
+        }
+    }
 
     public record Obra(long quando, String autor, String dimensao, List<Bloco> blocos) {
         /** Meio da caixa que envolve os blocos; 0 0 0 se vazia. */

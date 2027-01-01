@@ -49,8 +49,8 @@ public final class Fabricar {
             if (h.value().getResultItem(mundo.registryAccess()).is(alvo)) candidatas.add(h);
         }
         if (candidatas.isEmpty()) {
-            throw new IllegalStateException("no crafting-table recipe makes " + item
-                    + " (if it is a Cobblemon cooking item, use pot_cook)");
+            throw new IllegalStateException("Não há receita de bancada para " + item
+                    + "; se for um ingrediente de cozinha do Cobblemon, use pot_cook.");
         }
         boolean faltouMesa = false;
         String faltou = "";
@@ -100,10 +100,10 @@ public final class Fabricar {
                 List<ItemStack> sobras = receita.getRemainingItems(grade);
                 for (int a = 0; a < ings.size(); a++) inv.getItem(usa[a]).shrink(1);
                 for (ItemStack sobra : sobras) {
-                    if (!sobra.isEmpty()) giveOuDrop(corpo, sobra.copy());
+                    if (!sobra.isEmpty()) guardarOuSoltar(inv, sobra.copy(), resto -> corpo.drop(resto, false));
                 }
                 itens += saida.getCount();
-                giveOuDrop(corpo, saida);
+                guardarOuSoltar(inv, saida, resto -> corpo.drop(resto, false));
                 feitas++;
             }
             if (feitas > 0) {
@@ -111,8 +111,13 @@ public final class Fabricar {
                         + " items)" + (feitas < quantas ? "; ran out of ingredients after " + feitas : "");
             }
         }
-        if (faltouMesa) throw new IllegalStateException("this needs a crafting table within 6 blocks (find one with find_blocks and go_to it)");
-        throw new IllegalStateException("I do not have the ingredients" + (faltou.isEmpty() ? "" : " (missing e.g. " + faltou + ")"));
+        if (faltouMesa) {
+            BlockPos p = corpo.blockPosition();
+            throw new IllegalStateException("Esta receita precisa de uma bancada a até 6 blocos de " + p.getX() + " "
+                    + p.getY() + " " + p.getZ() + "; localize uma com find_blocks e vá até ela.");
+        }
+        throw new IllegalStateException("Faltam ingredientes no inventário"
+                + (faltou.isEmpty() ? ". Confira a receita e o inventário." : " (por exemplo, " + faltou + ")."));
     }
 
     /** Poe os itens escolhidos nas posicoes da receita. */
@@ -129,7 +134,9 @@ public final class Fabricar {
         return CraftingInput.of(largura, altura, casas);
     }
 
-    private static void giveOuDrop(NpcJogador corpo, ItemStack s) {
-        if (!corpo.getInventory().add(s) || !s.isEmpty()) corpo.drop(s, false);
+    static void guardarOuSoltar(net.minecraft.world.Container inventario, ItemStack pilha,
+            java.util.function.Consumer<ItemStack> soltar) {
+        Transferencia.guardar(inventario, Math.min(36, inventario.getContainerSize()), pilha);
+        if (!pilha.isEmpty()) soltar.accept(pilha);
     }
 }

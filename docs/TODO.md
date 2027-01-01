@@ -18,11 +18,11 @@ Esforço: P pequeno, M médio, G grande.
 - [x] Proteção "perto de construção" desligável
 
 ## Bugs e fraquezas
-- [ ] 6. Quebrar blocos ignora Fortuna e Toque Suave e não gasta a picareta
-- [ ] 7. Desfazer pode criar itens de graça
-- [ ] 8. Só acha ferramenta na barra rápida
+- [x] 6. Quebrar usa a ferramenta equipada para Fortuna, Toque Suave e desgaste; o tempo acompanha a ferramenta
+- [x] 7. Desfazer só reembolsa os materiais realmente gastos quando a obra foi feita; sobra cai no chão
+- [x] 8. Procura ferramenta na barra rápida, inventário principal e mão secundária
 - [ ] 10. Não abre portas, e andar sempre desmonta
-- [ ] 11. Fugir de perigo pode deixar um script travado
+- [x] 11. Fuga encerra o trabalho aguardado pelo roteiro, e movimento substituido sempre entrega `cancelled`
 - [ ] 13. Capturar baixa a vida do selvagem direto (quase trapaça)
 - [ ] 14. A batalha amistosa travou duas vezes (aconteceu em jogo)
 - [x] 15. Fala longa é cortada em silêncio
@@ -48,30 +48,30 @@ Esforço: P pequeno, M médio, G grande.
 - [ ] 33. Curar, reordenar e equipar o time Pokémon (M)
 - [ ] 34. Treinar o time em batalhas selvagens (G)
 - [ ] 35. Guia de ginásios e limite de nível (M)
-- [ ] 36. Modo sem trapaça, que bloqueia give e afins (P)
+- [x] 36. Modo sem trapaça, que bloqueia give e afins (P; `modo_sem_trapaca`, desligado por padrão)
 
 ## Harness e memória (ideias aprovadas em 01/01)
 - [x] 37. Memória do servidor: lembrar conversas, piadas, quem são os amigos e o que aconteceu, por semanas; notas sociais separadas das notas de trabalho, com resumo do histórico antigo em vez de descarte (M)
-- [ ] 38. Retorno rico das ferramentas: dizer o motivo da falha e o que dá para fazer (P/M)
+- [x] 38. Retorno rico das ferramentas: dizer o motivo da falha e o que dá para fazer (P/M)
 - [ ] 39. Skills de Minecraft: manuais curtos lidos só quando o assunto aparece (M)
 - [ ] 40. Scripts que funcionaram viram habilidades com nome e descrição (M)
-- [ ] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
+- [x] 41. Verificar o resultado antes de dizer "pronto" (comparar obra com a planta) (M)
 - [ ] 42. Eventos do jogo avisando o Claude: apanhando, inventário cheio, achou diamante (M)
 - [x] 43. Consulta de spawns e drops de Pokémon com os dados do jogo (P/M)
 - [x] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (0.26.0)
 - [x] 45. Gastar menos tokens: mandar só as linhas novas do chat (0.26.0)
-- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G) — 0.27.0
+- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G)
 - [x] 47. Pular pondo bloco embaixo de si (`pillar(n)`) e usar como saída de buraco (0.26.0)
 - [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
 - [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)
-- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (substitui o item 13; investigar o 14) — 0.28.0
-- [ ] 51. Entrar em raids do cobblemonraiddens com o dono — 0.29.0
+- [ ] 50. Batalha por turnos de verdade contra selvagem e captura (substitui o item 13; investigar o 14)
+- [ ] 51. Entrar em raids do cobblemonraiddens com o dono
 
 ## Plano até a 0.32.0 (aprovado)
 
-- 0.27.0: tarefas e roteiros em paralelo (46). Aguarda o dono.
-- 0.28.0: batalha contra selvagens (50). Aguarda o dono.
-- 0.29.0: raids (51). Aguarda o dono.
-- 0.30.0, menos erros: 38, 41, 11, 6, 7, 8, 36 (modo sem trapaça, desligado por padrão).
+- 0.27.0: lote A, confiabilidade (38, 41, 11, 6, 7, 8, 36; modo sem trapaça desligado por padrão).
+- 0.28.0: issue #8.
+- 0.29.0: issue #9.
+- 0.30.0: issue #10.
 - 0.31.0, andar e trabalhar: 10, 22, 25, 26, 29, 42.
 - 0.32.0, habilidades e Pokémon: 39, 40, 30, 33, 35.
