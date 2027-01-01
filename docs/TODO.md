@@ -60,7 +60,7 @@ Esforço: P pequeno, M médio, G grande.
 - [x] 43. Consulta de spawns e drops de Pokémon com os dados do jogo (P/M)
 - [x] 44. Não ficar preso na água: nadar, sair, falhar se não anda, altura do chão sem a água (0.26.0)
 - [x] 45. Gastar menos tokens: mandar só as linhas novas do chat (0.26.0)
-- [ ] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G)
+- [x] 46. Tarefas em paralelo: canais separados e vários roteiros que não se atrapalham (G; 0.28.0)
 - [x] 47. Pular pondo bloco embaixo de si (`pillar(n)`) e usar como saída de buraco (0.26.0)
 - [x] 48. Links clicáveis nas mensagens do NPC (0.26.0)
 - [ ] 49. Compactar a conversa em segundo plano, sem pausa para os jogadores (ficou de fora da 0.26.0)

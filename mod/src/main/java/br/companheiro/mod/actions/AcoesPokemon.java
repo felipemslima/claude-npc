@@ -48,6 +48,8 @@ public final class AcoesPokemon {
     public AcoesPokemon(Npc npc, Pokemons pokemons) {
         this.npc = npc;
         this.pokemons = pokemons;
+        npc.roteiro.vigiarCorpo(() -> cacando);
+        npc.roteiro.usarPokemons(pokemons);
         if (pokemons != null) npc.roteiro.usarPote(this::iniciarPote);
     }
 

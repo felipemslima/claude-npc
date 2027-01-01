@@ -142,7 +142,7 @@ public final class Cerebro implements AutoCloseable {
             Runnable avisoDoFim = chamar ? () -> fimDeRoteiro(p, relato, sucesso)
                     : () -> dizerFim(p, sucesso ? "task.done" : "task.script_error", null, null);
             // se o agente ainda esta esperando por este roteiro, ele decide se o resultado ja chegou
-            if (!ferramentas.adiarFim(avisoDoFim)) avisoDoFim.run();
+            if (!ferramentas.adiarFim(m.get("task").getAsInt(), avisoDoFim)) avisoDoFim.run();
             return;
         }
         if (p == null || (sucesso && !List.of("cleared", "built", "built_partly", "done").contains(motivo)) || motivo.equals("cancelled")) return;
@@ -410,7 +410,7 @@ public final class Cerebro implements AutoCloseable {
                 fim = t.fim;
             }
             // se a vez abriu outra tarefa, e o fim dela que vale
-            if (fim != null && !tarefas.ocupada() && pedido.geracao() == geracao.get()) fim.run();
+            if (fim != null && !tarefas.corpoOcupado() && pedido.geracao() == geracao.get()) fim.run();
         }
     }
 

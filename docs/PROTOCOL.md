@@ -33,8 +33,12 @@ A change that breaks compatibility increments `protocol`.
 | `backup_begin` | | saves, flushes and pauses autosave; `data.worldDir`. Autosave resumes after 15 minutes or if the brain disconnects |
 | `backup_end` | | resumes autosave |
 | `server_stop` | | stops the server |
+| `script_run` | `code`, `args?`, `by?`, `may[]`, limits, `notify_on_end?` | starts a Lua script independently of other scripts; returns `data.task`; scripts that need the NPC's body still compete for one shared body lock |
+| `script_list` | `by`, `owner`, `all?` | returns active scripts in `data.tasks` (`task`, `name`, `author`, `state`); `all=true` is owner-only |
+| `script_status` | `task`, `by`, `owner` | status/output for one active script or recently finished script, scoped to its requester or owner; finished reports are retained in a bounded window |
+| `script_stop` | `task?`, `by`, `owner` | stops the named script if requested by its author or owner; omitting task stops all scripts and is owner-only |
 
-The mod trusts the authenticated brain: **who may ask for what is enforced by the brain**, from the uuid the mod reports.
+The mod trusts the authenticated brain for requester identity and the `owner` authorization bit. It also checks script ownership on status and stop actions; it never trusts a model-supplied UUID.
 
 ## Movement and combat (added in 0.3.0 and 0.4.0, compatible with version 1)
 
@@ -71,4 +75,4 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `protect` | `player` | follows and attacks hostiles near that player |
 | `clear_area` | `near?` (player), `radius?` (2-24), `type?`, `one?` | ends with `cleared`, `unreachable` or `timeout` |
 
-The mod sends `{type:"task", task, kind, ok, reason, detail?}` when a task ends. `detail` is optional context with a location, a concrete cause, or a suggestion; the brain includes it in the player's result. Movement reasons include `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A movement replaced by another one sends `cancelled` for the old task before the new one can finish. A survival flee also returns the cancelled work result so a waiting script receives the failure. `blueprint_build` may also include `report` with its verification summary.
+The mod sends `{type:"task", task, kind, ok, reason, detail?}` when a task ends. `detail` is optional context with a location, a concrete cause, or a suggestion; the brain includes it in the player's result. Movement reasons include `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A movement replaced by another one sends `cancelled` for the old task before the new one can finish. A body action response that replaces an active script includes `data.replacedTasks` with the cancelled task numbers; the brain passes that fact to the current agent in the same tool result, without another model call. A survival flee also returns the cancelled work result so a waiting script receives the failure. `blueprint_build` may also include `report` with its verification summary. A script completion includes `kind:"script"`, its task number, `report`, and `notify` (the combined `script_run.notify_on_end` / Lua `notify_on_end()` request); each script completion is handled independently.

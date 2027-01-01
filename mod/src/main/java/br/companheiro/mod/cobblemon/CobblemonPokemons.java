@@ -113,6 +113,13 @@ public final class CobblemonPokemons implements Pokemons {
         return new Visto(e, p.getSpecies().getName(), p.getLevel(), p.getShiny(), dono, raro);
     }
 
+    @Override
+    public String especie(Entity e) {
+        if (!(e instanceof PokemonEntity pokemon)) return "";
+        Pokemon dado = pokemon.getPokemon();
+        return dado.isWild() ? dado.getSpecies().getName() : "";
+    }
+
     private static PlayerPartyStore equipeDe(ServerPlayer jogador) {
         return Cobblemon.INSTANCE.getStorage().getParty(jogador);
     }

@@ -74,19 +74,20 @@ public final class Acoes {
     }
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "blueprint_build", "pokemon_go",
-                "pot_load", "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+        int roteiroSubstituido = 0;
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
+                "pokemon_send", "pokemon_recall", "pokemon_catch", "pokemon_battle", "eat", "pot_load", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
-            npc.roteiro.parar(npc.corpo(server));
+            if (!acao.equals("script_run")) roteiroSubstituido = npc.roteiro.pararCorpo(npc.corpo(server));
         }
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "blueprint_build", "pokemon_go",
-                "pot_load", "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
+                "pokemon_send", "pokemon_recall", "eat", "pot_load", "pokemon_catch", "pokemon_battle", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
                 "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
-        return switch (acao) {
+        Resultado resultado = switch (acao) {
             case "status" -> status(server);
             case "look" -> olhar(server, args);
             case "find_blocks" -> buscarBlocos(server, args);
@@ -116,9 +117,9 @@ public final class Acoes {
             case "see_inventory", "transfer_item" -> recipiente(server, acao, args);
             case "pot_status" -> estadoDaPanela(server, args);
             case "script_run" -> roteiro(server, args);
-            case "script_status" -> Resultado.ok(npc.roteiro.estado());
-            case "script_stop" -> Resultado.ok(npc.roteiro.parar(npc.corpo(server)) == null
-                    ? "no script is running" : "script cancelled");
+            case "script_status" -> estadoRoteiro(server, args);
+            case "script_list" -> scriptsAtivos(server, args);
+            case "script_stop" -> pararRoteiro(server, args);
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
                     "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
                     "pot_load", "pokedex" -> pokemon.executar(server, acao, args);
@@ -131,6 +132,14 @@ public final class Acoes {
             }
             default -> Resultado.erro("unknown action: " + acao);
         };
+        if (roteiroSubstituido != 0) {
+            JsonObject dados = resultado.dados() == null ? new JsonObject() : resultado.dados();
+            JsonArray substituidos = new JsonArray();
+            JsonObject anterior = new JsonObject(); anterior.addProperty("task", roteiroSubstituido); anterior.addProperty("kind", "script");
+            substituidos.add(anterior); dados.add("replacedTasks", substituidos);
+            return new Resultado(resultado.ok(), resultado.texto(), dados);
+        }
+        return resultado;
     }
 
     public void tick(MinecraftServer server) {
@@ -722,22 +731,81 @@ public final class Acoes {
         if (corpo == null) return Resultado.erro("NPC is not in the world");
         Set<String> pode = new HashSet<>();
         args.getAsJsonArray("may").forEach(e -> pode.add(e.getAsString()));
-        npc.movimento.interromper(corpo, "cancelled");
-        npc.construtor.parar();
         try {
             npc.roteiro.limitar(args.has("max_actions") ? args.get("max_actions").getAsInt() : -1,
                     args.has("max_minutes") ? args.get("max_minutes").getAsInt() : -1,
                     args.has("max_distance") ? args.get("max_distance").getAsInt() : -1);
             npc.roteiro.pedirAviso(args.has("notify_on_end") && args.get("notify_on_end").getAsBoolean());
+            String autor = args.has("by") ? args.get("by").getAsString() : "terminal";
+            String nomeAutor = autor;
+            if (!autor.equals("terminal")) {
+                UUID idAutor = UUID.fromString(autor);
+                ServerPlayer jogador = server.getPlayerList().getPlayer(idAutor);
+                if (jogador == null) return Resultado.erro("the player who asked is no longer online");
+                nomeAutor = jogador.getGameProfile().getName();
+            }
             int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
                     args.has("args") ? args.get("args").getAsString() : "",
-                    args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);
+                    nomeAutor, autor, pode, corpo);
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
             return new Resultado(true, "script started (task " + tarefa + ")", dados);
-        } catch (IllegalStateException e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }
+    }
+
+    private Resultado estadoRoteiro(MinecraftServer server, JsonObject args) {
+        if (!args.has("task")) return Resultado.ok(npc.roteiro.estado());
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean owner = args.has("owner") && args.get("owner").getAsBoolean();
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        try { return Resultado.ok(npc.roteiro.estado(args.get("task").getAsInt(), by, owner)); }
+        catch (SecurityException e) { return Resultado.erro(e.getMessage()); }
+    }
+
+    private Resultado scriptsAtivos(MinecraftServer server, JsonObject args) {
+        JsonArray lista = new JsonArray();
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean all = args.has("all") && args.get("all").getAsBoolean() && args.has("owner") && args.get("owner").getAsBoolean();
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        for (br.companheiro.mod.npc.Roteiros.Ativo e : npc.roteiro.listar()) {
+            if (!all && !e.author().equals(by)) continue;
+            JsonObject x = new JsonObject(); x.addProperty("task", e.task()); x.addProperty("name", e.name());
+            x.addProperty("author", e.author()); x.addProperty("state", e.state()); lista.add(x);
+        }
+        JsonObject data = new JsonObject(); data.add("tasks", lista);
+        return new Resultado(true, "active scripts: " + lista.size(), data);
+    }
+
+    private Resultado pararRoteiro(MinecraftServer server, JsonObject args) {
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean dono = args.has("owner") && args.get("owner").getAsBoolean();
+        if (by.equals("terminal")) dono = true;
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        if (!args.has("task")) {
+            if (!dono) return Resultado.erro("only the owner can stop all scripts");
+            return Resultado.ok(npc.roteiro.parar(npc.corpo(server)) == null ? "no scripts are running" : "all scripts cancelled");
+        }
+        try {
+            int id = args.get("task").getAsInt();
+            return Resultado.ok(npc.roteiro.parar(id, by, dono, npc.corpo(server)) ? "script cancelled" : "no script is running with task " + id);
+        } catch (IllegalStateException | SecurityException e) { return Resultado.erro(e.getMessage()); }
     }
 
     /**
@@ -768,12 +836,17 @@ public final class Acoes {
                 op = () -> Recipientes.transferir(corpo, quem, de, casaDe, para, casaPara, quantos);
             }
             if (Recipientes.perto(corpo, irAte)) return Resultado.ok(op.get().texto());
-            npc.roteiro.parar(corpo);
+            int roteiroSubstituido = npc.roteiro.pararCorpo(corpo);
             npc.trabalho.parar(corpo);
             npc.movimento.interromper(corpo, "cancelled");
             pokemon.pararCaca(corpo);
             JsonObject dados = new JsonObject();
             dados.addProperty("wait", npc.trabalho.noRecipiente(corpo, irAte, op));
+            if (roteiroSubstituido != 0) {
+                JsonArray substituidos = new JsonArray(); JsonObject anterior = new JsonObject();
+                anterior.addProperty("task", roteiroSubstituido); anterior.addProperty("kind", "script");
+                substituidos.add(anterior); dados.add("replacedTasks", substituidos);
+            }
             return new Resultado(true, "walking there", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
