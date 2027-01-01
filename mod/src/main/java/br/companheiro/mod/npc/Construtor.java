@@ -1,9 +1,14 @@
 package br.companheiro.mod.npc;
 
 import br.companheiro.mod.Regras;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -29,7 +34,8 @@ import java.util.Set;
  */
 public final class Construtor {
     private static final int BLOCOS_POR_TICK = 2;
-    private static final int HISTORICO = 20;
+    /** Ate onde o NPC alcanca para desfazer (blocos); mais longe fica para depois. */
+    private static final int ALCANCE_DESFAZER = 64;
     private static final Set<String> PROIBIDOS = Set.of("air", "tnt", "lava", "water", "fire", "soul_fire",
             "command_block", "chain_command_block", "repeating_command_block", "structure_block",
             "structure_void", "jigsaw", "barrier", "bedrock", "light", "end_portal", "end_portal_frame",
@@ -41,12 +47,21 @@ public final class Construtor {
 
     private record Obra(String autor, ServerLevel mundo, List<Colocado> blocos) {}
 
-    private final Deque<Obra> historico = new ArrayDeque<>();
+    /** As ultimas obras, gravadas em disco (obras.json); so estado de bloco, nunca o conteudo de baus. */
+    private HistoricoDeObras historico = new HistoricoDeObras(null);
     private final Deque<Peca> fila = new ArrayDeque<>();
     private Obra atual;
     private ServerPlayer pedinte;
     private int tarefa;
     private int pulados;
+
+    public void usarHistorico(HistoricoDeObras historico) {
+        this.historico = historico;
+    }
+
+    public HistoricoDeObras historico() {
+        return historico;
+    }
 
     public static BlockState bloco(String nome) {
         ResourceLocation id = ResourceLocation.tryParse(nome.strip().toLowerCase());
@@ -134,16 +149,18 @@ public final class Construtor {
     /** O que um roteiro pos entra no historico como uma obra so, para poder desfazer. */
     void registrar(String autor, ServerLevel mundo, List<Colocado> blocos) {
         if (blocos.isEmpty()) return;
-        historico.push(new Obra(autor, mundo, new ArrayList<>(blocos)));
-        while (historico.size() > HISTORICO) historico.removeLast();
+        List<HistoricoDeObras.Bloco> l = new ArrayList<>(blocos.size());
+        for (Colocado c : blocos) {
+            l.add(new HistoricoDeObras.Bloco(c.pos().getX(), c.pos().getY(), c.pos().getZ(),
+                    BlockStateParser.serialize(c.antes()), BlockStateParser.serialize(c.depois())));
+        }
+        historico.registrar(new HistoricoDeObras.Obra(System.currentTimeMillis(), autor,
+                mundo.dimension().location().toString(), l));
     }
 
     private Movimento.Fim encerrar(boolean ok, String motivo) {
         if (atual == null) return null;
-        if (!atual.blocos().isEmpty()) {
-            historico.push(atual);
-            while (historico.size() > HISTORICO) historico.removeLast();
-        }
+        registrar(atual.autor(), atual.mundo(), atual.blocos());
         atual = null;
         fila.clear();
         return new Movimento.Fim(tarefa, "build", ok, motivo);
@@ -154,28 +171,53 @@ public final class Construtor {
         return encerrar(false, "cancelled");
     }
 
-    /** autor null = a ultima obra de qualquer um. Devolve quantos blocos saíram, ou -1 se nao ha obra. */
-    public int desfazer(String autor, NpcJogador corpo) {
-        Obra obra = historico.stream().filter(o -> autor == null || o.autor().equalsIgnoreCase(autor))
-                .findFirst().orElse(null);
-        if (obra == null) return -1;
-        historico.remove(obra);
-        ServerPlayer quem = corpo == null || autor == null ? null
-                : corpo.getServer().getPlayerList().getPlayerByName(autor);
+    /** blocos postos de volta; pulados: mexidos por outro, protegidos ou ilegiveis; longe: ficam para depois. */
+    public record Desfeito(int restaurados, int pulados, int longe) {}
+
+    /**
+     * Desfaz a obra mais recente de autor (null = de qualquer um), do fim para o comeco. So troca o que
+     * continua como foi posto, onde o terreno deixa e ate {@value #ALCANCE_DESFAZER} blocos do NPC; o que
+     * ficou longe (ou num chunk descarregado) volta ao historico. null se nao ha obra.
+     */
+    public Desfeito desfazer(MinecraftServer server, String autor, NpcJogador corpo) {
+        HistoricoDeObras.Obra obra = historico.tirar(autor);
+        if (obra == null) return null;
+        ResourceLocation id = ResourceLocation.tryParse(obra.dimensao());
+        ServerLevel mundo = id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+        ServerPlayer quem = autor == null ? null : server.getPlayerList().getPlayerByName(autor);
+        List<HistoricoDeObras.Bloco> ficou = new ArrayList<>();
         int n = 0;
+        int pulados = 0;
         for (int i = obra.blocos().size() - 1; i >= 0; i--) {
-            Colocado c = obra.blocos().get(i);
-            // so o que continua como foi posto: se alguem mexeu, fica
-            if (!obra.mundo().getBlockState(c.pos()).is(c.depois().getBlock())) continue;
-            // o terreno pode ter sido protegido depois da obra
-            if (corpo != null && !Terreno.podeUsar(obra.mundo(), quem, corpo, c.pos())) continue;
-            obra.mundo().setBlock(c.pos(), c.antes().isAir() ? Blocks.AIR.defaultBlockState() : c.antes(),
-                    Block.UPDATE_ALL);
-            if (corpo != null && !corpo.isCreative()) {
-                corpo.getInventory().add(new ItemStack(c.depois().getBlock()));
+            HistoricoDeObras.Bloco c = obra.blocos().get(i);
+            BlockPos pos = new BlockPos(c.x(), c.y(), c.z());
+            if (mundo == null || corpo.serverLevel() != mundo || mundo.isOutsideBuildHeight(pos)
+                    || !mundo.hasChunkAt(pos) || pos.distSqr(corpo.blockPosition()) > ALCANCE_DESFAZER * ALCANCE_DESFAZER) {
+                ficou.add(0, c);
+                continue;
             }
+            // so o que continua como foi posto: se alguem mexeu, fica
+            BlockState atual = mundo.getBlockState(pos);
+            if (!BuiltInRegistries.BLOCK.getKey(atual.getBlock()).toString().equals(HistoricoDeObras.idDoEstado(c.depois()))
+                    // o terreno pode ter sido protegido depois da obra
+                    || !Terreno.podeUsar(mundo, quem, corpo, pos)) {
+                pulados++;
+                continue;
+            }
+            BlockState antes;
+            try {
+                antes = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), c.antes(), false).blockState();
+            } catch (CommandSyntaxException e) {
+                pulados++;
+                continue;
+            }
+            mundo.setBlock(pos, antes, Block.UPDATE_ALL);
+            if (!corpo.isCreative()) corpo.getInventory().add(new ItemStack(atual.getBlock()));
             n++;
         }
-        return n;
+        if (!ficou.isEmpty()) {
+            historico.devolver(new HistoricoDeObras.Obra(obra.quando(), obra.autor(), obra.dimensao(), ficou));
+        }
+        return new Desfeito(n, pulados, ficou.size());
     }
 }

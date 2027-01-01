@@ -2,6 +2,36 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.14.0]
+
+Pacotes 2 e 3: criaturas e itens na mão; esperar, memória de obras e ensaio de comando. Compilado com testes; não testado em jogo.
+
+### Adicionado
+- Pacote 3, Lua: `wait_until(funcao, segundos?)` (reavalia a cada 0,5 s, padrão 60 s, máximo 600 s, sem gastar ações), `health()`, `hunger()`, `time_of_day()`, `is_day()`, `player_near(nome, raio?)`, `undo_build(quantas?)` e `build_history()`.
+- Pacote 3, obras: histórico das últimas 5 obras (até 20000 blocos, só estado de bloco, nunca conteúdo de baús) em `config/companheiro/obras.json`, que sobrevive a reinício. `undo_build` ganha `count` (1 a 5) e passa a restaurar o estado de antes (inclusive água), só até 64 blocos do NPC e em chunks carregados; o que ficou longe volta ao histórico. Nova ação/ferramenta `build_history`.
+- Pacote 3, `server_command` aceita `dry_run`: devolve o comando normalizado, a validação e o alcance de `fill`/`setblock`/`clone`/`kill`/`tp` sem executar nada.
+- `entity_interact`, `entity_attack`, `mount` e `dismount` (ferramentas e Lua): clique direito numa criatura (trocar, tosquiar, ordenhar), golpes em monstro hostil (mesma regra de `clear_area`; nunca jogadores, animais, aldeões nem Pokémon) e montaria. Andar (`go_to`, `follow`, `stop_moving`, `move`) faz o NPC descer.
+- `equip`, `use_item`, `drop` e `organize`: pegar na mão ou vestir, usar o item da mão, jogar no chão e guardar a mochila (menos hotbar, armadura e mão secundária) num baú. Nunca mexem em itens emprestados.
+- No Lua, `entities()` devolve o `id` de cada criatura; uma falha de `use_block`, `entity_*` e `mount` volta com o motivo em palavras do jogo.
+
+## [0.13.0]
+
+Funções pedidas pelo dono do servidor, juntadas à 0.12.1. Compilado com os testes; ainda não testado em jogo.
+
+### Adicionado
+- `find_blocks`: lista os blocos em volta (x y z e distância) por tipo, ou resume o entorno; só em chunks já carregados.
+- `chest` e `gather` com guardar aceitam `x y z`: o NPC anda até aquele baú ou barril.
+- `pot_cook` e `pot_take`: pote do Cobblemon (põe os ingredientes da receita, espera cozinhar, pega o resultado; receitas sem formato).
+- `craft`: receitas de bancada com o inventário do NPC (mesa de trabalho a até 6 blocos para receitas maiores que 2x2).
+- `use_block x y z`: o NPC anda até o bloco e clica com o botão direito (banco, alavanca, porta, pote, baú).
+- `pokemon_hunt`: modo caçada que continua até mandarem parar; `pokemon_catch` enfraquece o alvo e escolhe a melhor bola.
+- `capturar_raros_dono` (padrão `false`): o dono pode mandar capturar shiny e raros que já existem no mundo.
+
+- Roteiros Lua ganham `find_blocks`, `craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_list`, `place_delete` e `go_to_place`, com a permissão de quem mandou rodar.
+- Lugares com nome (`place_save`, `place_list`, `place_delete`; `go_to` aceita `place`), gravados em `config/companheiro/lugares.json`: até 64, nome de até 32 caracteres.
+
+### Alterado
+- O dono nunca é perguntado "sim" para comandos do Minecraft nem para as ferramentas; respostas sempre públicas; cores do chat (prefixo dourado, texto lilás).
 ## [0.12.1]
 
 Correções de uma revisão independente da 0.12.0.

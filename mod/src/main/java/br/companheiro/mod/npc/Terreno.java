@@ -8,6 +8,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.BlockHitResult;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Antes de colocar um bloco ou mexer num bau, pergunta o mesmo que o jogo perguntaria a um clique:
@@ -19,6 +22,18 @@ final class Terreno {
 
     static boolean podeUsar(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, BlockPos pos) {
         return pode(mundo, npc, pos) && (quem == null || quem == npc || pode(mundo, quem, pos));
+    }
+
+    /** Clique direito (ou golpe) numa criatura: os mesmos eventos do Fabric que os mods de protecao ouvem. */
+    static boolean podeEntidade(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, Entity alvo, boolean golpe) {
+        return podeNela(mundo, npc, alvo, golpe) && (quem == null || quem == npc || podeNela(mundo, quem, alvo, golpe));
+    }
+
+    private static boolean podeNela(ServerLevel mundo, ServerPlayer p, Entity alvo, boolean golpe) {
+        if (!golpe && !mundo.mayInteract(p, alvo.blockPosition())) return false;
+        return (golpe ? AttackEntityCallback.EVENT.invoker().interact(p, mundo, InteractionHand.MAIN_HAND, alvo, null)
+                : UseEntityCallback.EVENT.invoker().interact(p, mundo, InteractionHand.MAIN_HAND, alvo, null))
+                == InteractionResult.PASS;
     }
 
     private static boolean pode(ServerLevel mundo, ServerPlayer p, BlockPos pos) {

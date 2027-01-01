@@ -185,6 +185,7 @@ public final class CompanheiroMod implements ModInitializer {
             avisarFim(npc.trabalho.parar(npc.corpo(server)));
             avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
             avisarFim(npc.construtor.parar());
+            pokemon.pararCaca(npc.corpo(server));
             JsonObject m = mensagem("stop");
             m.addProperty("name", jogador.getGameProfile().getName());
             m.addProperty("uuid", jogador.getUUID().toString());
@@ -260,7 +261,8 @@ public final class CompanheiroMod implements ModInitializer {
     /** Mensagem de sistema: nunca e interpretada como comando e nao dispara o evento de chat. */
     private void dizer(MinecraftServer server, String texto, ServerPlayer somente) {
         for (String linha : Texto.linhasParaChat(texto, 240, 8)) {
-            Component c = Component.literal("[" + arquivos.nome + "] " + linha);
+            Component c = Component.literal("[" + arquivos.nome + "] ").withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD)
+                    .append(Component.literal(linha).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
             if (somente != null) {
                 somente.sendSystemMessage(c);
             } else {

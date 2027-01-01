@@ -25,6 +25,9 @@ amigos=
 admin_sem_conta_original=false
 # Shell on this PC, always with your "sim". / Comandos no PC, sempre com o seu "sim".
 permitir_pc=false
+# true: the owner (only) may have the NPC catch shiny and rare Pokemon that already exist (never spawns them).
+# Friends and players are still refused. / true: so o dono pode pedir captura de shiny e raro que ja existem.
+capturar_raros_dono=false
 
 # Restart: script (relative to the server folder) that starts the server
 iniciar_servidor=

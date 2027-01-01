@@ -40,7 +40,12 @@ public interface Pokemons {
     String batalhar(NpcJogador npc, ServerPlayer adversario);
 
     /** Arremessa uma pokebola num selvagem comum. */
-    String capturar(NpcJogador npc, Visto alvo);
+    default String capturar(NpcJogador npc, Visto alvo) {
+        return capturar(npc, alvo, false);
+    }
+
+    /** raros: true libera tentar shiny e raro que ja existe no mundo (nunca spawna). So o cerebro liga. */
+    String capturar(NpcJogador npc, Visto alvo, boolean raros);
 
     /** True se o item nao pode ser usado agora porque o jogador esta numa batalha amistosa. */
     boolean itemBloqueado(ServerPlayer jogador, ItemStack item);

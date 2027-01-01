@@ -151,6 +151,7 @@ public final class Movimento {
         if (tipo == null) return null;
         NpcJogador corpo = corpoAtual.get();
         if (corpo == null || corpo.morreu()) return terminar(false, "gone");
+        if (corpo.isPassenger()) corpo.stopRiding();   // montado ou sentado: para andar, desce
 
         Vec3 ponto = destino;
         if (alvo != null) {

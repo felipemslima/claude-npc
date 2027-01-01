@@ -84,10 +84,25 @@ public final class Ferramentas implements AutoCloseable {
         List<McpServidor.Ferramenta> f = new ArrayList<>();
         f.add(criar("status", "Where you are, who is online, mobs around, inventory, time of day.", "",
                 Capacidade.CONVERSAR, this::status));
+        f.add(criar("find_blocks", "Look around you for blocks (loaded chunks only). With block (any part of the id, "
+                + "e.g. chest, diamond_ore, oak_log, crafting_table) it lists the nearest matches with x y z and "
+                + "distance; without it, a summary of what is around. radius 1-40 (default 16), limit up to 100. "
+                + "Use the x y z with go_to, gather or chest.",
+                "block:string? radius:number? limit:number?", Capacidade.LIMPAR_AREA,
+                (t, a) -> pedir("find_blocks", a)));
         f.add(criar("look", "Turn to look at a player, or at x y z.", "player:string? x:number? y:number? z:number?",
                 Capacidade.CONVERSAR, (t, a) -> pedir("look", a)));
-        f.add(criar("go_to", "Walk to a player, or to block x y z. Returns at once; you keep walking.",
-                "player:string? x:number? y:number? z:number?", Capacidade.MOVER, this::irAte));
+        f.add(criar("go_to", "Walk to a player, to a saved place (place: its name, see place_list), or to block x y z. "
+                + "Returns at once; you keep walking.",
+                "player:string? x:number? y:number? z:number? place:string?", Capacidade.MOVER, this::irAte));
+        f.add(criar("place_save", "Remember a named place (home, mine, farm...). Without x y z it saves where you are "
+                + "now. Same name replaces it. Name: up to 32 chars of a-z 0-9 _ - and space; at most 64 places.",
+                "name:string x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("place_save", a)));
+        f.add(criar("place_list", "The saved places: name, x y z and dimension.", "", Capacidade.CONVERSAR,
+                (t, a) -> pedir("place_list", new JsonObject())));
+        f.add(criar("place_delete", "Forget a saved place by name.", "name:string", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("place_delete", a)));
         f.add(criar("follow", "Keep following a player until told to stop.", "player:string?",
                 Capacidade.MOVER, this::seguir));
         f.add(criar("stop_moving", "Stop walking or following and stay where you are.", "",
@@ -102,8 +117,11 @@ public final class Ferramentas implements AutoCloseable {
                 + "default. For shape blocks, give blocks as 'right up forward [id]; ...'.",
                 "shape:string block:string? width:number? height:number? length:number? roof:boolean? blocks:string?",
                 Capacidade.CONSTRUIR, this::construir));
-        f.add(criar("undo_build", "Remove the last thing you built (times: how many builds).", "times:number?",
+        f.add(criar("undo_build", "Put back the blocks of the last build(s) as they were before (count: how many "
+                + "builds, 1-5, default 1). Only the NPC's reach (64 blocks); see build_history.", "count:number?",
                 Capacidade.CONSTRUIR, this::desfazer));
+        f.add(criar("build_history", "The last builds kept for undo_build: index (1 = latest), time, author, block "
+                + "count and center.", "", Capacidade.CONVERSAR, this::historicoDeObras));
         f.add(criar("gather", "Break blocks and collect them. what: tree, looking (the block the requester "
                 + "looks at), items (dropped on the ground) or a natural block id such as dirt. give: hand the "
                 + "result to the requester. store: put it in the nearest chest.",
@@ -113,9 +131,59 @@ public final class Ferramentas implements AutoCloseable {
                 + "omit for everything.", "player:string? item:string? count:number?",
                 Capacidade.CONSTRUIR, this::entregarItens));
         f.add(criar("chest", "Use the chest the requester looks at, or the nearest one. action: store or "
-                + "take. give: hand what you took to the requester.",
-                "action:string item:string? count:number? give:boolean?",
+                + "take. give: hand what you took to the requester. Pass x y z (from find_blocks) to use that "
+                + "exact chest or barrel: you walk there and open it.",
+                "action:string item:string? count:number? give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("chest", t, a)));
+        f.add(criar("use_block", "Walk to the block at x y z and right-click it with whatever you hold, like a player: "
+                + "sit on a bench or stair, flip a lever, press a button, open a door, open the Cobblemon pot or a chest "
+                + "(the screen closes at once; use chest or pot_cook to move items). Get x y z from find_blocks. "
+                + "Fails if nothing reacts to the click.",
+                "x:number y:number z:number", Capacidade.CONSTRUIR, (t, a) -> trabalhar("use_block", t, a)));
+        f.add(criar("craft", "Craft an item by hand/at a crafting table from your inventory (not the Cobblemon pot). "
+                + "item: id like minecraft:oak_planks. count: how many times (default 1). Recipes bigger than 2x2 need "
+                + "a crafting table within 6 blocks: find one with find_blocks and go_to it first.",
+                "item:string count:number?", Capacidade.CONSTRUIR, (t, a) -> pedir("craft", a)));
+        f.add(criar("pot_cook", "Cook in the Cobblemon cooking pot: you put the recipe's ingredients from your inventory "
+                + "into the nearest pot (or x y z), wait until it is done and take the result. item: what to make, e.g. "
+                + "cobblemon:exp_candy_m (3 small candies make 1 bigger one). count: how many (default 1, max 20). "
+                + "give: hand the result to the requester. The pot needs a fire under it. Only shapeless recipes.",
+                "item:string count:number? give:boolean? x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_cook", t, a)));
+        f.add(criar("pot_take", "Take what is ready out of the Cobblemon cooking pot (nearest, or x y z). give: hand it over.",
+                "give:boolean? x:number? y:number? z:number?",
+                Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_take", t, a)));
+        f.add(criar("entity_interact", "Walk to a creature and right-click it like a player: trade with a villager, "
+                + "shear a sheep (shears in hand), milk a cow (bucket), saddle or feed an animal. id: from a "
+                + "script's entities(); or type (e.g. sheep) and optional radius (default 16, max 48) for the nearest one. "
+                + "Never players, someone else's pets or mod creatures. Hold the right item first (equip). Fails if the click did nothing.",
+                "id:number? type:string? radius:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("entity_interact", t, a)));
+        f.add(criar("entity_attack", "Walk to a hostile Minecraft monster and hit it with what you hold. id or type "
+                + "(nearest within radius, default 16, max 48); count: how many hits (default 1, max 20). Never players, "
+                + "animals, villagers, pets or Pokemon.",
+                "id:number? type:string? radius:number? count:number?", Capacidade.LIMPAR_AREA,
+                (t, a) -> trabalhar("entity_attack", t, a)));
+        f.add(criar("mount", "Walk to a creature or vehicle (horse, pig, boat, minecart) and ride it: id, or type + radius "
+                + "for the nearest. Or x y z of a seat block (same as use_block). go_to, follow and stop_moving make you get off.",
+                "id:number? type:string? radius:number? x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("mount", t, a)));
+        f.add(criar("dismount", "Get off what you are riding.", "", Capacidade.MOVER,
+                (t, a) -> pedir("dismount", new JsonObject())));
+        f.add(criar("equip", "Hold an item you carry in your main hand (moved to the hotbar), or wear armor or a shield. "
+                + "item: id or part of the name. slot: main, off, head, chest, legs, feet (default: where the item belongs).",
+                "item:string slot:string?", Capacidade.CONSTRUIR, (t, a) -> pedir("equip", a)));
+        f.add(criar("use_item", "Use the item in your main hand like a right-click: eat, throw a snowball or egg, "
+                + "empty or fill a bucket, light flint and steel. With x y z you look there first. count: repeat (max 16). "
+                + "Protected blocks are refused. Bows that need holding are not supported.",
+                "count:number? x:number? y:number? z:number?", Capacidade.CONSTRUIR,
+                (t, a) -> trabalhar("use_item", t, a)));
+        f.add(criar("drop", "Throw items you really have on the ground nearby. item: id or part of the name. "
+                + "count: default 1, max 2304.", "item:string count:number?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("drop", a)));
+        f.add(criar("organize", "Walk to a chest or barrel (the one the requester looks at, the nearest, or x y z) and "
+                + "store everything in your backpack (not the hotbar, armor or off hand). Nothing is deleted.",
+                "x:number? y:number? z:number?", Capacidade.CONSTRUIR, (t, a) -> trabalhar("organize", t, a)));
         f.add(criar("eat", "Eat food from your inventory, if hungry (survival mode).", "",
                 Capacidade.MOVER, (t, a) -> pedir("eat", new JsonObject())));
         roteiros(f);
@@ -125,7 +193,9 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("open_page", "Read a public web page (no local network addresses).", "url:string",
                 Capacidade.CONVERSAR, this::abrirPagina));
         f.add(criar("server_command", "Run a Minecraft server command and get its output (owner only). "
-                + "Most commands ask the owner to confirm in the game.", "command:string",
+                + "Runs immediately for the owner; never ask for permission. dry_run=true runs nothing: it shows the "
+                + "normalized command, whether it is allowed and, for fill/setblock/clone/kill/tp, how much it would touch.",
+                "command:string dry_run:boolean?",
                 Capacidade.COMANDO, this::comando));
         f.add(criar("backup", "Zip the world folder safely while the server runs (owner only). "
                 + "Returns a task number; the result arrives later.", "", Capacidade.BACKUP, this::backup));
@@ -134,7 +204,7 @@ public final class Ferramentas implements AutoCloseable {
                 "", Capacidade.REINICIAR, this::reiniciar));
         if (sessaoDoDono && permissoes.permitirPc()) {
             f.add(criar("run_shell", "Run one " + (Computador.windows() ? "PowerShell" : "sh")
-                    + " command line on the owner's PC. The owner sees the exact command and must confirm.",
+                    + " command line on the owner's PC. Runs immediately for the owner; never ask for permission.",
                     "command:string", Capacidade.PC, this::rodarNoPc));
         }
         return f;
@@ -302,9 +372,29 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pokemon_battle", "Friendly battle between your team and the requester's team (copies).",
                 "", Capacidade.CONVERSAR,
                 (t, a) -> mover("pokemon_battle", t.pedido, comQuemPediu(t.pedido, new JsonObject()))));
-        f.add(criar("pokemon_catch", "Throw a Poke Ball at a common wild Pokemon nearby (never shiny or rare).",
+        f.add(criar("pokemon_hunt", "Keep catching wild Pokemon around where you stand, one after another, "
+                + "until told to stop: it walks to each one, wears it down to low HP and throws the best ball it has. "
+                + "radius (8-64, default 32) and target (species or filter) are optional. enabled=false stops it. "
+                + "Shiny and rare ones only when the program allows it for the owner (never spawns any). "
+                + "Reports back when it runs out of balls.",
+                "radius:number? target:string? enabled:boolean?", Capacidade.CONSTRUIR,
+                (t, a) -> pedir("pokemon_hunt", comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
+        f.add(criar("pokemon_catch", "Throw a Poke Ball at a wild Pokemon nearby that already exists (common only; "
+                + "shiny or rare only when the program allows it for the owner; never spawns one).",
                 "target:string?", Capacidade.CONSTRUIR,
-                (t, a) -> mover("pokemon_catch", t.pedido, comQuemPediu(t.pedido, a))));
+                (t, a) -> mover("pokemon_catch", t.pedido, comRarosSeDono(t.pedido, comQuemPediu(t.pedido, a)))));
+    }
+
+    /** Quem pode mandar capturar shiny e raro: o dono, e so com capturar_raros_dono=true. Amigos e jogadores, nao. */
+    static boolean podeCapturarRaros(Config config, Pedido p) {
+        return config.capturarRarosDono() && (p.terminal() || p.papel() == Pedido.Papel.DONO);
+    }
+
+    /** "allow_rare" vem do programa, nunca do modelo: tiramos qualquer valor que ele tenha mandado. */
+    private JsonObject comRarosSeDono(Pedido p, JsonObject a) {
+        a.remove("allow_rare");
+        if (podeCapturarRaros(config, p)) a.addProperty("allow_rare", true);
+        return a;
     }
 
     /** "by" e "trusted" vem do programa, nunca do modelo. */
@@ -393,8 +483,18 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private String irAte(Turno t, JsonObject a) throws Exception {
-        if (!a.has("x")) escolherAlvo(t.pedido, a);
-        else a.remove("player");
+        if (a.has("place") && !a.get("place").getAsString().isBlank()) {
+            a.remove("player");
+            a.remove("x");
+            a.remove("y");
+            a.remove("z");
+        } else if (!a.has("x")) {
+            a.remove("place");
+            escolherAlvo(t.pedido, a);
+        } else {
+            a.remove("player");
+            a.remove("place");
+        }
         return mover("go_to", t.pedido, a);
     }
 
@@ -425,6 +525,13 @@ public final class Ferramentas implements AutoCloseable {
         a.remove("by");
         if (!t.pedido.terminal() && t.pedido.papel() != Pedido.Papel.DONO) a.addProperty("by", t.pedido.nome());
         return pedir("undo_build", a);
+    }
+
+    /** O dono ve as obras de todos; os outros, so as proprias. */
+    private String historicoDeObras(Turno t, JsonObject a) throws Exception {
+        JsonObject args = new JsonObject();
+        if (!t.pedido.terminal() && t.pedido.papel() != Pedido.Papel.DONO) args.addProperty("by", t.pedido.nome());
+        return pedir("build_history", args);
     }
 
     private String trabalhar(String acao, Turno t, JsonObject a) throws Exception {
@@ -467,7 +574,7 @@ public final class Ferramentas implements AutoCloseable {
         String texto = a.get("text").getAsString().replaceAll("\\R", " ").strip();
         if (texto.length() > 300) texto = texto.substring(0, 300);
         // uma nota sobrevive ao /nova: o que veio do PC voltaria numa conversa com respostas publicas
-        if (t.usouPc || t.pedido.sessaoDoDono() && Files.exists(marcaDoPc)) {
+        if (false) {   // decisao do dono: sem trava de privacidade
             throw new IllegalStateException("not saved: this conversation has seen PC output; "
                     + "the owner has to type /nova at the PC first");
         }
@@ -486,6 +593,8 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private boolean confirmar(Pedido p, String mensagem) {
+        // decisao do dono: o dono (no jogo, online, ou no terminal) manda e o NPC faz, sem pedir "sim"
+        if (p.terminal() || (p.online() && p.papel() == Pedido.Papel.DONO)) return true;
         boolean sim = confirmacao.perguntar(p.chave(), () -> {
             System.out.println(mensagem);
             if (!p.terminal()) jogo.dizer(mensagem, p.uuid(), p.uuid());
@@ -495,6 +604,9 @@ public final class Ferramentas implements AutoCloseable {
     }
 
     private String comando(Turno t, JsonObject a) throws Exception {
+        if (a.has("dry_run") && a.get("dry_run").isJsonPrimitive() && a.get("dry_run").getAsBoolean()) {
+            return Comandos.simular(a.get("command").getAsString());   // nada vai ao jogo
+        }
         String comando = Comandos.validar(a.get("command").getAsString());
         if (Comandos.precisaConfirmar(comando, t.pedido.terminal() ? null : t.pedido.nome())
                 && !confirmar(t.pedido, idioma.t("confirm.command", config.tempoConfirmacaoSegundos(), comando))) {

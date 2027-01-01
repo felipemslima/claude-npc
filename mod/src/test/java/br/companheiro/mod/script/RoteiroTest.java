@@ -90,4 +90,123 @@ class RoteiroTest {
         assertNotNull(erro("x".repeat(Roteiro.CODIGO_MAXIMO + 1)));
         assertNotNull(erro("local x = " + "(".repeat(5000) + "1" + ")".repeat(5000)));
     }
+
+    @Test
+    void funcoesNovasViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("local l = find_blocks('chest', 10) print(#l, l[1].x) "
+                + "local ok, m = craft('oak_planks', 2) print(ok, m) use_block(1, 2, 3) "
+                + "chest('take', 'oak_log', 4, 5, 6, 7) pot_cook('exp_candy_m', 3) pot_take() "
+                + "place_save('casa') place_save('mina', 1, 2, 3) place_delete('casa') go_to_place('mina') "
+                + "local p = place_list() print(p[1].name, p[1].dimension)", "");
+        assertEquals(java.util.Map.entry("find_blocks", List.of("chest", 10.0)), pedido(r.avancar()));
+        java.util.Map<String, Object> bloco = new java.util.LinkedHashMap<>();
+        bloco.put("x", 7);
+        assertEquals(java.util.Map.entry("print", List.of(1.0, 7.0)), pedido(r.avancar(List.of(bloco))));
+        assertEquals(java.util.Map.entry("craft", List.of("oak_planks", 2.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "no table")),
+                pedido(r.avancar(false, "no table")));
+        assertEquals(java.util.Map.entry("use_block", List.of(1.0, 2.0, 3.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("chest", List.of("take", "oak_log", 4.0, 5.0, 6.0, 7.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("pot_cook", List.of("exp_candy_m", 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("pot_take", List.of()), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_save", List.of("casa")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_save", List.of("mina", 1.0, 2.0, 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("place_delete", List.of("casa")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("go_to_place", List.of("mina")), pedido(r.avancar(true)));
+        assertEquals("place_list", r.avancar(true).nome());
+        java.util.Map<String, Object> lugar = new java.util.LinkedHashMap<>();
+        lugar.put("name", "mina");
+        lugar.put("dimension", "minecraft:overworld");
+        assertEquals(java.util.Map.entry("print", List.of("mina", "minecraft:overworld")), pedido(r.avancar(List.of(lugar))));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
+    @Test
+    void funcoesDoPacote2ViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("local ok, m = entity_interact('sheep', 10) print(ok, m) entity_attack(42, 3) "
+                + "mount('horse') mount(1, 2, 3) dismount() equip('iron_sword', 'main') use_item(2, 4, 5, 6) "
+                + "drop('dirt', 8) organize() organize(7, 8, 9)", "");
+        assertEquals(java.util.Map.entry("entity_interact", List.of("sheep", 10.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "no sheep")),
+                pedido(r.avancar(false, "no sheep")));
+        assertEquals(java.util.Map.entry("entity_attack", List.of(42.0, 3.0)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("mount", List.of("horse")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("mount", List.of(1.0, 2.0, 3.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("dismount", List.of()), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("equip", List.of("iron_sword", "main")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("use_item", List.of(2.0, 4.0, 5.0, 6.0)), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("drop", List.of("dirt", 8.0)), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("organize", List.of()), pedido(r.avancar(true, "ok")));
+        assertEquals(java.util.Map.entry("organize", List.of(7.0, 8.0, 9.0)), pedido(r.avancar(true)));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar(true).tipo());
+    }
+
+    @Test
+    void waitUntilReavaliaAteSerVerdadeiraEDevolveTrue() throws Exception {
+        Roteiro r = new Roteiro("local n = 0 local ok = wait_until(function() n = n + 1 return count('dirt') >= 2 end, 5) "
+                + "print(ok, n)", "");
+        assertEquals(java.util.Map.entry("count", List.of("dirt")), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar(0)));
+        assertEquals(java.util.Map.entry("count", List.of("dirt")), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", List.of(true, 2.0)), pedido(r.avancar(2)));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
+    @Test
+    void waitUntilEstouraOTimeoutEDevolveFalse() throws Exception {
+        Roteiro r = new Roteiro("print(wait_until(function() return false end, 1))", "");
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("wait", List.of(0.5)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(r.avancar(true)));
+        // timeout 0: avalia uma vez e nao espera
+        Roteiro z = new Roteiro("print(wait_until(function() return false end, 0))", "");
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(z.avancar()));
+    }
+
+    @Test
+    void waitUntilTemLimiteDe600SegundosEExigeFuncao() throws Exception {
+        Roteiro r = new Roteiro("print(wait_until(function() return false end, 99999))", "");
+        double total = 0;
+        Roteiro.Passo p = r.avancar();
+        while (p.nome().equals("wait")) {
+            total += (Double) p.args().get(0);
+            p = r.avancar(true);
+        }
+        assertEquals(600.0, total, 0.001);
+        assertEquals(java.util.Map.entry("print", List.of(false)), pedido(p));
+        assertTrue(erro("wait_until(5)").contains("must be a function"));
+        assertTrue(erro("wait_until(function() return true end, 'x')").contains("number"));
+        // padrao: 60 segundos
+        Roteiro d = new Roteiro("wait_until(function() return false end)", "");
+        double padrao = 0;
+        Roteiro.Passo q = d.avancar();
+        while (q.tipo() == Roteiro.Passo.Tipo.PEDIDO) {
+            padrao += (Double) q.args().get(0);
+            q = d.avancar(true);
+        }
+        assertEquals(60.0, padrao, 0.001);
+    }
+
+    @Test
+    void funcoesDoPacote3ViramPedidosComOsArgumentos() throws Exception {
+        Roteiro r = new Roteiro("print(health()) hunger() time_of_day() is_day() player_near('Ana', 10) "
+                + "local ok, m = undo_build(2) print(ok, m) print(#build_history())", "");
+        assertEquals(java.util.Map.entry("health", List.of()), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("print", List.of(20.0, 20.0)), pedido(r.avancar(20.0, 20.0)));
+        assertEquals(java.util.Map.entry("hunger", List.of()), pedido(r.avancar()));
+        assertEquals(java.util.Map.entry("time_of_day", List.of()), pedido(r.avancar(18)));
+        assertEquals(java.util.Map.entry("is_day", List.of()), pedido(r.avancar(1000)));
+        assertEquals(java.util.Map.entry("player_near", List.of("Ana", 10.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("undo_build", List.of(2.0)), pedido(r.avancar(true)));
+        assertEquals(java.util.Map.entry("print", java.util.Arrays.asList(false, "there is nothing to undo")),
+                pedido(r.avancar(false, "there is nothing to undo")));
+        assertEquals("build_history", r.avancar().nome());
+        assertEquals(java.util.Map.entry("print", List.of(0.0)), pedido(r.avancar(List.of())));
+        assertEquals(Roteiro.Passo.Tipo.FIM, r.avancar().tipo());
+    }
+
+    private static java.util.Map.Entry<String, List<Object>> pedido(Roteiro.Passo p) {
+        assertEquals(Roteiro.Passo.Tipo.PEDIDO, p.tipo());
+        return java.util.Map.entry(p.nome(), p.args());
+    }
 }
