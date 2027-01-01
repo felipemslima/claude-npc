@@ -462,6 +462,20 @@ class CerebroTest {
     }
 
     @Test
+    void comPcPeloJogoAVozDoDonoTemOPcESoADele(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta, true, java.util.Map.of("pc_pelo_jogo", "true"));
+        c.jogo.online = false;
+        c.chamar = "server_command {\"command\":\"time query day\"}";
+        c.voz("Dono", DONO, "oi");
+        c.cerebro.aguardar();
+        assertEquals(List.of("dono"), c.donos);
+        assertTrue(c.agentes.get(0).ferramentas.stream().anyMatch(f -> f.nome().equals("run_shell")));
+        c.voz("Bia", BIA, "oi");
+        c.cerebro.aguardar();
+        assertFalse(c.agentes.get(1).ferramentas.stream().anyMatch(f -> f.nome().equals("run_shell")), "amiga nao");
+    }
+
+    @Test
     void dryRunDoComandoNaoChegaAoJogoEMostraOAlcance(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.chamar = "server_command {\"command\":\"fill 0 0 0 9 9 9 stone\",\"dry_run\":true}";

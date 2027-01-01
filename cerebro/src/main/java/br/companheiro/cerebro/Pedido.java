@@ -5,11 +5,16 @@ package br.companheiro.cerebro;
  * digitou na janela do cerebro; "online" diz se o servidor confere contas originais.
  */
 public record Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao,
-        boolean voz) {
+        boolean voz, boolean pcPeloJogo) {
     public enum Papel { JOGADOR, AMIGO, DONO }
 
     public Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao) {
-        this(nome, uuid, papel, terminal, online, geracao, false);
+        this(nome, uuid, papel, terminal, online, geracao, false, false);
+    }
+
+    public Pedido(String nome, String uuid, Papel papel, boolean terminal, boolean online, long geracao,
+            boolean voz) {
+        this(nome, uuid, papel, terminal, online, geracao, voz, false);
     }
 
     /**
@@ -17,7 +22,7 @@ public record Pedido(String nome, String uuid, Papel papel, boolean terminal, bo
      * sessao que tem o PC, e uma fala pode ter sido mal entendida.
      */
     public boolean sessaoDoDono() {
-        return terminal || (papel == Papel.DONO && online && !voz);
+        return terminal || pcPeloJogo || (papel == Papel.DONO && online && !voz);
     }
 
     /** Chave usada para casar o "sim" com quem pediu. */
