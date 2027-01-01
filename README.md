@@ -40,6 +40,8 @@ Os jars não são publicados prontos: baixe este repositório e [compile](#compi
 5. No jogo, como OP, `/companheiro spawn` onde quiser o NPC.
 6. Para ser dono: `/companheiro status` mostra o seu UUID; coloque em `dono=` e reinicie o cérebro.
 
+- **Ordem sem aparecer no chat:** `/companheiro ordem <jogador> <texto>` (OP, console ou RCON) entrega o pedido em nome do jogador indicado; a resposta vai só para quem digitou (do console, só para a janela do cérebro). Só o dono pode usar o nome de outro. Essas ordens nunca chegam ao PC, e falas de scripts continuam públicas.
+
 Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs/FRASES.md).
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.

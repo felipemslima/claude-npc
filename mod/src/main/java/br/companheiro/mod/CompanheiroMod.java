@@ -34,6 +34,7 @@ import com.google.gson.JsonObject;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
@@ -228,6 +229,25 @@ public final class CompanheiroMod implements ModInitializer {
         falou(server, jogador, texto, true);
     }
 
+    /** Entrega um pedido ao cerebro sem nada aparecer no chat. */
+    private int ordenar(CommandSourceStack fonte, ServerPlayer jogador, String texto) {
+        // o proprio NPC nunca da ordem a si mesmo, nem por um comando que ele rodou
+        if (npc == null || ponte == null || acoes.executandoComando() || fonte.getEntity() instanceof NpcJogador
+                || jogador instanceof NpcJogador) {
+            fonte.sendFailure(Component.literal("order not accepted"));
+            return 0;
+        }
+        JsonObject m = mensagem("chat");
+        m.addProperty("name", jogador.getGameProfile().getName());
+        m.addProperty("uuid", jogador.getUUID().toString());
+        m.addProperty("text", texto);
+        m.addProperty("order", true);
+        m.addProperty("by", fonte.getEntity() instanceof ServerPlayer p ? p.getUUID().toString() : "");
+        ponte.enviar(m);
+        fonte.sendSuccess(() -> Component.literal("order sent"), false);
+        return 1;
+    }
+
     private void falou(MinecraftServer server, ServerPlayer jogador, String texto, boolean voz) {
         if (npc == null || ponte == null || acoes.executandoComando()) return;
         npc.olharPara(server, jogador);
@@ -385,7 +405,11 @@ public final class CompanheiroMod implements ModInitializer {
             var raiz = literal("companheiro").requires(s -> s.hasPermission(2))
                     .then(literal("spawn").executes(c -> aparecer(c.getSource())))
                     .then(literal("remove").executes(c -> sumir(c.getSource())))
-                    .then(literal("status").executes(c -> status(c.getSource())));
+                    .then(literal("status").executes(c -> status(c.getSource())))
+                    .then(literal("ordem").then(argument("jogador", EntityArgument.player())
+                            .then(argument("texto", StringArgumentType.greedyString()).executes(c -> ordenar(
+                                    c.getSource(), EntityArgument.getPlayer(c, "jogador"),
+                                    StringArgumentType.getString(c, "texto"))))));
             if (DEBUG) {
                 raiz = raiz.then(literal("sleepers").executes(c -> {
                     var conta = new net.minecraft.server.players.SleepStatus();

@@ -2,6 +2,10 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## 0.33.0
+
+- Novo `/companheiro ordem <jogador> <texto>`: manda um pedido ao NPC sem aparecer no chat (#17).
+
 ## [0.32.0]
 
 Atualize o mod do servidor e o cérebro.

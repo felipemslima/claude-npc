@@ -191,7 +191,7 @@ public final class Cerebro implements AutoCloseable {
                         + (chave.equals("task.no_path") || chave.equals("task.stuck")
                                 ? idioma.t("task.location", detalhe) : idioma.t("task.detail", detalhe)));
         System.out.println(texto);
-        if (!p.terminal()) jogo.dizer(texto, p.uuid(), null);
+        if (!p.terminal()) jogo.dizer(texto, p.uuid(), p.so());
     }
 
     /**
@@ -247,6 +247,8 @@ public final class Cerebro implements AutoCloseable {
     }
 
     private static final int TEXTO_MAXIMO = 8000;
+    /** Destinatario que nao existe: o mod descarta a resposta (ordem vinda do console). */
+    private static final String NINGUEM = "00000000-0000-0000-0000-000000000000";
 
     /** voz: veio do microfone do jogador. Nao precisa dizer o nome, nao confirma nada e nao chega ao PC. */
     private synchronized void chat(JsonObject m, boolean voz) {
@@ -263,7 +265,14 @@ public final class Cerebro implements AutoCloseable {
 
         String linha = "[" + LocalDateTime.now().format(HORA) + "] <" + nome + "> " + (voz ? "(voice) " : "")
                 + texto;
-        publica.memoria.registrar(linha);
+        // ordem do comando: "por" e quem digitou ("" = console); nada dela vai para o chat nem para a memoria publica
+        String por = m.has("order") ? m.get("by").getAsString() : null;
+        if (por != null && !por.isEmpty() && !por.equals(uuid)
+                && permissoes.papel(por, info.online()) != Papel.DONO) {
+            jogo.dizer(idioma.t("order.denied"), null, por);
+            return;
+        }
+        if (por == null) publica.memoria.registrar(linha);
         diario.talvezResumir(config.linhasDoDiario());
         if (voz && confirmacao.esperando(uuid)) {
             // uma fala mal entendida pode cancelar, nunca aprovar
@@ -271,8 +280,8 @@ public final class Cerebro implements AutoCloseable {
             else jogo.dizer(idioma.t("voice.type_yes"), uuid, null);
             return;
         }
-        if (!voz && confirmacao.responder(uuid, texto)) return;
-        if (!voz && !Gatilho.chamou(texto, info.gatilhos())) {
+        if (!voz && por == null && confirmacao.responder(uuid, texto)) return;
+        if (!voz && por == null && !Gatilho.chamou(texto, info.gatilhos())) {
             naoVisto.addLast(linha);
             if (naoVisto.size() > CONTEXTO) naoVisto.removeFirst();
             return;
@@ -280,7 +289,7 @@ public final class Cerebro implements AutoCloseable {
         Papel papel = permissoes.papel(uuid, info.online());
         System.out.println(idioma.t("log.called", nome, uuid, papel));
         String funcaoNova = pedidoDeFuncao(texto);
-        if (funcaoNova != null) {
+        if (funcaoNova != null && por == null) {
             // vai literal e direto: o agente do chat nunca escreve o que a outra sessao vai ler
             autoMod.pedir(new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz), funcaoNova);
             return;
@@ -289,8 +298,10 @@ public final class Cerebro implements AutoCloseable {
             System.out.println(idioma.t("log.rate", nome));
             return;
         }
-        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz,
-                config.pcPeloJogo() && config.permitirPc() && papel == Papel.DONO);
+        // uma ordem por comando pode ser em nome de outro: nunca chega ao PC (mesmas travas da voz)
+        Pedido pedido = new Pedido(nome, uuid, papel, false, info.online(), geracao.get(), voz || por != null,
+                por == null && config.pcPeloJogo() && config.permitirPc() && papel == Papel.DONO,
+                por == null ? null : por.isEmpty() ? NINGUEM : por);
         JsonObject quem = new JsonObject();
         quem.addProperty("text", texto);
         if (voz) quem.addProperty("viaVoice", true);
@@ -317,7 +328,7 @@ public final class Cerebro implements AutoCloseable {
         long agora = System.currentTimeMillis();
         if (agora - ultimoEntendi.getOrDefault(p.uuid(), 0L) < 20_000) return false;
         ultimoEntendi.put(p.uuid(), agora);
-        jogo.dizer(idioma.t(chave, p.nome()), p.uuid(), null);
+        jogo.dizer(idioma.t(chave, p.nome()), p.uuid(), p.so());
         return true;
     }
 
@@ -329,7 +340,7 @@ public final class Cerebro implements AutoCloseable {
                     esperaDoEntendi, TimeUnit.MILLISECONDS));
         }
         avisos.add(relogio.scheduleWithFixedDelay(() -> seAindaNisso(t,
-                        () -> jogo.dizer(idioma.t(progresso(t.ultimaFerramenta), p.nome()), p.uuid(), null)),
+                        () -> jogo.dizer(idioma.t(progresso(t.ultimaFerramenta), p.nome()), p.uuid(), p.so())),
                 primeiroProgresso, intervaloDoProgresso, TimeUnit.MILLISECONDS));
         return avisos;
     }
@@ -402,7 +413,7 @@ public final class Cerebro implements AutoCloseable {
     void avisar(Pedido pedido, String resultado) {
         System.out.println(resultado);
         if (!pedido.terminal() && !limiteTotal.permitir("todos")) {
-            jogo.dizer(resultado, pedido.uuid(), null);   // respostas sempre publicas (decisao do dono)
+            jogo.dizer(resultado, pedido.uuid(), pedido.so());   // respostas sempre publicas (decisao do dono)
             return;
         }
         enfileirar(pedido, null, List.of(), resultado);
@@ -482,9 +493,9 @@ public final class Cerebro implements AutoCloseable {
         // o que veio do PC so o dono ve, e nao entra no historico que a sessao publica le
         boolean particular = false;   // decisao do dono: tudo que o NPC fala e publico, para todo o servidor
         // o que saiu do PC do dono e dito na hora, mas nao fica guardado na memoria publica
-        publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] "
+        if (p.so() == null) publica.memoria.registrar("[" + LocalDateTime.now().format(HORA) + "] [" + nome + "] "
                 + (t.usouPc ? "(reply about the owner's PC, not kept)" : fala));
-        jogo.dizer(fala, p.uuid(), particular ? p.uuid() : null);
+        jogo.dizer(fala, p.uuid(), particular ? p.uuid() : p.so());
     }
 
     private String montar(Sessao s, Pedido pedido, JsonObject quem, List<String> contexto, String aviso,

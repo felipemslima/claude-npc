@@ -57,6 +57,7 @@
   "automod.discarded": "I discarded the change that was waiting for the restart.",
   "confirm.script_run": "Run the script %2$s, saved by %3$s, with your permissions? (say yes within %1$s s)",
   "message.truncated": "%s, your message was too long: only the beginning was read.",
+  "order.denied": "Only the owner can give orders on behalf of another player.",
   "ack.got": "Thinking...",
   "ack.queued": "%s, noted; I will get to it.",
   "progress.build": "%s, still building.",

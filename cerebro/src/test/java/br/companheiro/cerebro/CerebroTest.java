@@ -277,6 +277,29 @@ class CerebroTest {
     }
 
     @Test
+    void ordemPorComandoNaoApareceNoChatNemChegaAoPc(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "chat");
+        m.addProperty("name", "Dono");
+        m.addProperty("uuid", DONO);
+        m.addProperty("text", "segue o Gabriel");
+        m.addProperty("order", true);
+        m.addProperty("by", "");
+        c.cerebro.doJogo(m);
+        c.cerebro.aguardar();
+        String pergunta = c.agentes.get(0).perguntas.get(0);
+        assertTrue(pergunta.contains("segue o Gabriel") && pergunta.contains("\"canUsePc\":false"), pergunta);
+        assertTrue(c.jogo.ditos.stream().allMatch(d -> d.startsWith("(particular)")), c.jogo.ditos.toString());
+        // outra jogadora nao manda em nome do dono
+        m.addProperty("by", ANA);
+        c.cerebro.doJogo(m);
+        c.cerebro.aguardar();
+        assertEquals(1, c.agentes.stream().mapToInt(a -> a.perguntas.size()).sum());
+        c.cerebro.esperar();
+    }
+
+    @Test
     void semPedirAvisoOFimNaoCustaChamadaMasErroChama(@TempDir Path pasta) throws Exception {
         Cenario c = new Cenario(pasta);
         c.jogo.roteiro = 7;

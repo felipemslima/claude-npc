@@ -472,7 +472,7 @@ public final class Ferramentas implements AutoCloseable {
                     throw new SecurityException("not confirmed; the script did not run");
                 }
             } else if (!p.terminal()) {
-                jogo.dizer(idioma.t("script.by", r.nome(), autor), p.uuid(), null);
+                jogo.dizer(idioma.t("script.by", r.nome(), autor), p.uuid(), p.so());
             }
         }
         boolean rodando = false;
