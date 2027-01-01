@@ -14,6 +14,9 @@ Atualize o mod do servidor e o cérebro. Requer Cobblemon 1.8 para batalhas e ca
 ### Corrigido
 - Capturas não reduzem artificialmente a vida do selvagem. O NPC tenta enfraquecer o alvo sem derrubá-lo antes de lançar bolas.
 
+### QA
+- Com Cobblemon 1.8.4, uma captura contra Eevee nível 5 terminou com sucesso e consumiu uma Ultra Ball. Contra Eevee nível 15, a tarefa expirou em 120 segundos sem lançar bola; o problema segue no TODO.
+
 ### Investigado
 - A batalha amistosa travada não foi reproduzida na QA sem um cliente selecionando golpes; a causa continua desconhecida. Foi adicionada uma ferramenta para encerrar com segurança uma batalha presa.
 
