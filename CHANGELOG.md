@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.18.0]
+
+Mochilas do Sophisticated Backpacks (opcional: sem o mod, nada muda).
+
+### Adicionado
+- `see_inventory` e `transfer_item` (ferramentas e Lua) abrem a mochila colocada no chão (`x y z`), a que o NPC veste ou carrega (`backpack`, `backpack:CASA`) e o espaço das costas do Trinkets (`back`). Vestir e tirar é mover a mochila para a casa 38 (peito) ou para `back`.
+- Respeita o upgrade de pilha, os slots de memória, os itens proibidos e a regra de mochila dentro de mochila; continua tudo ou nada.
+
+### Limites
+- A mochila vestida ou carregada por outro jogador não é acessada de jeito nenhum.
+- O NPC ainda não coloca nem pega do chão a mochila (o mod exige agachar).
+
 ## [0.17.0]
 
 Construir a partir de um link do GrabCraft.

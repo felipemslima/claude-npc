@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 
 /**
  * Move itens entre dois recipientes: tudo ou nada, sem nunca criar nem apagar. Roda inteiro na thread do
@@ -17,7 +18,12 @@ import java.util.function.Predicate;
  */
 public final class Transferencia {
     /** Um lado: o recipiente, o nome para as mensagens e o que cada casa aceita receber. */
-    public record Lado(String nome, Container c, BiPredicate<Integer, ItemStack> aceita) {}
+    public record Lado(String nome, Container c, BiPredicate<Integer, ItemStack> aceita,
+            ToIntBiFunction<Integer, ItemStack> limite) {
+        public Lado(String nome, Container c, BiPredicate<Integer, ItemStack> aceita) {
+            this(nome, c, aceita, (casa, s) -> Math.min(s.getMaxStackSize(), c.getMaxStackSize()));
+        }
+    }
 
     private Transferencia() {}
 
@@ -47,7 +53,12 @@ public final class Transferencia {
         }
         ItemStack origem = vivo.copy();
         ItemStack destino = para.c().getItem(casaPara).copy();
+        int limite = para.limite().applyAsInt(casaPara, origem);
         int n = quantos <= 0 ? origem.getCount() : quantos;
+        // pilha maior que o normal (mochila com upgrade): "tudo" e o que couber no destino
+        if (quantos <= 0 && origem.getCount() > origem.getMaxStackSize()) {
+            n = Math.max(1, Math.min(n, limite - destino.getCount()));
+        }
         if (n > origem.getCount()) {
             throw new IllegalStateException("only " + origem.getCount() + " " + id(origem) + " in slot " + casaDe
                     + " of " + de.nome() + "; nothing was moved");
@@ -62,7 +73,7 @@ public final class Transferencia {
         if (!para.aceita().test(casaPara, origem)) {
             throw new IllegalStateException(id(origem) + " cannot be put in slot " + casaPara + " of " + para.nome());
         }
-        int cabe = Math.min(origem.getMaxStackSize(), para.c().getMaxStackSize()) - destino.getCount();
+        int cabe = limite - destino.getCount();
         if (n > cabe) {
             throw new IllegalStateException("slot " + casaPara + " of " + para.nome() + " only has room for "
                     + Math.max(0, cabe) + "; nothing was moved");

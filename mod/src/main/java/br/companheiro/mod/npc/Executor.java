@@ -479,20 +479,21 @@ public final class Executor {
                 }
             }
             case "see_inventory" -> {
-                BlockPos onde = recipienteDoScript(a, 0);
-                if (onde != null) exigir("build");
-                return noRecipiente(corpo, onde, () -> Recipientes.ver(corpo, pedinte, onde));
+                Recipientes.Alvo onde = recipienteDoScript(a, 0);
+                if (onde.pos() != null) exigir("build");
+                return noRecipiente(corpo, onde.pos(), () -> Recipientes.ver(corpo, pedinte, onde));
             }
             case "transfer_item" -> {
                 exigir("build");
-                BlockPos de = recipienteDoScript(a, 0);
+                Recipientes.Alvo de = recipienteDoScript(a, 0);
                 int casaDe = inteiro(a, 1);
-                BlockPos para = recipienteDoScript(a, 2);
+                Recipientes.Alvo para = recipienteDoScript(a, 2);
                 int casaPara = inteiro(a, 3);
                 int quantos = inteiroOu(a, 4, 0);
                 contarAcao();
                 // anda ate o que estiver fora do alcance
-                BlockPos alvo = de != null && !Recipientes.perto(corpo, de) || para == null ? de : para;
+                BlockPos alvo = de.pos() != null && !Recipientes.perto(corpo, de.pos()) || para.pos() == null
+                        ? de.pos() : para.pos();
                 return noRecipiente(corpo, alvo,
                         () -> Recipientes.transferir(corpo, pedinte, de, casaDe, para, casaPara, quantos));
             }
@@ -603,9 +604,11 @@ public final class Executor {
     }
 
     /** "me" (ou nada) = a mochila; "x y z" dentro do raio do script. */
-    private BlockPos recipienteDoScript(List<Object> a, int i) {
-        BlockPos p = Recipientes.alvo(a.size() > i && a.get(i) != null ? a.get(i).toString() : null);
-        return p == null ? null : blocoEm(List.of((double) p.getX(), (double) p.getY(), (double) p.getZ()), 0);
+    private Recipientes.Alvo recipienteDoScript(List<Object> a, int i) {
+        Recipientes.Alvo r = Recipientes.alvo(a.size() > i && a.get(i) != null ? a.get(i).toString() : null);
+        BlockPos p = r.pos();
+        if (p != null) blocoEm(List.of((double) p.getX(), (double) p.getY(), (double) p.getZ()), 0);
+        return r;
     }
 
     /** Na hora se ja alcanca; senao anda primeiro. Devolve ok e o texto (ou a lista de itens). */

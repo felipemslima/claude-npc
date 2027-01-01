@@ -46,6 +46,10 @@ Mande no chat `claude, https://www.grabcraft.com/minecraft/wood-elf-house constr
 - O esquema para o Litematica fica em `config/companheiro/blueprints/NOME.litematic`, na pasta do servidor; copie para a pasta `schematics` do seu perfil.
 - Os modelos pertencem a quem os criou. Use para o seu jogo e não os redistribua (este repositório não inclui nenhum).
 
+## Mochilas (opcional)
+
+Com o [Sophisticated Backpacks](https://github.com/Salandora/SophisticatedBackpacks) no servidor, o NPC vê e move itens na mochila dele (vestida ou guardada) e em mochilas colocadas no chão: "guarda essa pedra na sua mochila", "veste a mochila". Uma mochila no chão é tratada como um baú (vale a proteção de terreno). Mochilas de outros jogadores só se eles as colocarem no chão. Testado com a versão 3.23.4.3.106 (Fabric 1.21.1), com Trinkets e Accessories.
+
 ## Itens e panelas
 
 O NPC move pilhas exatas com `transfer_item` e olha o conteúdo com `see_inventory`, em baús, barris, fornalhas, panelas do Cobblemon e na própria mochila. A operação é feita pelo servidor, tudo ou nada, e nunca cria nem apaga item. Ele precisa alcançar os dois recipientes (6 blocos) e respeita as mesmas proteções e permissões do baú. Casas da panela: 0 resultado, 1 a 9 ingredientes, 10 a 12 temperos; da fornalha: 0 entrada, 1 combustível, 2 saída.

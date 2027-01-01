@@ -739,19 +739,20 @@ public final class Acoes {
                 ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
         if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
         try {
-            BlockPos de = alvo(corpo, args, "source");
-            BlockPos para = alvo(corpo, args, "dest");
-            BlockPos visto = alvo(corpo, args, "target");
+            Recipientes.Alvo de = alvo(corpo, args, "source");
+            Recipientes.Alvo para = alvo(corpo, args, "dest");
+            Recipientes.Alvo visto = alvo(corpo, args, "target");
             java.util.function.Supplier<Recipientes.Resultado> op;
             BlockPos irAte;
             if (acao.equals("see_inventory")) {
-                irAte = visto;
+                irAte = visto.pos();
                 op = () -> Recipientes.ver(corpo, quem, visto);
             } else {
                 int casaDe = args.get("slot").getAsInt();
                 int casaPara = args.get("dest_slot").getAsInt();
                 int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
-                irAte = de != null && !Recipientes.perto(corpo, de) || para == null ? de : para;
+                irAte = de.pos() != null && !Recipientes.perto(corpo, de.pos()) || para.pos() == null
+                        ? de.pos() : para.pos();
                 op = () -> Recipientes.transferir(corpo, quem, de, casaDe, para, casaPara, quantos);
             }
             if (Recipientes.perto(corpo, irAte)) return Resultado.ok(op.get().texto());
@@ -767,9 +768,9 @@ public final class Acoes {
         }
     }
 
-    private static BlockPos alvo(NpcJogador corpo, JsonObject args, String nome) {
-        BlockPos p = Recipientes.alvo(args.has(nome) ? args.get(nome).getAsString() : null);
-        if (p != null && p.distSqr(corpo.blockPosition()) > 64 * 64) {
+    private static Recipientes.Alvo alvo(NpcJogador corpo, JsonObject args, String nome) {
+        Recipientes.Alvo p = Recipientes.alvo(args.has(nome) ? args.get(nome).getAsString() : null);
+        if (p.pos() != null && p.pos().distSqr(corpo.blockPosition()) > 64 * 64) {
             throw new IllegalStateException("that container is more than 64 blocks away");
         }
         return p;

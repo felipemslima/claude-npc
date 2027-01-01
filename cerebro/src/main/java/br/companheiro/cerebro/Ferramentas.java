@@ -174,11 +174,16 @@ public final class Ferramentas implements AutoCloseable {
         f.add(criar("pot_take", "Take what is ready out of the Cobblemon cooking pot (nearest, or x y z). give: hand it over.",
                 "give:boolean? x:number? y:number? z:number?",
                 Capacidade.CONSTRUIR, (t, a) -> trabalhar("pot_take", t, a)));
-        f.add(criar("see_inventory", "List slot, item and count of a container: \"x y z\" of a chest, barrel, furnace "
-                + "or Cobblemon pot, or omit target for your own inventory. You walk there first if needed.",
+        f.add(criar("see_inventory", "List slot, item and count of a container: \"x y z\" of a chest, barrel, furnace, "
+                + "Cobblemon pot or placed backpack (Sophisticated Backpacks); \"backpack\" (the one you wear or carry) "
+                + "or \"backpack:SLOT\" (the one in your inventory slot); \"back\" (your Trinkets back slot); omit "
+                + "target for your own inventory. You walk there first if needed.",
                 "target:string?", Capacidade.CONSTRUIR, (t, a) -> trabalhar("see_inventory", t, a)));
         f.add(criar("transfer_item", "Move items between slots, server side, all or nothing; never creates or destroys "
-                + "items. source and dest: \"me\" or \"x y z\" (chest, barrel, furnace, Cobblemon pot). slot and dest_slot: "
+                + "items. source and dest: \"me\", \"backpack\", \"backpack:SLOT\", \"back\" or \"x y z\" (chest, barrel, "
+                + "furnace, Cobblemon pot, placed backpack). Wear a backpack by moving it to me slot 38 (chest) or to "
+                + "back slot 0, and take it off the same way. Other players' worn or carried backpacks cannot be "
+                + "opened. slot and dest_slot: "
                 + "numbers from see_inventory (pot: 0 result, 1-9 ingredients, 10-12 seasoning; furnace: 0 input, 1 fuel, "
                 + "2 output). count: omit for the whole stack. Fails, changing nothing, if the destination slot is taken "
                 + "or does not accept the item. Both containers must be within 6 blocks of you.",
