@@ -2,6 +2,13 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## 0.28.1
+
+- O aviso de espera agora é "Pensando...".
+- Script que passa do prazo (`timeout_seconds`, 180 s por padrão) volta para o agente decidir.
+- Apoio temporário: ele sobe pondo blocos para alcançar um destino alto e desmonta depois.
+- Cortar um tronco de árvore natural derruba junto os de cima; árvores grandes (até 320 troncos).
+
 ## [0.28.0]
 
 Roteiros simultâneos e conversa sem interromper tarefas.
