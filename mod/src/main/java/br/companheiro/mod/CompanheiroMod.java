@@ -76,7 +76,7 @@ public final class CompanheiroMod implements ModInitializer {
             npc.conferir(server);
             avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(npc.movimento.tick(server, () -> npc.corpo(server)))));
             avisarFim(npc.roteiro.consumir(npc.trabalho.tick(server, npc.corpo(server))));
-            avisarFim(npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so)));
+            for (var fim : npc.roteiro.tick(server, npc.corpo(server), (texto, so) -> dizer(server, texto, so))) avisarFim(fim);
             avisarFim(npc.roteiro.consumir(npc.trabalho.consumir(
                     npc.sobrevivencia.tick(npc.corpo(server), npc.movimento, npc.trabalho))));
             avisarFim(npc.construtor.tick(npc.corpo(server)));
@@ -226,7 +226,7 @@ public final class CompanheiroMod implements ModInitializer {
         // por voz nao precisa dizer o nome: "pare" sozinho ja para
         if (voz ? gatilhos.mandouPararPorVoz(texto) : gatilhos.mandouParar(texto)) {
             // obedece aqui mesmo; o cerebro so e avisado
-            avisarFim(npc.roteiro.parar(npc.corpo(server)));
+            npc.roteiro.parar(npc.corpo(server));
             avisarFim(npc.trabalho.parar(npc.corpo(server)));
             avisarFim(npc.movimento.parar(npc.corpo(server), "cancelled"));
             avisarFim(npc.construtor.parar());
@@ -279,11 +279,12 @@ public final class CompanheiroMod implements ModInitializer {
         String relatorioPlanta = npc.construtor.consumirRelatorioPlanta(fim.tarefa());
         if (relatorioPlanta != null) m.addProperty("report", relatorioPlanta);
         // o cerebro chama o agente com o resultado, menos se mandaram parar ou quem pediu saiu
-        if (fim.tipo().equals("script") && !fim.motivo().equals("cancelled") && npc.roteiro.relatorio() != null) {
-            m.addProperty("report", npc.roteiro.relatorio());
-            m.addProperty("notify", npc.roteiro.avisarNoFim());
+        if (fim.tipo().equals("script") && !fim.motivo().equals("cancelled") && npc.roteiro.relatorio(fim.tarefa()) != null) {
+            m.addProperty("report", npc.roteiro.relatorio(fim.tarefa()));
+            m.addProperty("notify", npc.roteiro.avisarNoFim(fim.tarefa()));
         }
         ponte.enviar(m);
+        if (fim.tipo().equals("script")) npc.roteiro.entregue(fim.tarefa());
     }
 
     private static final long PARADA_VALE_POR = java.util.concurrent.TimeUnit.SECONDS.toNanos(60);

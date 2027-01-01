@@ -33,7 +33,7 @@ public final class Npc {
     }
     public final Trabalho trabalho = new Trabalho(movimento);
     public final Sobrevivencia sobrevivencia = new Sobrevivencia();
-    public final Executor roteiro = new Executor(movimento, trabalho, construtor);
+    public final Roteiros roteiro = new Roteiros(movimento, trabalho, construtor);
     public boolean modoSemTrapaca() { return arquivos.modoSemTrapaca; }
     /** Lugares com nome (lugares.json). */
     public final Lugares lugares;

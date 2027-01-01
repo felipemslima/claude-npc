@@ -2,6 +2,20 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/); versões em [SemVer](https://semver.org/lang/pt-BR/). `companheiro` é um nome provisório.
 
+## [0.28.0]
+
+Roteiros simultâneos e conversa sem interromper tarefas.
+
+### Adicionado
+- Roteiros Lua simultâneos, com autorização de status e cancelamento por número de tarefa. O dono pode parar todos; a frase de parada segue global.
+- `script_list`, `script_status` e `script_stop` para acompanhar e controlar roteiros ativos. A biblioteca salva agora aparece em `script_library`.
+- Notificações de fim tratadas por roteiro, com o teto `continuacoes_script` compartilhado por todas as continuações.
+- O limite de ações do mundo é compartilhado entre roteiros ativos; tempo e distância continuam limitados por roteiro.
+- Quando uma ação substitui uma tarefa anterior, o agente recebe o cancelamento no resultado dessa mesma ferramenta.
+
+### Mudado
+- Conversas e perguntas não substituem tarefas em andamento. Roteiros que usam o corpo disputam um único espaço; tarefas de consulta podem ocorrer em paralelo.
+
 ## [0.27.0]
 
 Atualize o mod do servidor e o cérebro.

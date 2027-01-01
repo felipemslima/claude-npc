@@ -1,6 +1,7 @@
 package br.companheiro.mod.npc;
 
 import br.companheiro.mod.Regras;
+import br.companheiro.mod.cobblemon.Pokemons;
 import br.companheiro.mod.script.Roteiro;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import java.util.function.Predicate;
 
 /**
  * Atende os pedidos de um roteiro, tick a tick. O que o roteiro pode vem de "pode" (move, build,
@@ -51,6 +53,16 @@ public final class Executor {
     private final Movimento movimento;
     private final Trabalho trabalho;
     private final Construtor construtor;
+    private Pokemons pokemons;
+    public static final class Cota {
+        private final int maximo;
+        private int usadas;
+        public Cota(int maximo) { this.maximo = maximo; }
+        synchronized void usar() { if (maximo > 0 && ++usadas > maximo) throw new Estourou("aggregate script action limit reached"); }
+        synchronized void limpar() { usadas = 0; }
+    }
+    private Cota cota = new Cota(0);
+    private Predicate<String> corpoDisponivel = a -> true;
 
     private Roteiro roteiro;
     private Set<String> pode;
@@ -140,6 +152,10 @@ public final class Executor {
     public void usarLugares(Lugares lugares) {
         this.lugares = lugares;
     }
+    public void usarPokemons(Pokemons pokemons) { this.pokemons = pokemons; }
+
+    public void conferirCorpo(Predicate<String> acesso) { corpoDisponivel = acesso; }
+    public void usarCota(Cota cota) { this.cota = cota; }
 
     public boolean ativo() {
         return roteiro != null;
@@ -149,6 +165,7 @@ public final class Executor {
         return (roteiro != null ? "running" : ultimoOk ? "ended: " + ultimaMensagem : "failed: " + ultimaMensagem)
                 + (saida.isEmpty() ? "" : "\noutput:\n" + saida);
     }
+    public boolean esperando() { return roteiro != null && espera != null; }
 
     public int comecar(String codigo, String args, String autor, Set<String> pode, NpcJogador corpo) {
         if (roteiro != null) throw new IllegalStateException("a script is already running; stop it first");
@@ -214,6 +231,9 @@ public final class Executor {
                 if (p.tipo() == Roteiro.Passo.Tipo.PAUSA) return null;
                 int acoesAntes = acoes;
                 try {
+                    if ((acaoCorporal(p.nome()) || p.nome().equals("say")) && !corpoDisponivel.test(p.nome()))
+                        throw new IllegalStateException(p.nome().equals("say")
+                                ? "NPC speech channel is busy" : "NPC body is busy with another script task");
                     resposta = atender(server, corpo, p.nome(), p.args(), dizer);
                     // uma acao no mundo que deu certo na hora (as demoradas renovam quando terminam)
                     if (acoes > acoesAntes && espera == null
@@ -240,6 +260,16 @@ public final class Executor {
             return falhar("internal error: " + e.getClass().getSimpleName(), corpo);
         }
         return null;
+    }
+
+    private static boolean acaoCorporal(String nome) {
+        return switch (nome) {
+            case "look", "move", "place", "till", "mine", "gather", "deliver", "pillar", "craft", "use_block",
+                    "chest", "pot_cook", "pot_take", "pot_load", "transfer_item", "go_to_place", "entity_interact",
+                    "entity_attack", "mount", "dismount", "equip", "use_item", "drop", "organize", "undo_build",
+                    "place_save", "place_delete", "see_inventory" -> true;
+            default -> false;
+        };
     }
 
     private Movimento.Fim estourar(String motivo, NpcJogador corpo) {
@@ -329,6 +359,7 @@ public final class Executor {
     }
 
     private void contarAcao() {
+        cota.usar();
         if (++acoes > acoesMaximas && acoesMaximas > 0) {
             throw new Estourou("action limit reached: this script did " + acoesMaximas
                     + " world actions; run another one for what is left");
@@ -877,6 +908,10 @@ public final class Executor {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", e.getId());
             m.put("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
+            if (pokemons != null) {
+                String especie = pokemons.especie(e);
+                if (!especie.isBlank()) m.put("species", especie);
+            }
             if (jogador) m.put("name", ((Player) e).getGameProfile().getName());
             BlockPos b = e.blockPosition();
             m.put("x", b.getX());

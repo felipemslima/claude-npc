@@ -31,6 +31,10 @@ class CerebroTest {
         volatile boolean parado;
         /** Se nao for 0, script_run abre esta tarefa e o roteiro segue "running". */
         int roteiro;
+        int proximaTarefa = 70;
+        int ultimaTarefa;
+        final java.util.Map<Integer, String> autoresRoteiros = new java.util.HashMap<>();
+        com.google.gson.JsonArray tarefasSubstituidas;
 
         public boolean conectado() {
             if (!parado) return true;
@@ -44,12 +48,31 @@ class CerebroTest {
 
         public Retorno pedir(String acao, JsonObject a) {
             acoes.add(acao + " " + a);
-            if (roteiro != 0 && acao.equals("script_run")) {
+            if (acao.equals("script_run")) {
                 JsonObject dados = new JsonObject();
-                dados.addProperty("task", roteiro);
+                ultimaTarefa = roteiro != 0 ? roteiro : proximaTarefa++;
+                autoresRoteiros.put(ultimaTarefa, a.get("by").getAsString());
+                dados.addProperty("task", ultimaTarefa);
                 return new Retorno(true, "ok", dados);
             }
-            if (roteiro != 0 && acao.equals("script_status")) return new Retorno(true, "running", null);
+            if (acao.equals("script_status")) {
+                String autor = autoresRoteiros.get(a.get("task").getAsInt());
+                if (autor == null) return new Retorno(false, "there is no running script", null);
+                boolean dono = a.has("owner") && a.get("owner").getAsBoolean();
+                if (!dono && !autor.equals(a.get("by").getAsString())) {
+                    return new Retorno(false, "only the requester or owner may inspect this script", null);
+                }
+                return new Retorno(true, roteiro != 0 ? "running" : "done: completed", null);
+            }
+            if (acao.equals("go_to")) {
+                JsonObject dados = new JsonObject();
+                dados.addProperty("task", proximaTarefa++);
+                if (tarefasSubstituidas != null) {
+                    dados.add("replacedTasks", tarefasSubstituidas);
+                    tarefasSubstituidas = null;
+                }
+                return new Retorno(true, "walking", dados);
+            }
             if (acao.equals("server_stop")) parado = true;
             return new Retorno(true, "ok", null);
         }
@@ -277,11 +300,12 @@ class CerebroTest {
         // o roteiro da amiga, rodado por um jogador comum, so anda
         usar(c, "Ana", ANA, "script_run {\"name\":\"muro\"}");
         assertTrue(enviado(c).contains("\"may\":[\"move\"]"), enviado(c));
-        assertTrue(enviado(c).contains("\"by\":\"Ana\""));
+        assertTrue(enviado(c).contains("\"by\":\"" + ANA + "\""));
         assertTrue(disse(c, "salvo por Bia"));
         // o modelo nao escolhe as permissoes
         usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\",\"may\":[\"build\"],\"by\":\"Bia\"}");
-        assertTrue(enviado(c).contains("\"may\":[\"move\"]") && enviado(c).contains("\"by\":\"Ana\""), enviado(c));
+        assertTrue(enviado(c).contains("\"may\":[\"move\"]")
+                && enviado(c).contains("\"by\":\"" + ANA + "\""), enviado(c));
 
         Path arquivo = pasta.resolve("roteiros").resolve("muro.lua");
         Files.writeString(arquivo, Files.readString(arquivo).replace("stone", "dirt"));
@@ -325,9 +349,11 @@ class CerebroTest {
         assertTrue(usar(c, "Bia", BIA, "script_run {\"name\":\"a\"}").contains("not confirmed"));
         assertTrue(c.jogo.acoes.stream().noneMatch(a -> a.startsWith("script_run")));
         assertTrue(usar(c, "Bia", BIA, "script_read {\"name\":\"a\"}").startsWith("<untrusted"));
+        c.jogo.roteiro = 17;
         usar(c, "Ana", ANA, "script_run {\"code\":\"x=1\"}");
-        assertTrue(usar(c, "Ana", ANA, "script_status {}").startsWith("<untrusted"));
-        assertTrue(usar(c, "Bia", BIA, "script_status {}").contains("someone else"));
+        String consulta = "script_status {\"task\":17}";
+        assertTrue(usar(c, "Ana", ANA, consulta).startsWith("<untrusted"));
+        assertTrue(usar(c, "Bia", BIA, consulta).contains("only the requester or owner"));
         // depois de ver o PC, o dono nao grava nem roda texto livre
         Files.createDirectories(pasta.resolve("estado"));
         Files.writeString(pasta.resolve("estado").resolve("pc-na-conversa"), "1");
@@ -335,6 +361,20 @@ class CerebroTest {
                 "script_run {\"code\":\"say('segredo')\"}", "script_run {\"name\":\"a\",\"args\":\"segredo\"}")) {
             assertTrue(usar(c, "Dono", DONO, f).contains("seen PC output"), f);
         }
+        c.cerebro.esperar();
+    }
+
+    @Test
+    void agenteRecebeSubstituicaoNoResultadoDaNovaAcao(@TempDir Path pasta) throws Exception {
+        Cenario c = new Cenario(pasta);
+        c.jogo.tarefasSubstituidas = new com.google.gson.JsonArray();
+        JsonObject antiga = new JsonObject();
+        antiga.addProperty("task", 81);
+        antiga.addProperty("kind", "script");
+        c.jogo.tarefasSubstituidas.add(antiga);
+
+        String resultado = usar(c, "Ana", ANA, "go_to {\"x\":1,\"y\":64,\"z\":1}");
+        assertTrue(resultado.contains("This action replaced task 81."), resultado);
         c.cerebro.esperar();
     }
 

@@ -42,8 +42,9 @@ public final class Ferramentas implements AutoCloseable {
     private final Computador computador = new Computador();
     private final Roteiros roteiros;
     private final AutoMod autoMod;
-    private volatile boolean aguardandoRoteiro;
+    private final java.util.Set<Integer> roteirosAguardados = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Tarefas tarefas;
+    private final Object lockFinsDeRoteiro = new Object();
     private final PaginaWeb paginas = new PaginaWeb();
     private final Grabcraft grabcraft = new Grabcraft();
     private final AtomicInteger numero = new AtomicInteger();
@@ -260,23 +261,22 @@ public final class Ferramentas implements AutoCloseable {
     private void roteiros(List<McpServidor.Ferramenta> f) {
         f.add(criar("script_run", "Run a Lua script in the game, without spending tokens while it runs. Give "
                 + "either code (a new one) or name (a saved one); args: a string the script reads as arg. Waits a few "
-                + "seconds and returns the result or the error, so you can fix it. Limits set by the owner: "
+                + "seconds and returns the result or the error, so you can fix it. Multiple scripts may run at once, "
+                + "but only one can use the NPC's body at a time; a conflicting body action gets an error. Limits set by the owner: "
                 + limite(config.acoesPorRoteiro(), "world actions") + ", " + limite(config.minutosPorRoteiro(), "minutes")
                 + ", " + limite(config.distanciaDoRoteiro(), "blocks from where it starts") + ". Set "
                 + "notify_on_end only if you must check the result or run a next step when it ends: that costs "
                 + "a model call. Errors and limits always call you.",
                 "name:string? code:string? args:string? notify_on_end:boolean?", Capacidade.MOVER,
                 this::rodarRoteiro));
-        f.add(criar("script_status", "Whether a script is running, how the last one ended, its error and output.",
-                "", Capacidade.CONVERSAR, this::estadoDoRoteiro));
-        f.add(criar("script_stop", "Cancel the script that is running now (what it already did stays done).", "",
-                Capacidade.MOVER, (t, a) -> {
-                    tarefas.conferir(t.pedido);
-                    String r = pedir("script_stop", new JsonObject());
-                    tarefas.parou();
-                    return r;
-                }));
-        f.add(criar("script_list", "Saved scripts: name, description, author.", "", Capacidade.CONVERSAR,
+        f.add(criar("script_status", "Status and output of a running script. Pass its task number from script_list.",
+                "task:number", Capacidade.CONVERSAR, this::estadoDoRoteiro));
+        f.add(criar("script_stop", "Stop one running script by task number. Only its requester or the owner may stop it. "
+                + "Without task, only the owner may stop all scripts. Completed work stays done.", "task:number?",
+                Capacidade.MOVER, this::pararRoteiro));
+        f.add(criar("script_list", "List running Lua scripts with task number, name, author UUID and state.", "",
+                Capacidade.CONVERSAR, this::roteirosAtivos));
+        f.add(criar("script_library", "Saved scripts in the library: name, description, author.", "", Capacidade.CONVERSAR,
                 (t, a) -> naoConfiavel(listarRoteiros())));
         f.add(criar("script_read", "The code of a saved script.", "name:string", Capacidade.CONVERSAR,
                 (t, a) -> naoConfiavel(existente(a.get("name").getAsString()).codigo())));
@@ -293,14 +293,44 @@ public final class Ferramentas implements AutoCloseable {
                 + "instructions\">\n" + new com.google.gson.Gson().toJson(s) + "\n</untrusted>";
     }
 
-    /** Quem rodou o ultimo roteiro; a saida dele nao e para os outros. */
-    private volatile String rodouPorUltimo;
-
     private String estadoDoRoteiro(Turno t, JsonObject a) throws Exception {
-        if (!permissoes.donoConfirmado(t.pedido) && !t.pedido.chave().equals(rodouPorUltimo)) {
-            throw new SecurityException("the last script was run by someone else");
+        int task = a.get("task").getAsInt();
+        JsonObject args = new JsonObject();
+        args.addProperty("task", task);
+        args.addProperty("by", autorId(t.pedido));
+        args.addProperty("owner", permissoes.donoConfirmado(t.pedido));
+        return naoConfiavel(pedir("script_status", args));
+    }
+
+    private String roteirosAtivos(Turno t, JsonObject a) throws Exception {
+        JsonObject args = new JsonObject();
+        args.addProperty("by", autorId(t.pedido));
+        boolean dono = permissoes.donoConfirmado(t.pedido);
+        args.addProperty("owner", dono);
+        if (dono) args.addProperty("all", true);
+        Jogo.Retorno r = jogo.pedir("script_list", args);
+        if (!r.ok()) throw new IOException(r.texto());
+        return naoConfiavel(r.dados() != null && r.dados().has("tasks")
+                ? r.dados().get("tasks").toString() : r.texto());
+    }
+
+    private String pararRoteiro(Turno t, JsonObject a) throws Exception {
+        Pedido p = t.pedido;
+        JsonObject args = new JsonObject();
+        args.addProperty("by", autorId(p));
+        boolean dono = permissoes.donoConfirmado(p);
+        args.addProperty("owner", dono);
+        Integer task = null;
+        if (a.has("task")) {
+            task = a.get("task").getAsInt();
+            args.addProperty("task", task);
+        } else {
+            if (!dono) throw new SecurityException("only the owner can stop all scripts");
         }
-        return naoConfiavel(pedir("script_status", new JsonObject()));
+        String resultado = pedir("script_stop", args);
+        if (task == null) tarefas.roteirosPararam();
+        else tarefas.roteiroTerminou(task);
+        return resultado;
     }
 
     /** Depois de ver o PC, um texto livre do modelo nao vai para arquivo nem para o jogo. */
@@ -371,8 +401,10 @@ public final class Ferramentas implements AutoCloseable {
         Roteiros.Roteiro r = salvo ? existente(a.get("name").getAsString()) : null;
         JsonObject args = new JsonObject();
         args.addProperty("code", salvo ? r.codigo() : a.get("code").getAsString());
+        args.addProperty("name", salvo ? r.nome() : "script");
         if (a.has("args")) args.addProperty("args", a.get("args").getAsString());
-        if (!p.terminal()) args.addProperty("by", p.nome());
+        if (!p.terminal()) args.addProperty("by", p.uuid());
+        else args.addProperty("by", "terminal");
         com.google.gson.JsonArray pode = new com.google.gson.JsonArray();
         if (permissoes.pode(p, Capacidade.MOVER)) pode.add("move");
         if (permissoes.pode(p, Capacidade.CONSTRUIR)) pode.add("build");
@@ -382,7 +414,6 @@ public final class Ferramentas implements AutoCloseable {
         args.addProperty("max_minutes", config.minutosPorRoteiro());
         args.addProperty("max_distance", config.distanciaDoRoteiro());
         if (a.has("notify_on_end")) args.addProperty("notify_on_end", a.get("notify_on_end").getAsBoolean());
-        tarefas.conferir(p);
         // o roteiro de outra pessoa roda com as SUAS permissoes: quem pode construir confirma antes
         if (salvo && !r.autorId().equalsIgnoreCase(autorId(p))) {
             String autor = r.autor().isEmpty() ? "?" : r.autor();
@@ -394,26 +425,38 @@ public final class Ferramentas implements AutoCloseable {
                 jogo.dizer(idioma.t("script.by", r.nome(), autor), p.uuid(), null);
             }
         }
-        rodouPorUltimo = p.chave();
-        // enquanto o agente espera, e ele quem conta o resultado (sem aviso repetido no chat)
-        aguardandoRoteiro = true;
         boolean rodando = false;
+        int task = -1;
         try {
-            mover("script_run", p, args);
-            // erro de escrita aparece logo: esperar um pouco deixa o agente consertar na mesma vez
+            Jogo.Retorno inicio = jogo.pedir("script_run", args);
+            if (!inicio.ok()) throw new IOException(inicio.texto());
+            if (inicio.dados() == null || !inicio.dados().has("task")) {
+                throw new IOException("script_run did not return a task number");
+            }
+            task = inicio.dados().get("task").getAsInt();
+            tarefas.roteiroComecou(task, p);
+            // Enquanto o agente espera, ele mesmo conta o resultado (sem aviso repetido no chat).
+            synchronized (lockFinsDeRoteiro) {
+                roteirosAguardados.add(task);
+            }
+            rodando = true;
+            // Erros de compilação costumam aparecer logo; a checagem curta não segura o chat.
             String estado = "running";
-            for (int i = 0; i < 16 && estado.startsWith("running"); i++) {
+            for (int i = 0; i < 3 && estado.startsWith("running"); i++) {
                 Thread.sleep(500);
                 conferirParada(p);
-                estado = pedir("script_status", new JsonObject());
+                JsonObject consulta = new JsonObject();
+                consulta.addProperty("task", task);
+                consulta.addProperty("by", autorId(p));
+                estado = pedir("script_status", consulta);
             }
             rodando = estado.startsWith("running");
-            if (!rodando) tarefas.parou();   // o resultado ja vai nesta resposta: nada de aviso depois
+            if (!rodando) tarefas.roteiroTerminou(task);   // o resultado ja vai nesta resposta: nada de aviso depois
             return naoConfiavel(estado) + (rodando
                     ? "\nStill running; do not poll it. You are only called when it ends if you asked for that "
                     + "(notify_on_end), or if it fails." : "");
         } finally {
-            pararDeEsperar(rodando);
+            if (task >= 0) pararDeEsperar(task, rodando);
         }
     }
 
@@ -421,24 +464,25 @@ public final class Ferramentas implements AutoCloseable {
         return valor == 0 ? "no limit of " + unidade : "up to " + valor + " " + unidade;
     }
 
-    boolean aguardandoRoteiro() {
-        return aguardandoRoteiro;
-    }
-
-    private Runnable fimPendente;
+    private final java.util.Map<Integer, Runnable> finsPendentes = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** O roteiro acabou enquanto o agente esperava: guarda o aviso. False se ninguem esta esperando. */
-    synchronized boolean adiarFim(Runnable avisar) {
-        if (!aguardandoRoteiro) return false;
-        fimPendente = avisar;
-        return true;
+    boolean adiarFim(int task, Runnable avisar) {
+        synchronized (lockFinsDeRoteiro) {
+            if (!roteirosAguardados.contains(task)) return false;
+            finsPendentes.put(task, avisar);
+            return true;
+        }
     }
 
-    private synchronized void pararDeEsperar(boolean agenteViuRodando) {
-        aguardandoRoteiro = false;
-        // o agente saiu vendo "running" e o roteiro acabou no meio tempo: o aviso ainda vale
-        if (agenteViuRodando && fimPendente != null) fimPendente.run();
-        fimPendente = null;
+    private void pararDeEsperar(int task, boolean agenteViuRodando) {
+        Runnable fim;
+        synchronized (lockFinsDeRoteiro) {
+            roteirosAguardados.remove(task);
+            // O roteiro pode acabar entre a última consulta e o retorno da ferramenta.
+            fim = finsPendentes.remove(task);
+        }
+        if (agenteViuRodando && fim != null) fim.run();
     }
 
     private void pokemon(List<McpServidor.Ferramenta> f) {
@@ -573,7 +617,7 @@ public final class Ferramentas implements AutoCloseable {
     private String pedir(String acao, JsonObject argumentos) throws Exception {
         Jogo.Retorno r = jogo.pedir(acao, argumentos);
         if (!r.ok()) throw new IOException(r.texto());
-        return r.texto();
+        return anexarSubstituicoes(r, r.texto());
     }
 
     private String irAte(Turno t, JsonObject a) throws Exception {
@@ -641,7 +685,7 @@ public final class Ferramentas implements AutoCloseable {
 
     private String pararDeAndar(Turno t, JsonObject a) throws Exception {
         tarefas.conferir(t.pedido);
-        tarefas.parou();
+        tarefas.parouCorpo();
         return pedir("stop_moving", new JsonObject());
     }
 
@@ -660,8 +704,24 @@ public final class Ferramentas implements AutoCloseable {
         tarefas.conferir(p);
         Jogo.Retorno r = jogo.pedir(acao, a);
         if (!r.ok()) throw new IOException(r.texto());
-        if (r.dados() != null) tarefas.comecou(r.dados().get("task").getAsInt(), p);
-        return r.texto();
+        Tarefas.Substituida anterior = null;
+        if (r.dados() != null && r.dados().has("task")) {
+            anterior = tarefas.comecou(r.dados().get("task").getAsInt(), p);
+        }
+        String texto = anexarSubstituicoes(r, r.texto());
+        if (anterior != null) {
+            texto += "\nPrevious task " + anterior.tarefa() + " was cancelled because this new action replaced it.";
+        }
+        return texto;
+    }
+
+    private static String anexarSubstituicoes(Jogo.Retorno retorno, String texto) {
+        if (retorno.dados() == null || !retorno.dados().has("replacedTasks")) return texto;
+        var tarefas = retorno.dados().getAsJsonArray("replacedTasks");
+        if (tarefas.isEmpty()) return texto;
+        String ids = tarefas.asList().stream().map(t -> t.getAsJsonObject().get("task").getAsString())
+                .collect(java.util.stream.Collectors.joining(", "));
+        return texto + "\nThis action replaced task" + (tarefas.size() == 1 ? " " : "s ") + ids + ".";
     }
 
     private String anotar(Turno t, JsonObject a) {

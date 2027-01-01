@@ -64,6 +64,9 @@ public interface Pokemons {
 
     boolean ehPokemon(Entity e);
 
+    /** Nome ingles da especie de um Pokemon carregado; vazio para outros seres ou integracao ausente. */
+    default String especie(Entity e) { return ""; }
+
     /** O Pokemon pertence a esse jogador. */
     boolean ehDe(Entity e, UUID dono);
 
