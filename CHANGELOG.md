@@ -14,6 +14,13 @@ Pacotes 2 e 3: criaturas e itens na mão; esperar, memória de obras e ensaio de
 - `equip`, `use_item`, `drop` e `organize`: pegar na mão ou vestir, usar o item da mão, jogar no chão e guardar a mochila (menos hotbar, armadura e mão secundária) num baú. Nunca mexem em itens emprestados.
 - No Lua, `entities()` devolve o `id` de cada criatura; uma falha de `use_block`, `entity_*` e `mount` volta com o motivo em palavras do jogo.
 
+### Organização do repositório
+- Pacotes por responsabilidade: no cérebro, ia, jogo, erramentas, seguranca e utomod; no mod, 
+pc, 	rabalho, obras, lugares e script. mod/bridge não mudou de lugar.
+- 	estes/ virou 	ools/bot-de-teste/ e cerebro/scripts/ virou cerebro/packaging/.
+- Documentação nova: CONTRIBUTING.md, docs/ARQUITETURA.md e docs/FERRAMENTAS.md (referência das ferramentas e das funções Lua, tirada do README).
+- Sem mudança de comportamento; testes iguais aos de antes.
+
 ## [0.13.0]
 
 Funções pedidas pelo dono do servidor, juntadas à 0.12.1. Compilado com os testes; ainda não testado em jogo.

@@ -1,5 +1,7 @@
 package br.companheiro.mod.npc;
 
+import br.companheiro.mod.trabalho.Trabalho;
+
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;

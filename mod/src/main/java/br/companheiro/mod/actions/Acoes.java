@@ -2,11 +2,11 @@ package br.companheiro.mod.actions;
 
 import br.companheiro.mod.npc.Npc;
 import br.companheiro.mod.Regras;
-import br.companheiro.mod.npc.Construtor;
+import br.companheiro.mod.obras.Construtor;
 import br.companheiro.mod.npc.NpcJogador;
-import br.companheiro.mod.npc.Planta;
+import br.companheiro.mod.obras.Planta;
 import br.companheiro.mod.npc.Travessia;
-import br.companheiro.mod.npc.Trabalho;
+import br.companheiro.mod.trabalho.Trabalho;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -258,7 +258,7 @@ public final class Acoes {
         if (corpo == null) return Resultado.erro("NPC is not in the world");
         if (!args.has("item")) return Resultado.erro("item is required");
         try {
-            return Resultado.ok(br.companheiro.mod.npc.Fabricar.fabricar(corpo, args.get("item").getAsString(),
+            return Resultado.ok(br.companheiro.mod.trabalho.Fabricar.fabricar(corpo, args.get("item").getAsString(),
                     args.has("count") ? args.get("count").getAsInt() : 1));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
@@ -295,7 +295,7 @@ public final class Acoes {
             }
             String dimensao = corpo.level().dimension().location().toString();
             npc.lugares.salvar(args.get("name").getAsString(), onde.getX(), onde.getY(), onde.getZ(), dimensao);
-            return Resultado.ok("saved place '" + br.companheiro.mod.npc.Lugares.normalizar(args.get("name").getAsString())
+            return Resultado.ok("saved place '" + br.companheiro.mod.lugares.Lugares.normalizar(args.get("name").getAsString())
                     + "' at " + onde.getX() + " " + onde.getY() + " " + onde.getZ() + " (" + dimensao + ")");
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
@@ -339,7 +339,7 @@ public final class Acoes {
         if (args.has("place")) {
             NpcJogador corpo = npc.corpo(server);
             try {
-                br.companheiro.mod.npc.Lugares.Lugar l = npc.lugares.obter(args.get("place").getAsString());
+                br.companheiro.mod.lugares.Lugares.Lugar l = npc.lugares.obter(args.get("place").getAsString());
                 if (l == null) return Resultado.erro("there is no place with that name; place_list shows them");
                 if (!l.dimensao().equals(corpo.level().dimension().location().toString())) {
                     return Resultado.erro("that place is in another dimension (" + l.dimensao() + ")");
@@ -496,13 +496,13 @@ public final class Acoes {
     /** As obras guardadas (args "by": so as dessa pessoa), a mais recente primeiro (indice 1). */
     private Resultado historicoDeObras(JsonObject args) {
         String autor = args.has("by") ? args.get("by").getAsString() : null;
-        List<br.companheiro.mod.npc.HistoricoDeObras.Obra> obras = npc.obras.listar().stream()
+        List<br.companheiro.mod.obras.HistoricoDeObras.Obra> obras = npc.obras.listar().stream()
                 .filter(o -> autor == null || autor.equalsIgnoreCase(o.autor())).toList();
         JsonObject dados = new JsonObject();
         JsonArray lista = new JsonArray();
         List<String> linhas = new ArrayList<>();
         for (int i = 0; i < obras.size(); i++) {
-            br.companheiro.mod.npc.HistoricoDeObras.Obra o = obras.get(i);
+            br.companheiro.mod.obras.HistoricoDeObras.Obra o = obras.get(i);
             int[] c = o.centro();
             JsonObject j = new JsonObject();
             j.addProperty("index", i + 1);
@@ -514,7 +514,7 @@ public final class Acoes {
             j.addProperty("z", c[2]);
             j.addProperty("dimension", o.dimensao());
             lista.add(j);
-            linhas.add(br.companheiro.mod.npc.HistoricoDeObras.descricao(i + 1, o));
+            linhas.add(br.companheiro.mod.obras.HistoricoDeObras.descricao(i + 1, o));
         }
         dados.add("builds", lista);
         return new Resultado(true, linhas.isEmpty() ? "no builds in the history" : String.join("\n", linhas), dados);
@@ -631,13 +631,13 @@ public final class Acoes {
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(ponto(corpo, args)));
             } else {
                 boolean golpe = acao.equals("entity_attack");
-                net.minecraft.world.entity.Entity alvo = br.companheiro.mod.npc.Entidades.escolher(corpo, quem,
+                net.minecraft.world.entity.Entity alvo = br.companheiro.mod.trabalho.Entidades.escolher(corpo, quem,
                         args.has("id") ? args.get("id").getAsInt() : null,
                         args.has("type") ? args.get("type").getAsString() : null,
                         args.has("radius") ? args.get("radius").getAsDouble() : 0,
-                        golpe ? br.companheiro.mod.npc.Entidades.Modo.ATACAR
-                                : acao.equals("mount") ? br.companheiro.mod.npc.Entidades.Modo.MONTAR
-                                : br.companheiro.mod.npc.Entidades.Modo.INTERAGIR);
+                        golpe ? br.companheiro.mod.trabalho.Entidades.Modo.ATACAR
+                                : acao.equals("mount") ? br.companheiro.mod.trabalho.Entidades.Modo.MONTAR
+                                : br.companheiro.mod.trabalho.Entidades.Modo.INTERAGIR);
                 tarefa = golpe ? npc.trabalho.atacarEntidade(corpo, alvo, args.has("count") ? args.get("count").getAsInt() : 1)
                         : acao.equals("mount") ? npc.trabalho.montar(corpo, quem, alvo)
                         : npc.trabalho.interagirEntidade(corpo, quem, alvo);
@@ -665,15 +665,15 @@ public final class Acoes {
                 }
                 case "equip" -> {
                     if (!args.has("item")) throw new IllegalArgumentException("item is required");
-                    yield br.companheiro.mod.npc.Itens.equipar(corpo, args.get("item").getAsString(),
+                    yield br.companheiro.mod.trabalho.Itens.equipar(corpo, args.get("item").getAsString(),
                             args.has("slot") ? args.get("slot").getAsString() : null);
                 }
                 case "drop" -> {
                     if (!args.has("item")) throw new IllegalArgumentException("item is required");
-                    yield br.companheiro.mod.npc.Itens.largar(corpo, args.get("item").getAsString(),
+                    yield br.companheiro.mod.trabalho.Itens.largar(corpo, args.get("item").getAsString(),
                             args.has("count") ? args.get("count").getAsInt() : 1);
                 }
-                default -> br.companheiro.mod.npc.Itens.usar(corpo, quem,
+                default -> br.companheiro.mod.trabalho.Itens.usar(corpo, quem,
                         args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(ponto(corpo, args)) : null,
                         args.has("count") ? args.get("count").getAsInt() : 1);
             });

@@ -17,15 +17,15 @@ import net.minecraft.world.entity.Entity;
  * protecao do spawn e o UseBlockCallback, onde mods de terreno recusam. Vale para o NPC e para quem
  * pediu; se um dos dois nao pode, nao e feito.
  */
-final class Terreno {
+public final class Terreno {
     private Terreno() {}
 
-    static boolean podeUsar(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, BlockPos pos) {
+    public static boolean podeUsar(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, BlockPos pos) {
         return pode(mundo, npc, pos) && (quem == null || quem == npc || pode(mundo, quem, pos));
     }
 
     /** Clique direito (ou golpe) numa criatura: os mesmos eventos do Fabric que os mods de protecao ouvem. */
-    static boolean podeEntidade(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, Entity alvo, boolean golpe) {
+    public static boolean podeEntidade(ServerLevel mundo, ServerPlayer quem, NpcJogador npc, Entity alvo, boolean golpe) {
         return podeNela(mundo, npc, alvo, golpe) && (quem == null || quem == npc || podeNela(mundo, quem, alvo, golpe));
     }
 

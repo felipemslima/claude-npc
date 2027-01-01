@@ -1,6 +1,11 @@
 package br.companheiro.mod.npc;
 
 import br.companheiro.mod.config.Arquivos;
+import br.companheiro.mod.lugares.Lugares;
+import br.companheiro.mod.obras.Construtor;
+import br.companheiro.mod.obras.HistoricoDeObras;
+import br.companheiro.mod.script.Executor;
+import br.companheiro.mod.trabalho.Trabalho;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.Registries;

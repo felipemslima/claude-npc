@@ -1,5 +1,8 @@
 package br.companheiro.cerebro;
 
+import br.companheiro.cerebro.ia.McpServidor;
+import br.companheiro.cerebro.ia.Pensador;
+
 import com.google.gson.JsonParser;
 
 import java.util.List;

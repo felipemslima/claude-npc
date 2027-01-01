@@ -1,5 +1,10 @@
 package br.companheiro.cerebro;
 
+import br.companheiro.cerebro.ferramentas.Ferramentas;
+import br.companheiro.cerebro.ia.McpServidor;
+import br.companheiro.cerebro.ia.Pensador;
+import br.companheiro.cerebro.jogo.Jogo;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Disabled;
