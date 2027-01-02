@@ -28,9 +28,13 @@ public final class Npc {
     private NpcJogador corpo;
     public final Movimento movimento = new Movimento();
     public final Construtor construtor = new Construtor();
+    public java.nio.file.Path blueprints() {
+        return arquivos.pasta().resolve("blueprints");
+    }
     public final Trabalho trabalho = new Trabalho(movimento);
     public final Sobrevivencia sobrevivencia = new Sobrevivencia();
-    public final Executor roteiro = new Executor(movimento, trabalho, construtor);
+    public final Roteiros roteiro = new Roteiros(movimento, trabalho, construtor);
+    public boolean modoSemTrapaca() { return arquivos.modoSemTrapaca; }
     /** Lugares com nome (lugares.json). */
     public final Lugares lugares;
     /** As ultimas obras (obras.json), para desfazer. */
@@ -39,8 +43,12 @@ public final class Npc {
 
     public Npc(Arquivos arquivos) {
         this.nome = arquivos.nome;
+        trabalho.protegerConstrucoes = arquivos.protegerConstrucoes;
+        movimento.teletransporte = arquivos.teleporteSeguir;
         this.arquivos = arquivos;
         this.lugares = new Lugares(arquivos.pasta().resolve("lugares.json"));
+        this.areas = new Areas(arquivos.pasta().resolve("areas.json"));
+        Terreno.areas = areas;
         roteiro.usarLugares(lugares);
         this.obras = new HistoricoDeObras(arquivos.pasta().resolve("obras.json"));
         construtor.usarHistorico(obras);
@@ -52,6 +60,8 @@ public final class Npc {
         if (corpo != null && server.getPlayerList().getPlayer(corpo.getUUID()) != corpo) corpo = null;
         return corpo;
     }
+
+    public Areas areas;
 
     public boolean aparecer(MinecraftServer server, Vec3 pos, float yaw, float pitch, ResourceKey<Level> dimensao) {
         if (corpo(server) == null && server.getPlayerList().getPlayerByName(nome) != null) {

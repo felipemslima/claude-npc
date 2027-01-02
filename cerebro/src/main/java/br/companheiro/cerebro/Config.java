@@ -18,11 +18,14 @@ import java.util.UUID;
  */
 public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path arquivoDaChave, String claude,
         String modelo, String esforco, String dono, Set<String> amigos, boolean adminSemContaOriginal,
-        boolean permitirPc, boolean capturarRarosDono, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
+        boolean permitirPc, boolean capturarRarosDono, boolean confirmarDono, boolean pcPeloJogo, boolean bloquearAposPc, Path iniciarServidor, boolean reinicioAutomatico, Path pastaBackups,
         int maximoPorJanela, int janelaMinutos, int intervaloSegundos, int tempoMaximoSegundos,
         int tempoConfirmacaoSegundos, int maximoTotal, Permissoes.Quem quemReinicia,
         int intervaloReiniciosMinutos, int avisoReinicioSegundos, Permissoes.Quem quemCriaRoteiros,
-        Path pastaRoteiros, boolean autoMod, Path fonteDoMod, int tempoAutoModSegundos, int esperaDoJarNovoSegundos) {
+        Path pastaRoteiros, boolean autoMod, Path fonteDoMod, int tempoAutoModSegundos, int esperaDoJarNovoSegundos,
+        int acoesPorRoteiro, int minutosPorRoteiro, int distanciaDoRoteiro, int continuacoesPorPedido, boolean avisos,
+        int linhasDoDiario, String modeloDoDiario,
+        Set<String> eventos, int eventosIntervaloSegundos, boolean areasAmigos) {
 
     /** CHAVE_API e o caminho para qualquer usuario; CLAUDE_CODE usa o login pessoal ja feito no PC. */
     public enum Autenticacao { CHAVE_API, CLAUDE_CODE }
@@ -58,6 +61,8 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 texto(p, "modelo", "sonnet"), texto(p, "esforco", "low"),
                 dono.isEmpty() ? "" : uuid(dono, "dono"), Set.copyOf(amigos),
                 sim(p, "admin_sem_conta_original"), sim(p, "permitir_pc"), sim(p, "capturar_raros_dono"),
+                !texto(p, "confirmar_dono", "true").equalsIgnoreCase("false"), sim(p, "pc_pelo_jogo"),
+                !texto(p, "bloquear_apos_pc", "true").equalsIgnoreCase("false"),
                 iniciar.isEmpty() ? null : pastaServidor.resolve(iniciar), sim(p, "reinicio_automatico"),
                 pastaServidor.resolve(texto(p, "pasta_backups", "backups-companheiro")),
                 numero(p, "maximo_por_janela", 8), numero(p, "janela_minutos", 5),
@@ -69,7 +74,14 @@ public record Config(Path servidor, Path estado, Autenticacao autenticacao, Path
                 base.resolve(texto(p, "pasta_roteiros", "roteiros")).normalize(), sim(p, "auto_mod"),
                 texto(p, "auto_mod_fonte", "").isEmpty() ? null
                         : base.resolve(texto(p, "auto_mod_fonte", "")).normalize(),
-                numero(p, "auto_mod_tempo_maximo_segundos", 1200), numero(p, "auto_mod_espera_segundos", 300));
+                numero(p, "auto_mod_tempo_maximo_segundos", 1200), numero(p, "auto_mod_espera_segundos", 300),
+                numero(p, "limite_acoes_script", 5000), numero(p, "limite_minutos_script", 10),
+                numero(p, "limite_distancia_script", 48), numero(p, "continuacoes_script", 10),
+                !texto(p, "avisos", "true").equalsIgnoreCase("false"),
+                numero(p, "diario_linhas", 60), texto(p, "diario_modelo", "haiku"),
+                java.util.Arrays.stream(texto(p, "eventos", "").split(",")).map(String::strip).filter(s -> !s.isEmpty())
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()),
+                numero(p, "eventos_intervalo_segundos", 120), sim(p, "areas_amigos"));
     }
 
     private static Permissoes.Quem quem(Properties p, String chave, String padrao) throws IOException {

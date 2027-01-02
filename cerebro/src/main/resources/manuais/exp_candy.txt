@@ -1,0 +1,5 @@
+Exp Candy is cooked in Cobblemon pots (a fire under each, the pot on it). Bigger candies are made from smaller ones (XS, S, M, L), so cook one tier at a time in that order.
+1. Check the recipe with pokedex (item) when unsure, and what you have with status.
+2. Take ingredients from a chest with chest (take).
+3. Run the saved script: script_run name=exp_candy args="exp_candy_s:9 exp_candy_m:3 bau:x,y,z" (bau is optional, the chest for the result), notify_on_end=true. It uses every pot within 24 blocks in parallel.
+4. Tell them what was spent and produced (compare status before and after).

@@ -3,7 +3,11 @@ package br.companheiro.mod.actions;
 import br.companheiro.mod.npc.Npc;
 import br.companheiro.mod.Regras;
 import br.companheiro.mod.npc.Construtor;
+import br.companheiro.mod.blueprint.Litematic;
+import br.companheiro.mod.blueprint.Projeto;
+import br.companheiro.mod.blueprint.VerificacaoPlanta;
 import br.companheiro.mod.npc.NpcJogador;
+import br.companheiro.mod.npc.Recipientes;
 import br.companheiro.mod.npc.Planta;
 import br.companheiro.mod.npc.Travessia;
 import br.companheiro.mod.npc.Trabalho;
@@ -70,19 +74,20 @@ public final class Acoes {
     }
 
     public Resultado executar(MinecraftServer server, String acao, JsonObject args) {
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
-                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
+        int roteiroSubstituido = 0;
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
+                "pokemon_send", "pokemon_recall", "pokemon_catch", "pokemon_battle", "eat", "pot_load", "gather", "give_items", "chest", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "dismount", "equip", "use_item", "drop", "organize", "mine", "farm").contains(acao)) {
             // um pedido novo toma o lugar do roteiro que estiver rodando
-            npc.roteiro.parar(npc.corpo(server));
+            if (!acao.equals("script_run")) roteiroSubstituido = npc.roteiro.pararCorpo(npc.corpo(server));
         }
-        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "pokemon_go",
-                "pokemon_catch", "pokemon_battle", "script_run", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
-                "dismount", "equip", "use_item", "drop", "organize").contains(acao)) {
+        if (List.of("go_to", "follow", "protect", "clear_area", "stop_moving", "build", "undo_build", "blueprint_build", "pokemon_go", "pokemon_hunt",
+                "pokemon_send", "pokemon_recall", "eat", "pot_load", "pokemon_catch", "pokemon_battle", "pot_cook", "pot_take", "craft", "use_block", "entity_interact", "entity_attack", "mount",
+                "dismount", "equip", "use_item", "drop", "organize", "mine", "farm").contains(acao)) {
             npc.trabalho.parar(npc.corpo(server));
             if (!acao.equals("pokemon_catch")) pokemon.pararCaca(npc.corpo(server));
         }
-        return switch (acao) {
+        Resultado resultado = switch (acao) {
             case "status" -> status(server);
             case "look" -> olhar(server, args);
             case "find_blocks" -> buscarBlocos(server, args);
@@ -94,7 +99,7 @@ public final class Acoes {
             case "follow" -> seguir(server, args);
             case "stop_moving" -> {
                 NpcJogador montado = npc.corpo(server);
-                npc.movimento.parar(montado, "cancelled");
+                npc.movimento.interromper(montado, "cancelled");
                 if (montado != null && montado.isPassenger()) montado.stopRiding();
                 yield Resultado.ok("stopped");
             }
@@ -102,15 +107,26 @@ public final class Acoes {
             case "clear_area" -> limpar(server, args);
             case "build" -> construir(server, args);
             case "undo_build" -> desfazer(server, args);
+            case "blueprint_info" -> infoDeModelo(args);
+            case "blueprint_build" -> construirModelo(server, args);
             case "build_history" -> historicoDeObras(args);
-            case "gather", "give_items", "chest", "use_block", "organize" -> trabalhar(server, acao, args);
+            case "gather", "give_items", "chest", "use_block", "organize", "mine", "farm" -> trabalhar(server, acao, args);
+            case "area_save" -> guardarArea(server, args);
+            case "area_list" -> Resultado.ok(npc.areas.descricoes().isEmpty() ? "no marked areas" : String.join("\n", npc.areas.descricoes()));
+            case "area_delete" -> npc.areas.apagar(args.get("name").getAsString()) ? Resultado.ok("area deleted")
+                    : Resultado.erro("no area with that name");
             case "entity_interact", "entity_attack", "mount" -> criatura(server, acao, args);
             case "dismount", "equip", "use_item", "drop" -> itens(server, acao, args);
             case "eat" -> comer(server);
+            case "see_inventory", "transfer_item" -> recipiente(server, acao, args);
+            case "pot_status" -> estadoDaPanela(server, args);
             case "script_run" -> roteiro(server, args);
-            case "script_status" -> Resultado.ok(npc.roteiro.estado());
+            case "script_status" -> estadoRoteiro(server, args);
+            case "script_list" -> scriptsAtivos(server, args);
+            case "script_stop" -> pararRoteiro(server, args);
             case "pokemon_nearby", "pokemon_go", "pokemon_watch", "pokemon_team", "pokemon_send",
-                    "pokemon_recall", "pokemon_battle", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take" -> pokemon.executar(server, acao, args);
+                    "pokemon_recall", "pokemon_battle", "pokemon_battle_stop", "pokemon_raid", "pokemon_manage", "pokemon_gyms", "pokemon_catch", "pokemon_hunt", "pot_cook", "pot_take",
+                    "pot_load", "pokedex" -> pokemon.executar(server, acao, args);
             case "command" -> comando(server, args.get("command").getAsString());
             case "backup_begin" -> iniciarBackup(server);
             case "backup_end" -> terminarBackup(server);
@@ -120,6 +136,14 @@ public final class Acoes {
             }
             default -> Resultado.erro("unknown action: " + acao);
         };
+        if (roteiroSubstituido != 0) {
+            JsonObject dados = resultado.dados() == null ? new JsonObject() : resultado.dados();
+            JsonArray substituidos = new JsonArray();
+            JsonObject anterior = new JsonObject(); anterior.addProperty("task", roteiroSubstituido); anterior.addProperty("kind", "script");
+            substituidos.add(anterior); dados.add("replacedTasks", substituidos);
+            return new Resultado(resultado.ok(), resultado.texto(), dados);
+        }
+        return resultado;
     }
 
     public void tick(MinecraftServer server) {
@@ -149,6 +173,9 @@ public final class Acoes {
     }
 
     private Resultado comando(MinecraftServer server, String comando) {
+        if (npc.modoSemTrapaca() && br.companheiro.mod.config.ComandosProtegidos.contemComandoDeItens(comando)) {
+            return Resultado.erro("command refused: modo_sem_trapaca blocks commands that create or edit items");
+        }
         List<String> saida = new ArrayList<>();
         CommandSource coletor = new CommandSource() {
             @Override
@@ -441,12 +468,182 @@ public final class Acoes {
                 }
             }
             if (pecas.isEmpty()) return Resultado.erro("nothing to build");
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             int tarefa = npc.construtor.comecar(npc.movimento.novoNumero(), autor, pedinte, corpo, pecas);
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
             return new Resultado(true, "building " + pecas.size() + " blocks (task " + tarefa
                     + "); the player is told when it ends" + obs, dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /** Sem nome: a lista. Com nome: tamanho, materiais e o que ficou de fora; grava o .litematic. */
+    private Resultado infoDeModelo(JsonObject args) {
+        java.nio.file.Path pasta = npc.blueprints();
+        try {
+            if (!args.has("name") || args.get("name").getAsString().isBlank()) {
+                if (!java.nio.file.Files.isDirectory(pasta)) return Resultado.ok("no blueprints imported yet");
+                try (var arquivos = java.nio.file.Files.list(pasta)) {
+                    String nomes = arquivos.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".json"))
+                            .map(f -> f.substring(0, f.length() - 5)).sorted()
+                            .collect(java.util.stream.Collectors.joining(", "));
+                    return Resultado.ok(nomes.isEmpty() ? "no blueprints imported yet" : "blueprints: " + nomes);
+                }
+            }
+            Projeto p = Projeto.carregar(pasta, args.get("name").getAsString());
+            java.nio.file.Path litematic = Projeto.arquivo(pasta, p.nome, ".litematic");
+            Litematic.gravar(p, litematic);
+            return Resultado.ok(p.relatorio() + "\nschematic file for Litematica: " + litematic.toAbsolutePath());
+        } catch (java.io.IOException e) {
+            return Resultado.erro("could not write the schematic: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    /**
+     * name; facing (para onde fica a entrada; padrao: de frente para quem pediu); x y z (menor canto; padrao:
+     * na frente de quem pediu); base (padrao true: poe o chao do modelo); occupied: stop (padrao), skip ou
+     * overwrite.
+     */
+    private Resultado construirModelo(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        if (npc.construtor.ocupado()) return Resultado.erro("already building; wait or say the stop phrase");
+        String autor = args.has("by") ? args.get("by").getAsString() : "terminal";
+        ServerPlayer pedinte = server.getPlayerList().getPlayerByName(autor);
+        ServerPlayer base = pedinte != null && pedinte.level() == corpo.level() ? pedinte : corpo;
+        ServerLevel mundo = corpo.serverLevel();
+        try {
+            Projeto p = Projeto.carregar(npc.blueprints(), args.get("name").getAsString());
+            Direction olhando = base.getDirection();
+            Direction entrada = olhando.getOpposite();
+            if (args.has("facing")) {
+                entrada = Direction.byName(args.get("facing").getAsString().strip().toLowerCase(java.util.Locale.ROOT));
+                if (entrada == null || entrada.getAxis().isVertical()) {
+                    return Resultado.erro("facing must be north, south, east or west");
+                }
+            }
+            var giro = Projeto.girar(p.frente(), entrada);
+            int[] medidas = p.medidas(giro);
+            boolean chao = p.camadaDeBaixoEChao();
+            BlockPos canto;
+            if (args.has("x") && args.has("y") && args.has("z")) {
+                canto = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+                        args.get("z").getAsDouble());
+            } else {
+                BlockPos eu = base.blockPosition();
+                int y = eu.getY() - (chao ? 1 : 0);
+                canto = switch (olhando) {
+                    case NORTH -> new BlockPos(eu.getX() - medidas[0] / 2, y, eu.getZ() - 3 - medidas[1] + 1);
+                    case SOUTH -> new BlockPos(eu.getX() - medidas[0] / 2, y, eu.getZ() + 3);
+                    case EAST -> new BlockPos(eu.getX() + 3, y, eu.getZ() - medidas[1] / 2);
+                    default -> new BlockPos(eu.getX() - 3 - medidas[0] + 1, y, eu.getZ() - medidas[1] / 2);
+                };
+            }
+            BlockPos fim = canto.offset(medidas[0] - 1, p.altura - 1, medidas[1] - 1);
+            if (canto.getY() < mundo.getMinBuildHeight() || fim.getY() >= mundo.getMaxBuildHeight()) {
+                return Resultado.erro("it does not fit in the world height there");
+            }
+            for (BlockPos c : new BlockPos[] {canto, fim, new BlockPos(canto.getX(), canto.getY(), fim.getZ()),
+                    new BlockPos(fim.getX(), canto.getY(), canto.getZ())}) {
+                if (!mundo.hasChunkAt(c) || c.distSqr(base.blockPosition()) > 200 * 200) {
+                    return Resultado.erro("that place is too far or not loaded");
+                }
+            }
+            String ocupado = args.has("occupied") ? args.get("occupied").getAsString() : "stop";
+            if (!List.of("stop", "skip", "overwrite").contains(ocupado)) {
+                return Resultado.erro("occupied must be stop, skip or overwrite");
+            }
+            boolean comBase = !args.has("base") || args.get("base").getAsBoolean();
+            boolean criativo = corpo.isCreative();
+
+            List<List<Projeto.Peca>> plano = p.plano(giro, canto);
+            java.util.Map<BlockPos, BlockState> alvo = new java.util.HashMap<>();
+            plano.forEach(g -> g.forEach(x -> alvo.put(x.pos(), x.estado())));
+            java.util.Set<BlockPos> trocaveis = new java.util.HashSet<>();
+            List<BlockPos> ocupadas = new ArrayList<>();
+            List<List<Construtor.Peca>> obra = new ArrayList<>();
+            int valiosos = 0;
+            for (List<Projeto.Peca> g : plano) {
+                List<Construtor.Peca> grupo = new ArrayList<>();
+                boolean pula = false;
+                for (Projeto.Peca x : g) {
+                    BlockState antes = mundo.getBlockState(x.pos());
+                    boolean noChao = chao && x.pos().getY() == canto.getY();
+                    // sem base, o chao do modelo nao entra; na sobrevivencia, terra que ja esta la serve
+                    if (noChao && Projeto.terra(x.estado()) && (!comBase || !criativo && Projeto.terra(antes))) pula = true;
+                    else if (antes == x.estado()) pula = true;
+                    else if (criativo && Projeto.valioso(x.estado())) {
+                        pula = true;
+                        valiosos++;
+                    } else if (noChao && Projeto.terra(antes)) trocaveis.add(x.pos());
+                    else if (!antes.canBeReplaced() || !antes.getFluidState().isEmpty()) {
+                        ocupadas.add(x.pos());
+                        if (ocupado.equals("overwrite") && mundo.getBlockEntity(x.pos()) == null) {
+                            trocaveis.add(x.pos());
+                        } else pula = true;
+                    }
+                    grupo.add(new Construtor.Peca(x.pos(), x.estado()));
+                }
+                if (!pula) obra.add(grupo);
+            }
+            // o que ja ha dentro da area e que o modelo nao toca (alguem construiu ali?)
+            int dentro = 0;
+            for (BlockPos c : BlockPos.betweenClosed(canto.above(chao ? 1 : 0), fim)) {
+                BlockState e = mundo.getBlockState(c);
+                if (!alvo.containsKey(c) && !e.canBeReplaced()) {
+                    if (dentro++ == 0) ocupadas.add(c.immutable());
+                }
+            }
+            if (ocupado.equals("stop") && !ocupadas.isEmpty()) {
+                BlockPos ex = ocupadas.get(0);
+                return Resultado.erro("the area is not clear: " + (ocupadas.size() + Math.max(0, dentro - 1))
+                        + " blocks already there (for example " + BuiltInRegistries.BLOCK.getKey(
+                                mundo.getBlockState(ex).getBlock()).getPath() + " at " + ex.getX() + " " + ex.getY()
+                        + " " + ex.getZ() + "); nothing was placed. The area would be " + canto.toShortString()
+                        + " to " + fim.toShortString() + ". Pick a flat empty spot, or ask the player whether to "
+                        + "skip (keep what is there) or overwrite");
+            }
+            if (obra.isEmpty()) return Resultado.erro("nothing to place there (it may already be built)");
+            if (!criativo) {
+                java.util.Map<net.minecraft.world.item.Item, Integer> precisa = new java.util.LinkedHashMap<>();
+                obra.forEach(g -> g.forEach(x -> precisa.merge(x.estado().getBlock().asItem(),
+                        Projeto.custo(x.estado()), Integer::sum)));
+                StringBuilder falta = new StringBuilder();
+                precisa.forEach((item, n) -> {
+                    int tem = corpo.getInventory().countItem(item);
+                    if (tem < n) falta.append(n - tem).append(' ')
+                            .append(BuiltInRegistries.ITEM.getKey(item).getPath()).append(", ");
+                });
+                if (!falta.isEmpty()) {
+                    return Resultado.erro("in survival I need the materials; missing: "
+                            + falta.substring(0, falta.length() - 2));
+                }
+            }
+            // o proprio NPC nao pode estar no caminho
+            var caixa = new net.minecraft.world.phys.AABB(canto.getX(), canto.getY(), canto.getZ(), fim.getX() + 1,
+                    fim.getY() + 1, fim.getZ() + 1);
+            npc.movimento.interromper(corpo, "cancelled");
+            if (caixa.intersects(corpo.getBoundingBox())) {
+                BlockPos fora = base != corpo ? base.blockPosition() : canto.offset(-2, chao ? 1 : 0, -2);
+                corpo.teleportTo(fora.getX() + 0.5, fora.getY(), fora.getZ() + 0.5);
+            }
+            int tarefa = npc.construtor.comecarModelo(npc.movimento.novoNumero(), autor, pedinte, corpo, obra, trocaveis);
+            npc.construtor.verificarModelo(tarefa, new VerificacaoPlanta(mundo, canto, medidas[0], p.altura,
+                    medidas[1], alvo));
+            int total = obra.stream().mapToInt(List::size).sum();
+            JsonObject dados = new JsonObject();
+            dados.addProperty("task", tarefa);
+            return new Resultado(true, "building " + p.nome + ": " + total + " blocks from " + canto.toShortString()
+                    + " to " + fim.toShortString() + ", entrance facing " + entrada.getName()
+                    + (valiosos > 0 ? "; " + valiosos + " valuable blocks left out (creative mode)" : "")
+                    + (ocupadas.isEmpty() ? "" : "; " + ocupadas.size() + " occupied spots "
+                            + (ocupado.equals("skip") ? "skipped" : "overwritten where possible"))
+                    + (p.semTraducao.isEmpty() ? "" : "; left out (unknown): " + p.semTraducao) + " (task " + tarefa
+                    + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }
@@ -538,21 +735,179 @@ public final class Acoes {
         if (corpo == null) return Resultado.erro("NPC is not in the world");
         Set<String> pode = new HashSet<>();
         args.getAsJsonArray("may").forEach(e -> pode.add(e.getAsString()));
-        npc.movimento.parar(corpo, "cancelled");
-        npc.construtor.parar();
         try {
+            npc.roteiro.limitar(args.has("max_actions") ? args.get("max_actions").getAsInt() : -1,
+                    args.has("max_minutes") ? args.get("max_minutes").getAsInt() : -1,
+                    args.has("max_distance") ? args.get("max_distance").getAsInt() : -1);
+            npc.roteiro.pedirAviso(args.has("notify_on_end") && args.get("notify_on_end").getAsBoolean());
+            String autor = args.has("by") ? args.get("by").getAsString() : "terminal";
+            String nomeAutor = autor;
+            if (!autor.equals("terminal")) {
+                UUID idAutor = UUID.fromString(autor);
+                ServerPlayer jogador = server.getPlayerList().getPlayer(idAutor);
+                if (jogador == null) return Resultado.erro("the player who asked is no longer online");
+                nomeAutor = jogador.getGameProfile().getName();
+            }
             int tarefa = npc.roteiro.comecar(args.get("code").getAsString(),
                     args.has("args") ? args.get("args").getAsString() : "",
-                    args.has("by") ? args.get("by").getAsString() : "terminal", pode, corpo);
+                    nomeAutor, autor, pode, corpo);
             JsonObject dados = new JsonObject();
             dados.addProperty("task", tarefa);
             return new Resultado(true, "script started (task " + tarefa + ")", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    private Resultado estadoRoteiro(MinecraftServer server, JsonObject args) {
+        if (!args.has("task")) return Resultado.ok(npc.roteiro.estado());
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean owner = args.has("owner") && args.get("owner").getAsBoolean();
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        try { return Resultado.ok(npc.roteiro.estado(args.get("task").getAsInt(), by, owner)); }
+        catch (SecurityException e) { return Resultado.erro(e.getMessage()); }
+    }
+
+    private Resultado scriptsAtivos(MinecraftServer server, JsonObject args) {
+        JsonArray lista = new JsonArray();
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean all = args.has("all") && args.get("all").getAsBoolean() && args.has("owner") && args.get("owner").getAsBoolean();
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        for (br.companheiro.mod.npc.Roteiros.Ativo e : npc.roteiro.listar()) {
+            if (!all && !e.author().equals(by)) continue;
+            JsonObject x = new JsonObject(); x.addProperty("task", e.task()); x.addProperty("name", e.name());
+            x.addProperty("author", e.author()); x.addProperty("state", e.state()); lista.add(x);
+        }
+        JsonObject data = new JsonObject(); data.add("tasks", lista);
+        return new Resultado(true, "active scripts: " + lista.size(), data);
+    }
+
+    private Resultado pararRoteiro(MinecraftServer server, JsonObject args) {
+        String by = args.has("by") ? args.get("by").getAsString() : "terminal";
+        boolean dono = args.has("owner") && args.get("owner").getAsBoolean();
+        if (by.equals("terminal")) dono = true;
+        if (!by.equals("terminal")) {
+            try {
+                ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(by));
+                if (p == null || !p.getUUID().toString().equals(by)) return Resultado.erro("invalid requester identity");
+            } catch (IllegalArgumentException e) { return Resultado.erro("invalid requester identity"); }
+        }
+        if (!args.has("task")) {
+            if (!dono) return Resultado.erro("only the owner can stop all scripts");
+            return Resultado.ok(npc.roteiro.parar(npc.corpo(server)) == null ? "no scripts are running" : "all scripts cancelled");
+        }
+        try {
+            int id = args.get("task").getAsInt();
+            return Resultado.ok(npc.roteiro.parar(id, by, dono, npc.corpo(server)) ? "script cancelled" : "no script is running with task " + id);
+        } catch (IllegalStateException | SecurityException e) { return Resultado.erro(e.getMessage()); }
+    }
+
+    /**
+     * see_inventory e transfer_item: respondem na hora se o NPC alcanca; senao ele anda e a resposta so
+     * sai quando a operacao for feita (dados "wait" = numero da tarefa).
+     */
+    private Resultado recipiente(MinecraftServer server, String acao, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
+        try {
+            Recipientes.Alvo de = alvo(corpo, args, "source");
+            Recipientes.Alvo para = alvo(corpo, args, "dest");
+            Recipientes.Alvo visto = alvo(corpo, args, "target");
+            java.util.function.Supplier<Recipientes.Resultado> op;
+            BlockPos irAte;
+            if (acao.equals("see_inventory")) {
+                irAte = visto.pos();
+                op = () -> Recipientes.ver(corpo, quem, visto);
+            } else {
+                int casaDe = args.get("slot").getAsInt();
+                int casaPara = args.get("dest_slot").getAsInt();
+                int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
+                irAte = de.pos() != null && !Recipientes.perto(corpo, de.pos()) || para.pos() == null
+                        ? de.pos() : para.pos();
+                op = () -> Recipientes.transferir(corpo, quem, de, casaDe, para, casaPara, quantos);
+            }
+            if (Recipientes.perto(corpo, irAte)) return Resultado.ok(op.get().texto());
+            int roteiroSubstituido = npc.roteiro.pararCorpo(corpo);
+            npc.trabalho.parar(corpo);
+            npc.movimento.interromper(corpo, "cancelled");
+            pokemon.pararCaca(corpo);
+            JsonObject dados = new JsonObject();
+            dados.addProperty("wait", npc.trabalho.noRecipiente(corpo, irAte, op));
+            if (roteiroSubstituido != 0) {
+                JsonArray substituidos = new JsonArray(); JsonObject anterior = new JsonObject();
+                anterior.addProperty("task", roteiroSubstituido); anterior.addProperty("kind", "script");
+                substituidos.add(anterior); dados.add("replacedTasks", substituidos);
+            }
+            return new Resultado(true, "walking there", dados);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
+    private static Recipientes.Alvo alvo(NpcJogador corpo, JsonObject args, String nome) {
+        Recipientes.Alvo p = Recipientes.alvo(args.has(nome) ? args.get(nome).getAsString() : null);
+        if (p.pos() != null && p.pos().distSqr(corpo.blockPosition()) > 64 * 64) {
+            throw new IllegalStateException("that container is more than 64 blocks away");
+        }
+        return p;
+    }
+
+    private Resultado estadoDaPanela(MinecraftServer server, JsonObject args) {
+        NpcJogador corpo = npc.corpo(server);
+        if (corpo == null) return Resultado.erro("NPC is not in the world");
+        ServerPlayer quem = args.has("by")
+                ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        try {
+            BlockPos pedido = args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(
+                    args.get("x").getAsDouble(), args.get("y").getAsDouble(), args.get("z").getAsDouble()) : null;
+            return Resultado.ok(Recipientes.estadoDaPanela(corpo, quem,
+                    br.companheiro.mod.npc.Trabalho.acharPote(corpo, quem, pedido)));
         } catch (IllegalStateException e) {
             return Resultado.erro(e.getMessage());
         }
     }
 
     /** gather, give_items e chest. "by" e quem pediu. */
+    /** Area entre dois cantos, ou um quadrado de raio radius em volta de quem pediu (toda a altura). */
+    private Resultado guardarArea(MinecraftServer server, JsonObject args) {
+        ServerPlayer quem = args.has("by") ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
+        ServerPlayer base = quem != null ? quem : npc.corpo(server);
+        String tipo = args.has("type") ? args.get("type").getAsString() : "";
+        if (!tipo.equals("dig") && !tipo.equals("protected")) return Resultado.erro("type must be dig or protected");
+        if (base == null) return Resultado.erro("NPC is not in the world");
+        String dim = base.level().dimension().location().toString();
+        try {
+            br.companheiro.mod.npc.Areas.Area area;
+            if (args.has("x1") && args.has("z1") && args.has("x2") && args.has("z2")) {
+                area = br.companheiro.mod.npc.Areas.Area.de(tipo.equals("dig"), dim,
+                        args.get("x1").getAsInt(), args.has("y1") ? args.get("y1").getAsInt() : -2048, args.get("z1").getAsInt(),
+                        args.get("x2").getAsInt(), args.has("y2") ? args.get("y2").getAsInt() : 2048, args.get("z2").getAsInt());
+            } else {
+                int r = Math.clamp(args.has("radius") ? args.get("radius").getAsInt() : 8, 1, 128);
+                BlockPos p = base.blockPosition();
+                area = br.companheiro.mod.npc.Areas.Area.de(tipo.equals("dig"), dim,
+                        p.getX() - r, -2048, p.getZ() - r, p.getX() + r, 2048, p.getZ() + r);
+            }
+            npc.areas.salvar(args.get("name").getAsString(), area);
+            return Resultado.ok("area saved: x " + area.x1() + " to " + area.x2() + ", z " + area.z1() + " to " + area.z2());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Resultado.erro(e.getMessage());
+        }
+    }
+
     private Resultado trabalhar(MinecraftServer server, String acao, JsonObject args) {
         NpcJogador corpo = npc.corpo(server);
         if (corpo == null) return Resultado.erro("NPC is not in the world");
@@ -561,15 +916,17 @@ public final class Acoes {
         if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
         String item = args.has("item") ? args.get("item").getAsString() : null;
         int quantos = args.has("count") ? args.get("count").getAsInt() : 0;
+        BlockPos posicaoBau = null;
         try {
-            npc.movimento.parar(corpo, "cancelled");
-            if (args.has("x") && args.has("y") && args.has("z")) {
-                BlockPos escolhido = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
+            npc.movimento.interromper(corpo, "cancelled");
+            if (!acao.equals("mine") && args.has("x") && args.has("y") && args.has("z")) {
+                posicaoBau = BlockPos.containing(args.get("x").getAsDouble(), args.get("y").getAsDouble(),
                         args.get("z").getAsDouble());
-                if (escolhido.distSqr(corpo.blockPosition()) > 64 * 64) {
-                    return Resultado.erro("that chest is more than 64 blocks away");
+                if (posicaoBau.distSqr(corpo.blockPosition()) > 64 * 64) {
+                    return Resultado.erro("O baú em " + posicaoBau.toShortString()
+                            + " está a mais de 64 blocos; aproxime o NPC ou escolha outro recipiente.");
                 }
-                Trabalho.bauPedido(escolhido);
+                Trabalho.bauPedido(posicaoBau);
             }
             int tarefa;
             if (acao.equals("gather")) {
@@ -580,7 +937,7 @@ public final class Acoes {
                     case "tree" -> npc.trabalho.cortarArvore(corpo, quem, para);
                     case "looking" -> npc.trabalho.quebrarOlhado(corpo, quem, para);
                     case "items" -> npc.trabalho.recolherItens(corpo);
-                    default -> npc.trabalho.coletar(corpo, que, quantos, para);
+                    default -> npc.trabalho.coletar(corpo, quem, que, quantos, para);
                 };
                 if (args.has("store") && args.get("store").getAsBoolean()) {
                     try {
@@ -593,7 +950,22 @@ public final class Acoes {
             } else if (acao.equals("use_block")) {
                 if (!(args.has("x") && args.has("y") && args.has("z"))) return Resultado.erro("x, y and z are required");
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(args.get("x").getAsDouble(),
-                        args.get("y").getAsDouble(), args.get("z").getAsDouble()));
+                        args.get("y").getAsDouble(), args.get("z").getAsDouble()),
+                        args.has("sneak") && args.get("sneak").getAsBoolean());
+            } else if (acao.equals("mine")) {
+                tarefa = npc.trabalho.minerar(corpo, quem, args.has("y") ? args.get("y").getAsInt() : null,
+                        args.has("length") ? args.get("length").getAsInt() : 0,
+                        args.has("direction") ? args.get("direction").getAsString() : null);
+            } else if (acao.equals("farm")) {
+                tarefa = npc.trabalho.colher(corpo, quem, args.has("what") ? args.get("what").getAsString() : null);
+                if (args.has("store") && args.get("store").getAsBoolean()) {
+                    try {
+                        npc.trabalho.guardarNoFim(corpo, quem);
+                    } catch (IllegalStateException e) {
+                        npc.trabalho.parar(corpo);
+                        throw e;
+                    }
+                }
             } else if (acao.equals("organize")) {
                 tarefa = npc.trabalho.organizar(corpo, quem);
             } else if (acao.equals("give_items")) {
@@ -611,7 +983,11 @@ public final class Acoes {
             dados.addProperty("task", tarefa);
             return new Resultado(true, "working (task " + tarefa + "); the player is told when it ends", dados);
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return Resultado.erro(e.getMessage());
+            String motivo = e.getMessage();
+            if (acao.equals("chest")) motivo = "Falha ao acessar o baú"
+                    + (posicaoBau == null ? " mais próximo" : " em " + posicaoBau.toShortString()) + ": " + motivo
+                    + ". Confira se ele existe, está carregado e está acessível.";
+            return Resultado.erro(motivo);
         } finally {
             Trabalho.bauPedido(null);
         }
@@ -625,7 +1001,7 @@ public final class Acoes {
                 ? server.getPlayerList().getPlayerByName(args.get("by").getAsString()) : null;
         if (quem != null && quem.level() != corpo.level()) return Resultado.erro("you are in another dimension");
         try {
-            npc.movimento.parar(corpo, "cancelled");
+            npc.movimento.interromper(corpo, "cancelled");
             int tarefa;
             if (acao.equals("mount") && args.has("x") && args.has("y") && args.has("z")) {
                 tarefa = npc.trabalho.usarBloco(corpo, quem, BlockPos.containing(ponto(corpo, args)));
@@ -675,7 +1051,8 @@ public final class Acoes {
                 }
                 default -> br.companheiro.mod.npc.Itens.usar(corpo, quem,
                         args.has("x") && args.has("y") && args.has("z") ? BlockPos.containing(ponto(corpo, args)) : null,
-                        args.has("count") ? args.get("count").getAsInt() : 1);
+                        args.has("count") ? args.get("count").getAsInt() : 1,
+                        args.has("sneak") && args.get("sneak").getAsBoolean());
             });
         } catch (IllegalArgumentException | IllegalStateException e) {
             return Resultado.erro(e.getMessage());

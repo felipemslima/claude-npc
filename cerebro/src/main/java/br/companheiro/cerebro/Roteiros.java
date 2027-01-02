@@ -24,6 +24,18 @@ final class Roteiros {
         this.pasta = pasta;
     }
 
+    /** Habilidades que vem com o mod: copiadas para a biblioteca se ainda nao estiverem la. */
+    void instalarDeFabrica() {
+        try (var origem = Roteiros.class.getResourceAsStream("/roteiros/exp_candy.lua")) {
+            Path destino = pasta.resolve("exp_candy.lua");
+            if (origem == null || Files.exists(destino)) return;
+            Files.createDirectories(pasta);
+            Files.copy(origem, destino);
+        } catch (IOException e) {
+            System.out.println("could not install the built-in scripts: " + e.getMessage());
+        }
+    }
+
     private Path arquivo(String nome) {
         // o nome vira caminho: nada de barras, pontos ou letras fora do conjunto
         if (!NOME.matcher(nome).matches()) {
@@ -60,16 +72,35 @@ final class Roteiros {
         }
     }
 
+    /** "nome(parametros)" dos salvos, para o agente chamar pelo nome; no maximo 20. */
+    List<String> curtos() {
+        try {
+            return todos().stream().limit(20).map(r -> {
+                String p = campo(r.codigo(), "parametros");
+                return p.isEmpty() ? r.nome() : r.nome() + "(" + (p.length() > 100 ? p.substring(0, 100) : p) + ")";
+            }).toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
     void gravar(String nome, String descricao, String autor, String autorId, String codigo) throws IOException {
+        gravar(nome, descricao, "", autor, autorId, codigo);
+    }
+
+    void gravar(String nome, String descricao, String parametros, String autor, String autorId, String codigo)
+            throws IOException {
         if (codigo.length() > CODIGO_MAXIMO) throw new IllegalArgumentException("script too long");
         Path f = arquivo(nome);
         if (!Files.exists(f) && todos().size() >= QUANTOS) {
             throw new IllegalStateException("there are too many saved scripts; delete one first");
         }
         // o cabecalho e do programa: um antigo (ou forjado) no codigo sai
-        String corpo = codigo.lines().filter(l -> !l.matches("-- (descricao|autor|autor_id):.*"))
+        String corpo = codigo.lines().filter(l -> !l.matches("-- (descricao|autor|autor_id|parametros):.*"))
                 .collect(java.util.stream.Collectors.joining("\n"));
         String d = descricao.replaceAll("\\R", " ").strip();
+        String ps = parametros.replaceAll("\\R", " ").strip();
+        if (!ps.isEmpty()) corpo = "-- parametros: " + (ps.length() > 200 ? ps.substring(0, 200) : ps) + "\n" + corpo;
         Files.createDirectories(pasta);
         Files.writeString(f, "-- descricao: " + (d.length() > 200 ? d.substring(0, 200) : d) + "\n-- autor: " + autor
                 + "\n-- autor_id: " + autorId + "\n" + corpo.strip() + "\n", StandardCharsets.UTF_8);

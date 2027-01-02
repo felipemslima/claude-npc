@@ -29,12 +29,27 @@ A change that breaks compatibility increments `protocol`.
 |---|---|---|
 | `status` | | position, players, mobs nearby, inventory, time |
 | `look` | `player` or `x`,`y`,`z` | |
-| `command` | `command` | runs with permission level 4; returns the output. (`server_command` with `dry_run` is answered by the brain and never reaches the mod) |
+| `command` | `command` | runs with permission level 4; returns the output. With `modo_sem_trapaca=true`, item-changing commands and conservative indirect forms are refused by the mod. (`server_command` with `dry_run` is answered by the brain and never reaches the mod) |
 | `backup_begin` | | saves, flushes and pauses autosave; `data.worldDir`. Autosave resumes after 15 minutes or if the brain disconnects |
 | `backup_end` | | resumes autosave |
 | `server_stop` | | stops the server |
+| `script_run` | `code`, `args?`, `by?`, `may[]`, limits, `notify_on_end?` | starts a Lua script independently of other scripts; returns `data.task`; scripts that need the NPC's body still compete for one shared body lock |
+| `script_list` | `by`, `owner`, `all?` | returns active scripts in `data.tasks` (`task`, `name`, `author`, `state`); `all=true` is owner-only |
+| `script_status` | `task`, `by`, `owner` | status/output for one active script or recently finished script, scoped to its requester or owner; finished reports are retained in a bounded window |
+| `script_stop` | `task?`, `by`, `owner` | stops the named script if requested by its author or owner; omitting task stops all scripts and is owner-only |
 
-The mod trusts the authenticated brain: **who may ask for what is enforced by the brain**, from the uuid the mod reports.
+The mod trusts the authenticated brain for requester identity and the `owner` authorization bit. It also checks script ownership on status and stop actions; it never trusts a model-supplied UUID.
+
+## World work and events (0.31.0)
+
+| action | args | notes |
+|---|---|---|
+| `mine` | `y?`, `length?`, `direction?`, `by?` | staircase down to `y`, then a tunnel; without `y` resumes; `data.task` |
+| `farm` | `what?`, `store?`, `by?` | harvests ripe crops, berries and apricorns within 16 blocks; `data.task` |
+| `area_save` | `name`, `type` (dig, protected), `x1`,`z1`,`x2`,`z2`,`y1?`,`y2?` or `radius?`, `by?` | saved in `config/companheiro/areas.json`; the brain checks who may |
+| `area_list`, `area_delete` | `name` | |
+
+Mod to brain: `{"type":"event","kind":...,"detail":...}` with kind `apanhando`, `vida_baixa`, `inventario_cheio`, `ferramenta` or `diamante`, sent only when the state changes. The brain forwards only the kinds listed in `eventos`.
 
 ## Movement and combat (added in 0.3.0 and 0.4.0, compatible with version 1)
 
@@ -47,6 +62,7 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `follow` | `player` | until stopped; `data.task` |
 | `stop_moving` | | |
 | `build` | `shape` (wall, platform, tower, house, bridge, blocks), `block?`, `width?`, `height?`, `length?`, `roof?`, `blocks?`, `by?` | gradual; only fills empty space (and water); `bridge` finds the water near the requester (`length` 0 = to the other bank); task reasons `built`, `built_partly`, `no_room` |
+| `blueprint_build` | `name`, `facing?`, `x?`,`y?`,`z?`, `base?`, `occupied?`, `by?` | builds an imported blueprint gradually; on completion the task message includes `report` with wrong, missing and extra block counts (extra includes blocks in blueprint air); verification skips unloaded chunks and continues across ticks |
 | `undo_build` | `by?`, `count?` (1-5, default 1; `times` is accepted too) | puts back, last block first, the blocks of the latest builds (kept in `config/companheiro/obras.json`: 5 builds, 20000 blocks, only block states, never chest contents). Only blocks still as placed, within 64 blocks of the NPC, in loaded chunks and where the terrain allows; the rest of a far build stays in the history. Error if the history is empty |
 | `build_history` | `by?` | the kept builds, newest first; `data.builds`: `index`, `when` (epoch ms), `author`, `blocks`, `x`,`y`,`z` (center), `dimension`. `by` limits to that author |
 | `eat` | | error if not hungry or no food |
@@ -63,11 +79,17 @@ The mod trusts the authenticated brain: **who may ask for what is enforced by th
 | `pokemon_watch` | `enabled?`, `by` | chat warnings for shiny and rare, no model call |
 | `pokemon_team`, `pokemon_send`, `pokemon_recall` | `species?` | the NPC's own party |
 | `pokemon_battle` | `by` | friendly battle with copies of both teams |
-| `pokemon_catch` | `target?`, `by?` | throws a ball; refuses owned, shiny and rare |
+| `pokemon_battle_stop` | `by?`, `owner?` | ends a friendly NPC battle for its participant; `owner=true` allows the verified owner to stop any NPC friendly battle |
+| `pokemon_catch` | `target?`, `by?` | starts a cancellable wild battle and capture task; `data.task`; refuses owned, shiny and rare targets |
 | `gather` | `what` (tree, looking, items or a natural block id), `count?`, `give?`, `store?`, `by?` | task reasons `done`, `nothing`, `blocked`, `no_tool` |
 | `give_items` | `player`, `item?`, `count?` | only items the NPC has |
 | `chest` | `action` (store, take), `item?`, `count?`, `give?`, `by?` | |
 | `protect` | `player` | follows and attacks hostiles near that player |
 | `clear_area` | `near?` (player), `radius?` (2-24), `type?`, `one?` | ends with `cleared`, `unreachable` or `timeout` |
 
-The mod sends `{type:"task", task, kind, ok, reason}` when walking ends. `reason`: `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A newer request replaces the current one without a `task` message.
+The mod sends `{type:"task", task, kind, ok, reason, detail?}` when a task ends. `detail` is optional context with a location, a concrete cause, or a suggestion; the brain includes it in the player's result. Movement reasons include `arrived`, `no_path`, `stuck`, `other_dimension`, `target_left`, `gone`, `cancelled`. A movement replaced by another one sends `cancelled` for the old task before the new one can finish. A body action response that replaces an active script includes `data.replacedTasks` with the cancelled task numbers; the brain passes that fact to the current agent in the same tool result, without another model call. A survival flee also returns the cancelled work result so a waiting script receives the failure. `blueprint_build` may also include `report` with its verification summary. A script completion includes `kind:"script"`, its task number, `report`, and `notify` (the combined `script_run.notify_on_end` / Lua `notify_on_end()` request); each script completion is handled independently. `pokemon_catch` ends with `kind:"capture"`; its `reason` and Portuguese `report` describe the outcome (`captured`, `fled`, `fainted`, `team_down`, `no_balls`, `failed`, or `cancelled`). `pokemon_battle_stop` safely ends a friendly battle without changing either real team.
+
+## Team care and gym guide (0.32.0)
+
+- `pokemon_manage` `{action: heal|swap|give|take|pc|to_pc|from_pc, slot?, other?, item?}`: only the NPC's own team.
+- `pokemon_gyms` `{}`: the requester's series, level cap and next key trainers (rctmod, read only).

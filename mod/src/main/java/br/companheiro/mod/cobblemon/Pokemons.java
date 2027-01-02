@@ -19,6 +19,8 @@ import java.util.UUID;
  * carregada quando o mod esta instalado, entao o companheiro roda sem ele.
  */
 public interface Pokemons {
+    enum ResultadoCaptura { EM_ANDAMENTO, CAPTURADO, FUGIU, DESMAIOU, TIME_CAIDO, SEM_BOLAS, CANCELADO, TEMPO, VENCEU, PERDEU, FALHA }
+    record CapturaIniciada(UUID id, String texto) {}
     /** Um Pokemon no mundo. dono: nome do treinador, "" se e selvagem. raro: etiqueta ou "". */
     record Visto(Entity entidade, String especie, int nivel, boolean shiny, String dono, String raro) {
         public boolean selvagem() {
@@ -39,13 +41,31 @@ public interface Pokemons {
     /** Batalha amistosa (com copias) entre quem pediu e a equipe do NPC. */
     String batalhar(NpcJogador npc, ServerPlayer adversario);
 
-    /** Arremessa uma pokebola num selvagem comum. */
-    default String capturar(NpcJogador npc, Visto alvo) {
-        return capturar(npc, alvo, false);
-    }
+    /** Consulta ao que o jogo carregou: especie, item que cai, ou o que nasce onde a pessoa esta. */
+    String pokedex(ServerLevel mundo, net.minecraft.core.BlockPos onde, String especie, String item);
 
-    /** raros: true libera tentar shiny e raro que ja existe no mundo (nunca spawna). So o cerebro liga. */
-    String capturar(NpcJogador npc, Visto alvo, boolean raros);
+    /** Inicia batalha selvagem cancelável e gasta apenas bolas que o NPC realmente possui. */
+    default CapturaIniciada iniciarCaptura(NpcJogador npc, Visto alvo, boolean raros) {
+        throw new IllegalStateException("wild battles are unavailable");
+    }
+    /** Desafia o chefe de uma raid em que o NPC ja foi aceito (cobblemonraiddens); o resultado sai por resultadoCaptura. */
+    default CapturaIniciada desafiarRaid(NpcJogador npc, String qual) {
+        throw new IllegalStateException("raids are unavailable");
+    }
+    /** Cuida so do time do proprio NPC: heal, swap, give, take, to_pc, from_pc, pc. */
+    default String cuidarDoTime(NpcJogador npc, String acao, int vaga, int outra, String nome) {
+        throw new IllegalStateException("team care is unavailable");
+    }
+    /** Nivel maximo e proximos lideres de quem pediu (rctmod), so leitura. */
+    default String ginasios(ServerPlayer quem) {
+        throw new IllegalStateException("there is no gym guide without the trainer mod");
+    }
+    default ResultadoCaptura resultadoCaptura(UUID id) { return ResultadoCaptura.FALHA; }
+    default void cancelarCaptura(UUID id) {}
+    default String pararBatalhaAmistosa(NpcJogador npc, ServerPlayer quem, boolean dono) {
+        throw new IllegalStateException("friendly battle is not active");
+    }
+    default void tick() {}
 
     /** True se o item nao pode ser usado agora porque o jogador esta numa batalha amistosa. */
     boolean itemBloqueado(ServerPlayer jogador, ItemStack item);
@@ -60,6 +80,9 @@ public interface Pokemons {
     boolean sobraDeBatalha(Entity e);
 
     boolean ehPokemon(Entity e);
+
+    /** Nome ingles da especie de um Pokemon carregado; vazio para outros seres ou integracao ausente. */
+    default String especie(Entity e) { return ""; }
 
     /** O Pokemon pertence a esse jogador. */
     boolean ehDe(Entity e, UUID dono);
@@ -76,6 +99,9 @@ public interface Pokemons {
     static String simples(String nome) {
         return nome.toLowerCase(java.util.Locale.ROOT).replace("cobblemon:", "").replaceAll("[^a-z0-9]", "");
     }
+
+    /** Quantos Pokemon o NPC capturou desde que o servidor ligou. */
+    int capturas();
 
     /** As unicas bolas que o NPC arremessa, da mais barata para a mais cara. Nunca a Master Ball. */
     List<String> BOLAS = List.of("poke_ball", "premier_ball", "great_ball", "ultra_ball");
@@ -110,6 +136,7 @@ public interface Pokemons {
                     }
                     if (metodo.getReturnType() == boolean.class) return false;
                     if (metodo.getReturnType() == List.class) return List.of();
+                    if (metodo.getReturnType() == int.class) return 0;
                     throw new IllegalStateException("Cobblemon support is disabled: incompatible version");
                 });
     }

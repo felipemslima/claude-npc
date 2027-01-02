@@ -48,6 +48,9 @@ public final class Principal {
                         ferramentas, () -> instrucoes(conexao.info(), rotulo.equals("dono")), idioma);
         Cerebro cerebro = new Cerebro(config, conexao, idioma, substituto != null ? substituto : claude,
                 Duration.ofSeconds(1));
+        cerebro.diario.resumidor = new ResumidorClaude(config);
+        // o que ficou sem resumir da ultima vez
+        cerebro.diario.talvezResumir(config.linhasDoDiario() == 0 ? 0 : 15);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             cerebro.close();
             mcp.close();

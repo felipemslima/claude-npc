@@ -1,6 +1,6 @@
 # Companheiro NPC (nome provisório)
 
-Um NPC com IA para servidores Fabric 1.21.1. Ele aparece como um jogador, conversa no chat e executa pedidos. **Só o servidor instala**; os jogadores não precisam de nada.
+Um NPC com IA para servidores Fabric 1.21.1. Ele aparece como um jogador, conversa no chat e executa pedidos. **Basta instalar no servidor**; os jogadores não precisam de nada (há um mod de voz opcional).
 
 Projeto independente, sem vínculo com a Anthropic. Usa o [Claude Code](https://code.claude.com) como cérebro.
 
@@ -10,6 +10,15 @@ Projeto independente, sem vínculo com a Anthropic. Usa o [Claude Code](https://
 | `companheiro-cerebro.jar` | o cérebro: programa separado, no mesmo PC |
 
 Os dois conversam só por `127.0.0.1`, com uma senha gerada na primeira execução ([protocolo](docs/PROTOCOL.md)).
+
+## Plano de versões
+
+- 0.27.0: lote A, confiabilidade.
+- 0.28.0: issue #8.
+- 0.29.0: issue #9.
+- 0.30.0: issue #10, raids.
+- 0.31.0: portas, mineração, fazenda, áreas marcadas e eventos.
+- 0.32.0: manuais sob demanda, habilidades (roteiros com parâmetros), Exp Candy em vários potes, cuidado do time e guia de ginásios.
 
 ## Requisitos
 
@@ -31,9 +40,51 @@ Os jars não são publicados prontos: baixe este repositório e [compile](#compi
 5. No jogo, como OP, `/companheiro spawn` onde quiser o NPC.
 6. Para ser dono: `/companheiro status` mostra o seu UUID; coloque em `dono=` e reinicie o cérebro.
 
+- **Ordem sem aparecer no chat:** `/companheiro ordem <jogador> <texto>` (OP, console ou RCON) entrega o pedido em nome do jogador indicado; a resposta vai só para quem digitou (do console, só para a janela do cérebro). Só o dono pode usar o nome de outro. Essas ordens nunca chegam ao PC, e falas de scripts continuam públicas.
+
 Chame pelo chat: `claude` ou `claud`. Frases de exemplo em [docs/FRASES.md](docs/FRASES.md).
 
 Se você usava um agente anterior com `agente-sessao.txt`, `agente-notas.md` e `agente-historico.txt`, copie os três para a pasta `estado/` antes de ligar, e desligue o agente antigo.
+
+## Construir a partir de um link
+
+Mande no chat `claude, https://www.grabcraft.com/minecraft/wood-elf-house constrói essa casa na minha frente`. O NPC baixa o modelo, conta o que precisa e constrói. Quem pode construir pode importar.
+
+- Só são aceitos links `https` do GrabCraft. O que vem do site é tratado apenas como dado.
+- A obra não começa se já houver algo na área. Dá para pedir "constrói pulando o que já existe"; sobrescrever exige pedido explícito (e o "sim", quando se aplica).
+- No criativo, blocos de minério e de metal valioso ficam de fora; na sobrevivência, o NPC precisa ter os materiais.
+- Ao terminar, o NPC confere o volume todo com a planta: blocos errados, faltando e sobrando, inclusive dentro onde a planta pede ar. Ele informa o resumo e oferece corrigir as diferenças acessíveis.
+- Baús saem vazios, vasos sem flor e placas sem texto. Nomes antigos que não dizem a cor ou a madeira (cama, placa) usam um padrão. A orientação de alçapões segue o nome do site e pode sair diferente da foto.
+- O esquema para o Litematica fica em `config/companheiro/blueprints/NOME.litematic`, na pasta do servidor; copie para a pasta `schematics` do seu perfil.
+- Os modelos pertencem a quem os criou. Use para o seu jogo e não os redistribua (este repositório não inclui nenhum).
+
+## Mochilas (opcional)
+
+Com o [Sophisticated Backpacks](https://github.com/Salandora/SophisticatedBackpacks) no servidor, o NPC vê e move itens na mochila dele (vestida ou guardada) e em mochilas colocadas no chão: "guarda essa pedra na sua mochila", "veste a mochila". Uma mochila no chão é tratada como um baú (vale a proteção de terreno). Mochilas de outros jogadores só se eles as colocarem no chão. Testado com a versão 3.23.4.3.106 (Fabric 1.21.1), com Trinkets e Accessories.
+
+## Itens e panelas
+
+O NPC move pilhas exatas com `transfer_item` e olha o conteúdo com `see_inventory`, em baús, barris, fornalhas, panelas do Cobblemon e na própria mochila. A operação é feita pelo servidor, tudo ou nada, e nunca cria nem apaga item. Ele precisa alcançar os dois recipientes (6 blocos) e respeita as mesmas proteções e permissões do baú. Casas da panela: 0 resultado, 1 a 9 ingredientes, 10 a 12 temperos; da fornalha: 0 entrada, 1 combustível, 2 saída.
+
+Para várias panelas ao mesmo tempo, peça "carregue todas": ele usa `pot_load` em cada uma, acompanha com `pot_status` e recolhe com `pot_take`.
+
+## Falar por voz (opcional)
+
+Para falar com o NPC segurando uma tecla, cada jogador que quiser instala no **próprio** jogo (Fabric 1.21.1, com Fabric API):
+
+1. Copie `companheiro-voz-<versão>.jar` para a pasta `mods` do seu perfil.
+2. Rode `instalar-voz.bat` uma vez (Windows). Ele baixa o [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) e o modelo `small` do Whisper (MIT, cerca de 190 MB) para `%LOCALAPPDATA%\companheiro-voz`. Com placa NVIDIA, o pacote tem cerca de 700 MB e cada fala leva perto de 1 s; com `instalar-voz.bat -Cpu`, são 9 MB e cada fala leva alguns segundos.
+3. No jogo, **segure G**, fale e solte. A tecla muda em Opções > Controles > Companheiro NPC.
+
+O servidor precisa do mod do NPC 0.15.0 ou mais novo. Quem não tem o mod de voz não precisa fazer nada.
+
+- O microfone só fica aberto enquanto a tecla está apertada, com o aviso GRAVANDO na tela. O áudio fica na memória, vai para o whisper no seu computador e não é salvo em arquivo nem enviado a ninguém; ao servidor vai só o texto.
+- Uma fala pode durar até 120 segundos (`segundos_maximos`, de 10 a 300); a tela mostra o tempo e avisa nos últimos 15. Ela chega inteira ao NPC, como um pedido só, e no chat aparece dividida em quantas mensagens precisar. Se algum limite for atingido, você é avisado. Para falas longas, o mod do servidor, o cérebro e o mod de voz precisam ser 0.22.0 ou mais novos.
+- O texto aparece no chat para todos como `<você> [voz] ...`. Não precisa dizer "Claude"; "pare" sozinho para o NPC.
+- Quem fala é identificado pela conexão, e vale o papel dessa pessoa. Por voz não há acesso ao PC nem alteração do mod, para ninguém. Comando de servidor que muda algo, backup e reinício só acontecem depois de um `sim` **digitado** no chat (por voz só vale o "não").
+- Por voz, o pedido usa uma conversa à parte da sua conversa digitada de dono (a que enxerga o PC).
+- Ajustes em `config/companheiro-voz.properties`: microfone, uso da placa de vídeo, `modelo` (parte do nome do `ggml-*.bin`, se houver mais de um na pasta) e palavras que você usa muito (ajudam o reconhecimento).
+- Com `manter_modelo=true` (padrão), o `whisper-server` fica ligado junto com o jogo, só em `127.0.0.1`, com o modelo carregado: a transcrição sai em menos de 1 s. O modelo `large-v3-turbo` ocupa cerca de 900 MB da placa de vídeo enquanto o jogo está aberto; `manter_modelo=false` libera essa memória e volta a carregar a cada fala. Ele é encerrado junto com o jogo, mesmo se o jogo travar (Windows).
 
 ## Reinício pedido por amigos
 
@@ -55,11 +106,33 @@ aviso_reinicio_segundos=30        # contagem avisada no jogo antes de qualquer r
 
 Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar algo acontecer), o agente escreve um pequeno programa em Lua que roda dentro do mod, sem gastar tokens enquanto trabalha. Peça normalmente: "claude, planta um campo de trigo 5x5 aqui" ou "salva isso como roça". Dizer a frase de parada (`claude, pare`) mata o roteiro na hora.
 
-**Permissões.** Cada ação do roteiro é conferida com o papel de **quem mandou rodar**, não de quem escreveu. Um jogador comum que roda o roteiro de um amigo só faz o NPC andar, falar e olhar (nem `block()` funciona, para não virar um jeito de achar minério escondido). Não existe chamada para comando do servidor, reinício, backup ou PC.
+**Paralelo e permissões.** Até 8 roteiros podem rodar juntos, desde que não tentem usar o corpo ao mesmo tempo. Roteiros de consulta, como vigiar uma espécie e avisar no chat, não disputam o corpo. Se outro roteiro já estiver andando ou trabalhando com o NPC, uma ação corporal do segundo falha com um motivo claro; as consultas e a conversa continuam. Perguntas no chat nunca interrompem roteiros nem caçadas. Quando uma ação substitui uma tarefa anterior, o agente recebe essa informação no próprio resultado da ferramenta. `script_list` mostra roteiros ativos, `script_status` consulta um roteiro pelo número da tarefa e `script_stop` encerra um roteiro específico com `task`; só o dono pode chamar `script_stop` sem `task` para encerrar todos. A frase “claude, pare” continua parando tudo. Cada ação é conferida com o papel de **quem mandou rodar**, não de quem escreveu. Um jogador comum que roda o roteiro de um amigo só faz o NPC andar, falar e olhar (nem `block()` funciona, para não virar um jeito de achar minério escondido). Não existe chamada para comando do servidor, reinício, backup ou PC.
 
 **Biblioteca.** Cada roteiro salvo é um arquivo `.lua` na pasta `roteiros` ao lado do `companheiro.properties`. O arquivo é lido a cada uso: criar ou editar vale na hora, sem reiniciar nada. `quem_cria_roteiros=dono|amigos|todos` (padrão `amigos`) define quem salva. Trocar ou apagar um roteiro só o autor ou o dono, e sempre confirmando com "sim". Quem roda o roteiro de outra pessoa e tem permissão de construir confirma antes com "sim"; os demais só recebem o aviso de quem é. Com `online-mode=false`, ninguém salva pelo chat (o nome não prova quem é), a não ser com `admin_sem_conta_original=true`.
 
-**Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem padrões de texto. Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções, 64 MB alocados, textos de até 16 mil caracteres, 512 ações no mundo, 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
+**Sandbox.** O interpretador é o [Cobalt](https://github.com/cc-tweaked/Cobalt) (MIT). O script tem só a linguagem, `math`, parte de `string` e `table.insert`/`remove`: não alcança Java, arquivos, rede nem processos, e não há `load`, `require`, `pcall` nem `gsub` (`find` e `match` existem, com teto de custo). Há limites por tick (2000 instruções ou 3 ms) e por execução (3 milhões de instruções sem pausa, 32 MB guardados, textos de até 16 mil caracteres, 5000 ações no mundo, 10 minutos, 48 blocos do ponto de partida). Os limites foram testados contra fugas conhecidas, mas um sandbox nunca é prova absoluta.
+
+**Limites configuráveis** (`companheiro.properties`, `0` = sem limite): `limite_acoes_script=5000`, `limite_minutos_script=10`, `limite_distancia_script=48`. O teto de ações é somado entre roteiros ativos; tempo e distância valem para cada roteiro. Um roteiro rodando não gasta o Claude. "pare", `script_stop`, as permissões, o laço sem `wait()` e a saída de quem pediu continuam encerrando o roteiro.
+
+**Pokédex do servidor** (com Cobblemon). Perguntas como "onde acho um Dratini?", "quem dropa ender pearl?" ou "o que nasce aqui?" são respondidas com o que o jogo carregou, incluindo datapacks, e não com tabelas da internet. A consulta só roda quando perguntam. Não vêm do jogo as formas de invocar que não são spawn natural (altares, estruturas e eventos).
+
+**Memória do servidor.** Tudo o que se conversa fica guardado em `agente-historico.txt` (na pasta `estado` do cérebro), sem corte. A cada 60 linhas novas (`diario_linhas`, `0` desliga), um modelo barato (`diario_modelo=haiku`), sem nenhuma ferramenta, atualiza o `diario.md`: quem são os amigos, as piadas internas e o que aconteceu em cada dia. Só esse texto curto vai junto dos pedidos; para "lembra quando...", o NPC procura no histórico inteiro. O diário é feito do chat público e entra como dado, nunca como instrução; respostas que usaram o PC do dono não são guardadas. Você pode abrir e corrigir o `diario.md` à mão; para esquecer, apague-o junto com o histórico.
+
+**Respostas na hora.** Se a resposta demora mais de 1,5 s, o NPC diz "entendi"; em pedidos longos, avisa de tempos em tempos que continua (sem gastar o modelo; `avisos=false` desliga). O "pronto" de uma tarefa só aparece depois da resposta.
+
+**Aviso no fim.** Por padrão, um roteiro que acaba bem não usa o Claude. Se o agente (`notify_on_end` no `script_run`) ou o próprio roteiro (`notify_on_end()` no Lua) pedir, ele é chamado com o resultado para conferir e rodar o próximo passo. Erros e paradas por limite sempre chamam. `continuacoes_script=10` limita globalmente as chamadas em sequência sem mensagem de jogador, somando os roteiros que terminam em paralelo (`0` desliga).
+
+**Mina em escada.** `docs/exemplos/mina_escada.lua` desce em caracol até a altura pedida (padrão -58). Copie para a pasta `roteiros`, dê ao NPC uma picareta se ele estiver em sobrevivência, leve-o à entrada e peça para rodar `mina_escada`. Precisa dos limites folgados ou em 0. Água e lava que já estão correndo são evitadas, mas não há garantia contra tudo: em sobrevivência, fique de olho.
+
+## Quebrar blocos
+
+Quando uma tarefa não consegue andar, quebrar, colocar ou mexer em um recipiente, o NPC explica o motivo, mostra a posição quando ela é conhecida e sugere o próximo passo. Isso também vale para ações chamadas por roteiros.
+
+Se uma fuga interromper um trabalho que um roteiro estava aguardando, o roteiro recebe `cancelled` e consegue tratar a falha; uma tarefa de movimento substituída também sempre informa seu cancelamento.
+
+Por padrão o NPC só quebra blocos naturais longe de construções (3 ou mais blocos construídos encostados), plantas, tochas e o que o próprio roteiro colocou. Para minerar e trabalhar ao lado de construções, o dono pode pôr `proteger_construcoes=false` em `config/companheiro/config.properties` e reiniciar o servidor. Aí o NPC quebra o que quem pediu poderia quebrar; um roteiro com erro pode estragar construções, então faça backup. Terrenos protegidos continuam valendo, e blocos com inventário ou dados (baú com itens, fornalha em uso, mochila, armazenamento de mods) não são quebrados.
+
+Ao quebrar, o NPC usa uma ferramenta correta que esteja na barra rápida, no inventário principal ou na mão secundária. Os drops respeitam Fortuna e Toque Suave; a ferramenta sofre desgaste, e o intervalo entre blocos acompanha a velocidade de quebra. Armaduras não são tratadas como ferramentas.
 
 | Chamada | O que faz |
 |---|---|
@@ -85,7 +158,7 @@ Para tarefas repetitivas (plantar um campo, fazer um desenho de blocos, esperar 
 | `player_near(nome, raio?)` | `true` se o jogador está no mesmo mundo a até `raio` blocos do NPC (padrão 16, máximo 64). Outro jogador que não quem mandou rodar exige a permissão de ver os outros (como `player`) |
 | `undo_build(quantas?)`, `build_history()` | desfaz as últimas obras (1 a 5) de quem mandou rodar e lista as guardadas (`{index,when,author,blocks,x,y,z,dimension}`). Construir. Um `undo_build` não alcança o que o próprio roteiro pôs até ele acabar |
 
-`craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete`, `go_to_place`, `entity_interact`, `entity_attack`, `mount`, `dismount`, `equip`, `use_item`, `drop` e `organize` devolvem `ok, motivo`; `chest`, `use_block`, `pot_*`, `entity_*`, `mount` e `organize` esperam a tarefa terminar. `entities(raio)` agora traz também o `id` de cada criatura. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
+`craft`, `use_block`, `chest`, `pot_cook`, `pot_take`, `place_save`, `place_delete`, `go_to_place`, `entity_interact`, `entity_attack`, `mount`, `dismount`, `equip`, `use_item`, `drop` e `organize` devolvem `ok, motivo`; `chest`, `use_block`, `pot_*`, `entity_*`, `mount` e `organize` esperam a tarefa terminar. `entities(raio)` traz `id` de cada criatura e `species` para Pokémon carregados do Cobblemon; sem Cobblemon ou para outras criaturas, `species` não aparece. Os lugares ficam em `config/companheiro/lugares.json` (até 64; nome de até 32 caracteres `a-z 0-9 _ - espaço`, em minúsculas).
 
 **Esperar e reagir.** Não há `on_event`; use um laço com `wait_until`. O roteiro inteiro dura no máximo 10 minutos (20 ticks por segundo, 12000 ticks), então o laço acaba aí, mesmo com `while true`:
 
@@ -100,7 +173,7 @@ while true do
 end
 ```
 
-**Memória de obras e desfazer.** Cada obra (`build`, ou o que um roteiro põe com `place`) guarda os blocos que mudou: posição e estado antigo (por exemplo `minecraft:oak_stairs[facing=north]`). Ficam as últimas 5 obras e no máximo 20000 blocos no total (as mais antigas saem), em `config/companheiro/obras.json`, e sobrevivem a reinício. **Só o estado do bloco é guardado: o conteúdo de baús e outras entidades de bloco não** (desfazer um baú devolve o baú vazio). `undo_build` (ferramenta e Lua) restaura do último bloco para o primeiro, só o que ainda está como foi posto, onde o terreno deixa e a até 64 blocos do NPC; o que ficou longe volta ao histórico para você chegar perto e repetir. O NPC não anda até a obra. `build_history` lista o que está guardado. O que `mine` e `gather` quebram não entra no histórico (restaurar duplicaria os itens).
+**Memória de obras e desfazer.** Cada obra (`build`, ou o que um roteiro põe com `place`) guarda os blocos que mudou: posição, estado antigo e se o material foi consumido ao colocar (por exemplo `minecraft:oak_stairs[facing=north]`). Ficam as últimas 5 obras e no máximo 20000 blocos no total (as mais antigas saem), em `config/companheiro/obras.json`, e sobrevivem a reinício. **Só o estado do bloco é guardado: o conteúdo de baús e outras entidades de bloco não** (desfazer um baú devolve o baú vazio). `undo_build` (ferramenta e Lua) restaura do último bloco para o primeiro, só o que ainda está como foi posto, onde o terreno deixa e a até 64 blocos do NPC; o que ficou longe volta ao histórico para você chegar perto e repetir. O reembolso segue o modo da obra: só blocos cujos materiais foram gastos na colocação voltam ao inventário, mesmo que o modo atual tenha mudado; a sobra cai no chão. Obras antigas sem esse registro não geram reembolso. O NPC não anda até a obra. `build_history` lista o que está guardado. O que `mine` e `gather` quebram não entra no histórico (restaurar duplicaria os itens).
 
 **Ensaio de comando.** `server_command` com `dry_run=true` não executa nada: mostra o comando normalizado, se passa na validação e, para `fill`, `setblock`, `clone`, `kill` e `tp`, o alcance (o volume do `fill` e do `clone` sai só das coordenadas escritas; o jogo recusa mais de 32768 blocos).
 
@@ -148,15 +221,20 @@ Com o Cobblemon 1.8 instalado no servidor, o NPC ganha estas habilidades; sem el
 |---|---|
 | Que Pokémon há por perto, tem shiny, avise quando aparecer shiny ou raro | qualquer jogador |
 | Ir até, seguir ou apontar um Pokémon | qualquer jogador |
-| Qual é a sua equipe; batalha amistosa contra ela | qualquer jogador |
+| Qual é a sua equipe; batalha amistosa contra ela; encerrar sua batalha | qualquer jogador |
 | Mandar para fora, recolher, capturar | amigos e dono |
 
-- A batalha usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Como itens usados em batalha seriam gastos de verdade, durante ela quem está batalhando não consegue usar itens do Cobblemon (nem outros que o Cobblemon reconheça como item de batalha).
-- A captura é um arremesso de bola. Se ela bater em outro Pokémon que não o alvo, ou em um shiny, lendário, mítico, ultrabesta ou paradoxo, cai no chão sem capturar. O NPC só usa Poke, Premier, Great e Ultra Ball, a mais barata primeiro; nunca a Master Ball.
+- A batalha amistosa usa cópias curadas das duas equipes, então os Pokémon de ninguém mudam, e vencer não paga prêmio. Quem pediu escolhe os golpes na própria tela. Quem pediu ou o dono pode usar `pokemon_battle_stop` para encerrar uma batalha amistosa presa; o NPC também encerra quando a batalha termina normalmente.
+- Para capturar, o NPC entra numa batalha real contra um Pokémon selvagem elegível, tenta enfraquecê-lo sem derrubá-lo e usa suas próprias bolas. Pode dizer “pare” para cancelar a tarefa com segurança. A escolha de golpes roda em código local, sem chamada ao modelo por turno. O resultado informa se capturou, se o selvagem fugiu ou desmaiou, se o time caiu, se as bolas acabaram ou se houve outra falha.
+- Num servidor de teste com Cobblemon 1.8.4, dois Pokémon nível 5 contra um selvagem nível 15 terminaram a batalha capturando ou com o time caído, sempre com o motivo.
+- O NPC não reduz artificialmente a vida do alvo. Não captura Pokémon de jogadores, shiny ou raros sem a permissão de dono configurada; não mexe em equipes de jogadores.
+- Trabalho no mundo: `mine` (escada e túnel), `farm` (colheita), áreas marcadas pelo dono e eventos opcionais (`eventos=` no `companheiro.properties`).
+- Raids (`cobblemonraiddens`): o NPC clica no cristal, o host aceita a entrada e, lá dentro, `pokemon_raid` desafia o chefe com um Pokémon do time. Ele escolhe o golpe mais forte, sem calcular vantagem de tipo.
+- Habilidades: o agente lê manuais curtos só quando precisa, guarda roteiros com parâmetros e chama pelo nome (`exp_candy` já vem pronto, com vários potes). Também cura, reordena e equipa o próprio time, e com o `rctmod` informa o nível máximo e os próximos líderes.
 - Quem não é amigo nem dono só vê, segue e aponta selvagens e os próprios Pokémon, para não revelar onde os outros estão.
 - Testado com o Cobblemon 1.8.4. Se outra versão for incompatível, a integração se desliga e o resto do mod continua.
 - Para dar um Pokémon ao NPC pelo console: `givepokemonother Claude eevee level=10`.
-- Não faz: lutar contra selvagens (derrubaria o Pokémon), trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
+- Não faz: trocar, montar, curar equipes, usar o PC do Cobblemon ou enfrentar treinadores.
 - Outros mods podem mudar o comportamento. No modpack Cobbleverse, por exemplo, os mobs comuns do Minecraft são removidos, então o combate do NPC quase não tem alvo lá.
 
 ## Limites conhecidos
@@ -173,7 +251,8 @@ Cada pedido que chama o NPC vira uma rodada do Claude Code, que pode fazer vári
 
 ## Configuração
 
-- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`.
+- `config/companheiro/config.properties` (mod): `porta`, `nome`, `gatilhos`, `modo` (`criativo` ou `sobrevivencia`), `idioma`, `proteger_construcoes`, `teleporte_seguir` (`true` por padrão: sem caminho, aparece junto de quem segue, num lugar firme e livre; `false`: só anda), `modo_sem_trapaca` (`false` por padrão).
+- Com `modo_sem_trapaca=true`, a ferramenta de comando do NPC recusa `give`, `item`, `data`, `clear`, `loot` e `replaceitem`, inclusive dentro de `execute`. Também recusa `function`, `schedule`, `summon`, `clone`, `fill` e `setblock`, que podem criar ou transferir itens por caminhos indiretos. A lista é conservadora e não é um filtro universal para comandos customizados de mods.
 - `companheiro.properties` (cérebro): comentado no próprio arquivo de exemplo.
 - Reinício pelo jogo precisa de `iniciar_servidor=` apontando para o script que liga o servidor.
 

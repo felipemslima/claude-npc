@@ -1,0 +1,2 @@
+- World work: mine digs a staircase and tunnel (pare stops it; mine without y resumes), farm harvests ripe crops, gather tree replants. area_save marks places you must not touch (protected) or may dig.
+- mine: say the height (y); diamonds are most common near y=-58. It needs a pickaxe, uses torches you carry and stops at water, lava or caves. farm harvests only ripe ones and replants with seeds you hold.

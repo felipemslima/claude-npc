@@ -44,6 +44,19 @@ public final class Comandos {
         };
     }
 
+    /** So consulta, nao muda nada. Pedido por voz de qualquer outro comando espera um "sim" digitado. */
+    public static boolean soLeitura(String comando) {
+        String[] p = comando.strip().split("\\s+");
+        String raiz = raiz(comando);
+        if (SO_LEITURA.contains(raiz)) return true;
+        return switch (raiz) {
+            case "time" -> p.length >= 2 && p[1].equals("query");
+            case "data" -> p.length >= 2 && p[1].equals("get");
+            case "difficulty" -> p.length == 1;
+            default -> false;
+        };
+    }
+
     /** Limite do jogo para fill e clone, em blocos por comando. */
     static final long LIMITE_DE_BLOCOS = 32_768;
 

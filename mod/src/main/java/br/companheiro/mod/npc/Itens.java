@@ -38,6 +38,10 @@ public final class Itens {
     /** Indice do item no inventario: id exato primeiro, depois um pedaco do id ou do nome. -1 se nao tem. */
     static int achar(Inventory inv, String pedido, boolean soMochila) {
         String q = pedido == null ? "" : pedido.strip().toLowerCase(Locale.ROOT).replace("minecraft:", "").replace(' ', '_');
+        // "cobblemon:campfire_pot_red": o nome com o mod tambem vale
+        int doisPontos = q.indexOf(':');
+        String mod = doisPontos < 0 ? "" : q.substring(0, doisPontos);
+        q = q.substring(doisPontos + 1);
         if (q.isEmpty()) return -1;
         int ate = soMochila ? 36 : inv.getContainerSize();
         for (int passo = 0; passo < 2; passo++) {
@@ -45,6 +49,7 @@ public final class Itens {
                 ItemStack s = inv.getItem(i);
                 if (s.isEmpty() || Trabalho.emprestado(s)) continue;
                 String id = id(s);
+                if (!mod.isEmpty() && !BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals(mod)) continue;
                 if (passo == 0 ? id.equals(q) : id.contains(q)
                         || s.getHoverName().getString().toLowerCase(Locale.ROOT).replace(' ', '_').contains(q)) return i;
             }
@@ -53,8 +58,30 @@ public final class Itens {
     }
 
     /** slot: main, off, head, chest, legs, feet; null = o lugar natural do item (armadura, escudo) ou a mao. */
+    /** equip "empty": deixa a mao (ou a outra mao, slot off) vazia sem jogar nada fora. */
+    private static String esvaziarMao(Inventory inv, String slot) {
+        boolean outra = slot != null && slot.strip().toLowerCase(Locale.ROOT).startsWith("off");
+        if (!outra) {
+            if (inv.getItem(inv.selected).isEmpty()) return "my hand is empty";
+            for (int k = 0; k < 9; k++) {
+                if (inv.getItem(k).isEmpty()) {
+                    inv.selected = k;
+                    return "my hand is empty";
+                }
+            }
+        }
+        int de = outra ? MAO_SECUNDARIA : inv.selected;
+        if (inv.getItem(de).isEmpty()) return "that hand is empty";
+        int livre = inv.getFreeSlot();
+        if (livre < 0) throw new IllegalStateException("my inventory is full");
+        inv.setItem(livre, inv.getItem(de));
+        inv.setItem(de, ItemStack.EMPTY);
+        return "that hand is empty";
+    }
+
     public static String equipar(NpcJogador corpo, String item, String slot) {
         Inventory inv = corpo.getInventory();
+        if (item.strip().equalsIgnoreCase("empty")) return esvaziarMao(inv, slot);
         int origem = achar(inv, item, false);
         if (origem < 0) throw new IllegalStateException("I do not have " + item);
         ItemStack peca = inv.getItem(origem);
@@ -135,6 +162,11 @@ public final class Itens {
      * bloco; sem alvo usa no que o NPC esta mirando. vezes: repete (1 a 16) enquanto o jogo aceitar.
      */
     public static String usar(NpcJogador corpo, ServerPlayer quem, BlockPos alvo, int vezes) {
+        return usar(corpo, quem, alvo, vezes, false);
+    }
+
+    /** agachado: como um jogador segurando shift. */
+    public static String usar(NpcJogador corpo, ServerPlayer quem, BlockPos alvo, int vezes, boolean agachado) {
         ServerLevel mundo = corpo.serverLevel();
         if (corpo.getMainHandItem().isEmpty()) throw new IllegalStateException("my hand is empty (use equip first)");
         if (alvo != null) corpo.lookAt(EntityAnchorArgument.Anchor.EYES, alvo.getCenter());
@@ -148,12 +180,18 @@ public final class Itens {
         }
         if (mira != null) {
             BlockState estado = mundo.getBlockState(mira.getBlockPos());
-            if (!Terreno.podeUsar(mundo, quem, corpo, mira.getBlockPos())) throw new IllegalStateException("protected block");
+            if (!Terreno.podeAlterar(mundo, quem, corpo, mira.getBlockPos())) throw new IllegalStateException("protected block");
             if (estado.isAir() || !estado.getFluidState().isEmpty()) mira = null;   // balde na agua: so o olhar conta
+        }
+        if (agachado && mira != null
+                && !Terreno.podeAlterar(mundo, quem, corpo, mira.getBlockPos().relative(mira.getDirection()))) {
+            throw new IllegalStateException("protected place");
         }
         String nome = id(corpo.getMainHandItem());
         int feitos = 0;
         InteractionResult r = InteractionResult.PASS;
+        corpo.setShiftKeyDown(agachado);   // so depois das permissoes
+        try {
         for (int k = 0; k < Math.clamp(vezes, 1, USOS_MAXIMOS); k++) {
             ItemStack mao = corpo.getMainHandItem();
             if (mao.isEmpty()) break;
@@ -164,6 +202,9 @@ public final class Itens {
             if (!r.consumesAction()) break;
             feitos++;
             if (corpo.isUsingItem()) break;   // comer e beber levam alguns ticks: um por vez
+        }
+        } finally {
+            corpo.setShiftKeyDown(false);
         }
         if (feitos == 0) throw new IllegalStateException("using " + nome + " did nothing (" + r + ")");
         corpo.swing(InteractionHand.MAIN_HAND, true);

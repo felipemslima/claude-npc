@@ -1,0 +1,23 @@
+plugins {
+    id 'fabric-loom' version '1.10.5'
+}
+
+base { archivesName = "${nome_tecnico}-voz" }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand version: project.version }
+}
+
+tasks.named('jar') {
+    into('META-INF/licenses') {
+        from rootProject.file('LICENSE')
+    }
+}

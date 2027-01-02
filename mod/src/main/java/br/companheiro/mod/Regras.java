@@ -23,6 +23,15 @@ public final class Regras {
         return CAI_OU_FERE.matcher(bloco).matches();
     }
 
+    private static final Pattern BLOCO_VALIOSO = Pattern.compile(
+            "(raw_)?(copper|gold|iron|diamond|emerald|netherite|lapis|coal|redstone|amethyst)_block|.*_ore|"
+            + "ancient_debris|beacon|conduit|ender_chest|dragon_egg");
+
+    /** Nas obras importadas no criativo: o que valeria como minerio nao sai de graca. */
+    public static boolean blocoValioso(String bloco) {
+        return BLOCO_VALIOSO.matcher(bloco).matches();
+    }
+
     public static boolean liberadoNoCriativo(String bloco) {
         return COMUM.matcher(bloco).matches() && !VALIOSO.matcher(bloco).matches();
     }

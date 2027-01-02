@@ -36,4 +36,15 @@ class GatilhosIdiomaTest {
         var fluxo = GatilhosIdiomaTest.class.getResourceAsStream("/assets/companheiro/lang/" + codigo + ".json");
         return new Gson().fromJson(new InputStreamReader(fluxo, StandardCharsets.UTF_8), Map.class).keySet();
     }
+
+    @Test
+    void pareFaladoNaoExigeONomeCerto() {
+        Gatilhos g = new Gatilhos(java.util.List.of("claude"));
+        for (String s : new String[]{"Pare.", "pare!", "Floge, Pare.", "Claude, pare.", "Pare agora."}) {
+            org.junit.jupiter.api.Assertions.assertTrue(g.mandouPararPorVoz(s), s);
+        }
+        for (String s : new String[]{"me segue", "pare de quebrar e volta aqui", "não pare agora de minerar"}) {
+            org.junit.jupiter.api.Assertions.assertFalse(g.mandouPararPorVoz(s), s);
+        }
+    }
 }

@@ -21,3 +21,6 @@ servidor-cobble/
 LIGAR-COBBLEVERSE.bat
 # relatorio pessoal, so neste PC
 docs/RELATORIO.md
+# atualizacao local preparada (jars) e o atalho que a aplica
+proxima-versao/
+ATUALIZAR-COBBLEVERSE.bat

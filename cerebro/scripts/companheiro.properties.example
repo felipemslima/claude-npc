@@ -29,6 +29,22 @@ permitir_pc=false
 # Friends and players are still refused. / true: so o dono pode pedir captura de shiny e raro que ja existem.
 capturar_raros_dono=false
 
+# Eventos do jogo que chamam o agente (cada chamada gasta tokens). Vazio = nenhum.
+# Opcoes, separadas por virgula: apanhando,vida_baixa,inventario_cheio,ferramenta,diamante
+eventos=
+eventos_intervalo_segundos=120
+# true: amigos tambem podem marcar e apagar areas (o dono sempre pode)
+areas_amigos=false
+# false: o dono nunca precisa digitar "sim", nem por voz (ouvir errado pode executar um comando).
+# false: the owner is never asked to confirm, even by voice (a misheard order may run a command).
+confirmar_dono=true
+# true (com permitir_pc=true): o dono usa o PC pelo chat e por voz, mesmo reconhecido so pelo nome.
+# PERIGO: quem entrar com o nome do dono controla este PC. / DANGER: anyone using the owner name controls this PC.
+pc_pelo_jogo=false
+# false: o dono continua gravando e rodando scripts depois de usar o PC, sem /nova. Texto vindo do PC pode
+# parar em scripts e no chat. / false: no /nova needed after PC use; PC output may end up in scripts and chat.
+bloquear_apos_pc=true
+
 # Restart: script (relative to the server folder) that starts the server
 iniciar_servidor=
 # true if your start script already restarts the server by itself
@@ -48,6 +64,12 @@ aviso_reinicio_segundos=30
 maximo_por_janela=8
 janela_minutos=5
 intervalo_segundos=5
+# "Entendi" e "ainda estou nisso" na hora, sem gastar o modelo (false desliga).
+# avisos=true
+# Diario do servidor: a cada tantas linhas de conversa, um modelo barato resume quem sao os amigos,
+# as piadas e o que aconteceu (0 desliga; o historico completo fica guardado de qualquer jeito).
+# diario_linhas=60
+# diario_modelo=haiku
 # total calls in the window, all players together
 maximo_total_por_janela=30
 
@@ -66,3 +88,12 @@ auto_mod=false
 #auto_mod_fonte=C:/caminho/do/clone
 #auto_mod_tempo_maximo_segundos=1200
 #auto_mod_espera_segundos=300
+
+# limites de um roteiro; 0 = sem limite (um roteiro rodando nao gasta o Claude). "pare" e script_stop
+# continuam valendo, e o laco sem wait() continua sendo encerrado.
+limite_acoes_script=5000
+limite_minutos_script=10
+limite_distancia_script=48
+# quando um roteiro acaba, o agente e chamado para conferir e seguir (cada chamada usa o Claude). Este e o
+# maximo de chamadas seguidas sem mensagem nova de jogador; 0 = nunca chamar sozinho.
+continuacoes_script=10

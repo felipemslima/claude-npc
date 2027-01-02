@@ -65,6 +65,29 @@ class HistoricoDeObrasTest {
     }
 
     @Test
+    void registraSeOBlocoFoiPagoNaHoraDaObra(@TempDir Path pasta) {
+        Path arq = pasta.resolve("obras.json");
+        HistoricoDeObras h = new HistoricoDeObras(arq);
+        h.registrar(new Obra(5L, "Ana", "minecraft:overworld", List.of(
+                new Bloco(1, 2, 3, "minecraft:air", "minecraft:stone", 1),
+                new Bloco(2, 2, 3, "minecraft:air", "minecraft:dirt", 0))));
+
+        HistoricoDeObras carregado = new HistoricoDeObras(arq);
+        assertEquals(1, carregado.listar().get(0).blocos().get(0).materiaisConsumidos());
+        assertEquals(0, carregado.listar().get(0).blocos().get(1).materiaisConsumidos());
+    }
+
+    @Test
+    void historicoLegadoSemOrigemNaoAutorizaReembolso(@TempDir Path pasta) throws Exception {
+        Path arq = pasta.resolve("obras.json");
+        Files.writeString(arq, "[{\"quando\":1,\"autor\":\"Ana\",\"dimensao\":\"minecraft:overworld\","
+                + "\"blocos\":[{\"x\":1,\"y\":2,\"z\":3,\"antes\":\"minecraft:air\","
+                + "\"depois\":\"minecraft:stone\"}]}]");
+
+        assertEquals(0, new HistoricoDeObras(arq).listar().get(0).blocos().get(0).materiaisConsumidos());
+    }
+
+    @Test
     void arquivoEstragadoOuComLixoNaoDerrubaNada(@TempDir Path pasta) throws Exception {
         Path arq = pasta.resolve("obras.json");
         Files.writeString(arq, "{isto nao e json");

@@ -5,8 +5,10 @@ package br.companheiro.cerebro;
  * um de papel maior (mandar parar e sempre aceito, dentro do mod).
  */
 final class Tarefas {
+    record Substituida(int tarefa, Pedido pedido) {}
     private int numero;
     private Pedido dono;
+    private final java.util.Map<Integer, Pedido> roteiros = new java.util.LinkedHashMap<>();
 
     /** Recusa se ha uma tarefa de alguem com papel maior. */
     synchronized void conferir(Pedido p) {
@@ -16,17 +18,55 @@ final class Tarefas {
         }
     }
 
-    synchronized void comecou(int tarefa, Pedido p) {
+    synchronized Substituida comecou(int tarefa, Pedido p) {
+        Substituida anterior = dono == null ? null : new Substituida(numero, dono);
         numero = tarefa;
         dono = p;
+        return anterior;
+    }
+
+    /** Roteiros podem coexistir; cada um continua associado a quem pediu. */
+    synchronized void roteiroComecou(int tarefa, Pedido p) {
+        roteiros.put(tarefa, p);
+    }
+
+    synchronized Pedido roteiro(int tarefa) {
+        return roteiros.get(tarefa);
+    }
+
+    synchronized java.util.Map<Integer, Pedido> roteiros() {
+        return java.util.Map.copyOf(roteiros);
+    }
+
+    synchronized Pedido roteiroTerminou(int tarefa) {
+        return roteiros.remove(tarefa);
+    }
+
+    synchronized void roteirosPararam() {
+        roteiros.clear();
+    }
+
+    synchronized boolean ocupada() {
+        return dono != null || !roteiros.isEmpty();
+    }
+
+    synchronized boolean corpoOcupado() {
+        return dono != null;
+    }
+
+    synchronized void parouCorpo() {
+        dono = null;
     }
 
     synchronized void parou() {
         dono = null;
+        roteiros.clear();
     }
 
     /** Fim avisado pelo mod. Devolve quem pediu, ou null se ja nao era a tarefa atual. */
     synchronized Pedido terminou(int tarefa) {
+        Pedido roteiro = roteiros.remove(tarefa);
+        if (roteiro != null) return roteiro;
         if (dono == null || tarefa != numero) return null;
         Pedido p = dono;
         dono = null;

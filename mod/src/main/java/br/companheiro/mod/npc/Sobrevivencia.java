@@ -57,8 +57,8 @@ public final class Sobrevivencia {
         return morte == null ? null : Math.round(morte.x) + " " + Math.round(morte.y) + " " + Math.round(morte.z);
     }
 
-    public void tick(NpcJogador corpo, Movimento movimento, Trabalho trabalho) {
-        if (corpo == null || corpo.morreu() || corpo.isCreative() || corpo.isSpectator()) return;
+    public Movimento.Fim tick(NpcJogador corpo, Movimento movimento, Trabalho trabalho) {
+        if (corpo == null || corpo.morreu() || corpo.isCreative() || corpo.isSpectator()) return null;
         if (voltar) {
             voltar = false;
             // volta para pegar o que caiu, se nao for longe demais
@@ -66,18 +66,18 @@ public final class Sobrevivencia {
                     && corpo.position().distanceTo(morte) <= VOLTA_MAXIMA) {
                 movimento.irAte(morte, 0.8);
             }
-            return;
+            return null;
         }
         if (++desdeFuga > 100 && corpo.getHealth() < POUCA_VIDA) {
             LivingEntity perigo = Combate.hostis(corpo, corpo.position(), PERIGO, null).stream()
                     .min(Comparator.comparingDouble(corpo::distanceToSqr)).orElse(null);
             if (perigo != null) {
                 desdeFuga = 0;
-                trabalho.parar(corpo);
+                Movimento.Fim trabalhoInterrompido = trabalho.parar(corpo);
                 Vec3 longe = corpo.position().subtract(perigo.position()).multiply(1, 0, 1);
                 if (longe.lengthSqr() < 0.01) longe = new Vec3(1, 0, 0);
                 movimento.irAte(corpo.position().add(longe.normalize().scale(16)), 1.5);
-                return;
+                return trabalhoInterrompido;
             }
         }
         if (corpo.getFoodData().getFoodLevel() <= FOME_PARA_COMER && !corpo.isUsingItem()
@@ -88,5 +88,7 @@ public final class Sobrevivencia {
                 // sem comida: segue a vida
             }
         }
+        return null;
     }
+
 }

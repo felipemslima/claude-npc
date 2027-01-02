@@ -37,8 +37,20 @@ public final class Roteiro {
     }
 
     public static final class Erro extends Exception {
+        private final boolean limite;
+
         Erro(String mensagem) {
+            this(mensagem, false);
+        }
+
+        Erro(String mensagem, boolean limite) {
             super(mensagem);
+            this.limite = limite;
+        }
+
+        /** Acabou um orcamento (instrucoes, memoria): nao e erro de escrita do script. */
+        public boolean limite() {
+            return limite;
         }
     }
 
@@ -46,12 +58,16 @@ public final class Roteiro {
     static final int TEXTO_MAXIMO = 16_000;
     private static final int INSTRUCOES_POR_FATIA = 2_000;
     private static final long NANOS_POR_FATIA = 3_000_000;
-    private static final long INSTRUCOES_NO_TOTAL = 3_000_000;
-    private static final long BYTES_NO_TOTAL = 64L * 1024 * 1024;
+    /** Sem nenhuma pausa de jogo (wait, ou uma acao que demora). */
+    private static final long INSTRUCOES_SEM_PAUSA = 3_000_000;
+    /** A cada tanto alocado, mede o que o script ainda guarda; so isso tem teto. */
+    private static final long BYTES_ENTRE_MEDIDAS = 64L * 1024 * 1024;
+    private static final long BYTES_RETIDOS = 32L * 1024 * 1024;
 
     private static final Set<String> GLOBAIS = Set.of("assert", "error", "ipairs", "next", "pairs", "select",
             "tonumber", "tostring", "type", "math", "string", "table");
-    private static final Set<String> DE_TEXTO = Set.of("len", "sub", "upper", "lower", "byte", "char", "format");
+    private static final Set<String> DE_TEXTO = Set.of("len", "sub", "upper", "lower", "byte", "char", "format",
+            "find", "match");
 
     /** As funcoes da API, escritas em Lua sobre o unico "yield" que o script nao alcanca. */
     private static final String PRELUDIO = """
@@ -68,12 +84,35 @@ public final class Roteiro {
               garantir(total <= 16000, "string too long")
               return formatar(modelo, ...)
             end
-            for _, n in ipairs({"pos", "player", "block", "move", "look", "mine", "place", "till", "gather",
+            -- a busca por padrao roda em Java, fora do orcamento de instrucoes: limita o quanto pode voltar atras
+            -- (texto ^ quantificadores); busca simples (4o argumento true) e sempre barata
+            local achar, casar, parte = string.find, string.match, string.sub
+            local function conferir(s, p)
+              garantir(tipo(s) == "string" and tipo(p) == "string", "find/match need two strings")
+              local q = 0
+              for i = 1, #p do
+                local c = parte(p, i, i)
+                if c == "*" or c == "+" or c == "-" or c == "?" or c == "b" then q = q + 1 end
+              end
+              if parte(p, 1, 1) ~= "^" then q = q + 1 end
+              garantir(#p <= 100 and (#s) ^ q <= 5000000,
+                  "pattern too expensive for a text this long: use find(s, text, 1, true) or a simpler pattern")
+            end
+            function string.find(s, p, inicio, simples)
+              if simples then return achar(s, p, inicio, true) end
+              conferir(s, p)
+              return achar(s, p, inicio)
+            end
+            function string.match(s, p, inicio)
+              conferir(s, p)
+              return casar(s, p, inicio)
+            end
+            for _, n in ipairs({"pos", "player", "block", "ground", "move", "look", "mine", "place", "till", "gather",
                     "deliver", "count", "inventory", "entities", "say", "wait", "print", "find_blocks", "craft",
-                    "use_block", "pot_cook", "pot_take", "chest", "place_save", "place_list", "place_delete",
+                    "use_block", "pot_cook", "pot_take", "pot_load", "pot_status", "see_inventory", "transfer_item", "chest", "place_save", "place_list", "place_delete",
                     "go_to_place", "entity_interact", "entity_attack", "mount", "dismount", "equip", "use_item",
-                    "drop", "organize", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
-                    "build_history"}) do api(n) end
+                    "drop", "organize", "pillar", "health", "hunger", "time_of_day", "is_day", "player_near", "undo_build",
+                    "build_history", "notify_on_end"}) do api(n) end
             -- espera a condicao (funcao sem argumentos) ficar verdadeira: reavalia a cada meio segundo (10 ticks)
             -- com o "wait" do proprio roteiro, sem gastar acoes e sem prender a thread do servidor
             function wait_until(cond, timeout)
@@ -181,9 +220,15 @@ public final class Roteiro {
                 instrucoes++;
                 nestaFatia++;
                 conferirJuncao(f);
-                if (instrucoes > INSTRUCOES_NO_TOTAL) estourar("instruction budget exhausted");
+                if (instrucoes > INSTRUCOES_SEM_PAUSA) {
+                    estourar("instruction budget exhausted: the script ran too long without wait() (endless loop?)");
+                }
                 if (instrucoes % 64 == 0) {
-                    if (bytes + alocados() - bytesNoComeco > BYTES_NO_TOTAL) estourar("memory budget exhausted");
+                    if (bytes + alocados() - bytesNoComeco > BYTES_ENTRE_MEDIDAS) {
+                        if (retido() > BYTES_RETIDOS) estourar("memory budget exhausted");
+                        bytes = 0;
+                        bytesNoComeco = alocados();
+                    }
                     if (System.nanoTime() - comecoDaFatia > NANOS_POR_FATIA) nestaFatia = INSTRUCOES_POR_FATIA;
                 }
                 if (nestaFatia >= INSTRUCOES_POR_FATIA) {
@@ -194,9 +239,57 @@ public final class Roteiro {
         };
     }
 
+    /** Passou tempo de jogo: o orcamento de instrucoes recomeca (o tempo total continua limitado). */
+    public void descansou() {
+        instrucoes = 0;
+    }
+
     private void estourar(String motivo) throws LuaError {
         estouro = motivo;
         throw new LuaError(motivo);
+    }
+
+    /** Estimativa do que o script alcanca: globais, pilha, upvalues, tabelas e textos. */
+    private long retido() {
+        var visto = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>());
+        var fila = new java.util.ArrayDeque<LuaValue>();
+        fila.add(estado.globals());
+        for (DebugFrame f = fio.getDebugState().getStackUnsafe(); f != null; f = f.previous) {
+            if (f.closure != null) fila.add(f.closure);
+            if (f.stack == null) continue;
+            for (LuaValue v : f.stack) {
+                if (v != null) fila.add(v);
+            }
+        }
+        long total = 0;
+        try {
+            while (!fila.isEmpty() && total <= BYTES_RETIDOS) {
+                LuaValue v = fila.poll();
+                if (v instanceof LuaString s) {
+                    if (visto.add(s)) total += 40 + s.length();
+                } else if (v instanceof LuaTable t) {
+                    if (!visto.add(t)) continue;
+                    total += 64;
+                    for (LuaValue k = Constants.NIL; total <= BYTES_RETIDOS; ) {
+                        Varargs par = t.next(k);
+                        k = par.arg(1);
+                        if (k.isNil()) break;
+                        total += 48;
+                        fila.add(k);
+                        fila.add(par.arg(2));
+                    }
+                } else if (v instanceof org.squiddev.cobalt.function.LuaInterpretedFunction fn) {
+                    if (!visto.add(fn)) continue;
+                    total += 64;
+                    for (var u : fn.upvalues) {
+                        if (u != null && u.getValue() != null) fila.add(u.getValue());
+                    }
+                }
+            }
+        } catch (LuaError e) {
+            return Long.MAX_VALUE;
+        }
+        return total;
     }
 
     /** O unico operador que aloca sem limite: confere o tamanho antes de a instrucao rodar. */
@@ -228,13 +321,14 @@ public final class Roteiro {
             LuaValue[] valores = new LuaValue[resposta.length];
             for (int i = 0; i < resposta.length; i++) valores[i] = paraLua(resposta[i]);
             Varargs r = LuaThread.run(fio, ValueFactory.varargsOf(valores));
-            if (estouro != null) throw new Erro(estouro);
+            if (estouro != null) throw new Erro(estouro, true);
             if (!fio.isAlive()) return new Passo(Passo.Tipo.FIM, "", List.of());
             if (r.arg(1) == PAUSA) return new Passo(Passo.Tipo.PAUSA, "", List.of());
             List<Object> args = new ArrayList<>();
             for (int i = 2; i <= r.count() && i <= 8; i++) args.add(paraJava(r.arg(i)));
             return new Passo(Passo.Tipo.PEDIDO, r.arg(1).toString(), args);
         } catch (LuaError e) {
+            if (estouro != null) throw new Erro(estouro, true);
             String m = String.valueOf(e.getMessage());
             throw new Erro(m.length() > 400 ? m.substring(0, 400) : m);
         } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
